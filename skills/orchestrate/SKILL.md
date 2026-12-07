@@ -17,6 +17,6 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 
 ## Token rules
 - Every worker gets exactly one skill and one ticket path, never pasted content.
-- Reports ≤15 lines (see `/worker-report`). Long data goes to `.sdd/` files, only paths travel in messages.
+- Reports ≤15 lines (see `/worker-report`). Long data goes to state-dir files (`$SDD_DIR`), only paths travel in messages.
 - Deterministic work (list, wait, collect, install) is a script, not a model turn.
 - Use the cheapest role that works (`roles.conf`).

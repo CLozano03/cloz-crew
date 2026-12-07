@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# send.sh <agent-name> <message>  -> agent-to-agent message (short; put long content in .sdd/ files and send the path)
+# send.sh <agent-name> <message>  -> agent-to-agent message (short; put long content in $SDD_DIR files and send the path)
 set -euo pipefail
 herdr agent prompt "$1" "[from ${HERDR_AGENT_NAME:-orchestrator}] $2" >/dev/null

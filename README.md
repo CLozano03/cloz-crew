@@ -6,7 +6,7 @@ One **orchestrator** agent talks to the human (single herdr tab). All work runs 
 ```bash
 ./install.sh     # symlinks skills/* → ~/.claude/skills, ~/.agents/skills; scripts → ~/.local/bin/sdd-*
 ```
-Requires herdr (`HERDR_ENV=1`), `jq`, and the agent CLIs listed in `roles.conf`. Add `.sdd/` to each project's `.gitignore`.
+Requires herdr (`HERDR_ENV=1`), `jq`, and the agent CLIs listed in `roles.conf`. Nothing is written inside project repos: state lives in `~/.local/state/sdd/<project>-<hash>/` (`inbox/`, `questions/`; override with `SDD_HOME`).
 
 ## Usage
 In the orchestrator pane (any agent), run `/orchestrate <idea>`. Unsure which skill fits → `/ask-matt`.
@@ -23,9 +23,9 @@ flowchart LR
     W2[Worker t02<br/>role+skill+ticket]
   end
   O -->|sdd-spawn role skill id ticket| W1 & W2
-  W1 & W2 -->|.sdd/inbox/id.md ≤15 lines| O
+  W1 & W2 -->|$SDD_DIR/inbox/id.md ≤15 lines| O
   W1 -. sdd-send .-> W2
-  W1 & W2 -->|.sdd/questions/*.md| Q[(questions queue)]
+  W1 & W2 -->|$SDD_DIR/questions/*.md| Q[(questions queue)]
   Q -->|sdd-questions| O
   R[(roles.conf<br/>role → CLI/model)] --> O
 ```
@@ -58,7 +58,7 @@ sequenceDiagram
   S->>HD: agent wait idle
   S->>W: prompt "/skill Read ticket. Report per /worker-report"
   W->>W: work (skill-bound, one ticket)
-  W-->>O: .sdd/inbox/id.md  (awaited by sdd-await, which polls the file)
+  W-->>O: $SDD_DIR/inbox/id.md  (awaited by sdd-await, which polls the file)
   O->>HD: pane close (sdd-await)
 ```
 
@@ -75,12 +75,12 @@ sequenceDiagram
 
 ## Conventions (token budget)
 - A worker gets exactly **one skill + one ticket path**; the prompt starts with `/skill` so the slash command resolves.
-- Messages carry paths or one line; bulk content lives in `.sdd/` or ticket files.
+- Messages carry paths or one line; bulk content lives in `$SDD_DIR` or ticket files.
 - Reports ≤15 lines; the orchestrator never reads panes/diffs unless STATUS is FAIL.
 - Everything mechanical is a script, not a model turn.
 
 ## Permissions
-`install.sh` adds allow rules (`config/claude-allow.json`) so workers delete `/tmp/*` and `.sdd` without prompts and run `sdd-*` freely. Other deletes still ask.
+`install.sh` adds allow rules (`config/claude-allow.json`) so workers delete `/tmp/*` and the state dir without prompts and run `sdd-*` freely. Other deletes still ask.
 
 ## Known limits
 - `herdr agent start` reports `agent_not_ready` while the agent boots; `sdd-spawn` tolerates it and waits for idle.

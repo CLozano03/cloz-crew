@@ -2,9 +2,10 @@
 # await.sh <task-id>... -> blocks until each worker writes its inbox report (or blocks/dies), prints only the report, closes pane.
 # Polls the file, not the agent status: status is idle right after prompt, before work starts.
 set -euo pipefail
-root=$(git rev-parse --show-toplevel); timeout=${SDD_TIMEOUT:-900}
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+timeout=${SDD_TIMEOUT:-900}
 for id in "$@"; do
-  f="$root/.sdd/inbox/$id.md"; t=0
+  f="$SDD_DIR/inbox/$id.md"; t=0
   while [ ! -s "$f" ]; do
     st=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"agent_status":"\([a-z]*\)".*/\1/p')
     [ -z "$st" ] && { echo "$id: agent gone, no report"; continue 2; }

@@ -1,1 +1,1 @@
-["Bash(rm -rf /tmp/*)","Bash(rm -r /tmp/*)","Bash(rm -f /tmp/*)","Bash(rm /tmp/*)","Bash(rmdir /tmp/*)","Bash(rm -rf .sdd)","Bash(rm -rf .sdd/*)","Bash(sdd-*)"]
+["Bash(rm -rf /tmp/*)","Bash(rm -r /tmp/*)","Bash(rm -f /tmp/*)","Bash(rm /tmp/*)","Bash(rmdir /tmp/*)","Bash(sdd-*)"]

@@ -9,6 +9,8 @@ One **orchestrator** agent talks to the human (single herdr tab). All work runs 
 Requires herdr (`HERDR_ENV=1`), `jq`, and the agent CLIs listed in `roles.conf`. Nothing is written inside project repos: state lives in `~/.local/state/sdd/<project>-<hash>/` (`inbox/`, `questions/`; override with `SDD_HOME`).
 
 ## Usage
+Agents: load `skills/sdd-flow` (operator guide + reference). Humans: this README.
+
 In the orchestrator pane (any agent), run `/orchestrate <idea>`. Unsure which skill fits → `/ask-matt`.
 
 ## Architecture

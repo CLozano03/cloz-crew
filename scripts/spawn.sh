@@ -7,7 +7,16 @@ role=$1 skill=$2 id=$3 ticket=$4
 root=$(git rev-parse --show-toplevel); here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 read -r _ kind args < <(grep -E "^$role[[:space:]]" "$here/roles.conf") || { echo "unknown role $role" >&2; exit 1; }
 mkdir -p "$root/.sdd/inbox" "$root/.sdd/questions"
-pane=$(herdr pane split --current --direction down --no-focus --cwd "$root" | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p')
+# Workers live in their own tab ("sdd-workers"), never in the orchestrator's tab.
+label="sdd-workers-$(basename "$root")"
+tab=$(herdr tab list | jq -r --arg l "$label" '.result.tabs[]|select(.label==$l)|.tab_id' | head -1)
+if [ -z "$tab" ]; then
+  tab=$(herdr tab create --cwd "$root" --label "$label" --no-focus | jq -r '.result.tab.tab_id')
+  pane=$(herdr pane list | jq -r --arg t "$tab" '.result.panes[]|select(.tab_id==$t)|.pane_id' | head -1)
+else
+  last=$(herdr pane list | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)]|last|.pane_id')
+  pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
+fi
 # shellcheck disable=SC2086
 herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args >/dev/null 2>&1 || true # startup may report blocked
 herdr agent wait "$id" --until idle --timeout 60000 >/dev/null

@@ -79,6 +79,9 @@ sequenceDiagram
 - Reports ≤15 lines; the orchestrator never reads panes/diffs unless STATUS is FAIL.
 - Everything mechanical is a script, not a model turn.
 
+## Permissions
+`install.sh` adds allow rules (`config/claude-allow.json`) so workers delete `/tmp/*` and `.sdd` without prompts and run `sdd-*` freely. Other deletes still ask.
+
 ## Known limits
 - `herdr agent start` reports `agent_not_ready` while the agent boots; `sdd-spawn` tolerates it and waits for idle.
 - Agent→agent messaging (`sdd-send`) delivered without error but receipt by the target is not verified end to end.

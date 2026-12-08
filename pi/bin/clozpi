@@ -9,4 +9,7 @@ mkdir -p "$PI_CODING_AGENT_DIR"
 # First run: seed settings from the personal ones, with only this package loaded. Edit it afterwards.
 [ -e "$PI_CODING_AGENT_DIR/keybindings.json" ] || ln -s "$here/config/keybindings.json" "$PI_CODING_AGENT_DIR/keybindings.json"
 [ -f "$PI_CODING_AGENT_DIR/settings.json" ] || jq --arg p "$here" '.packages=[$p]' ~/.pi/agent/settings.json > "$PI_CODING_AGENT_DIR/settings.json"
+# Own pi runtime (installed by install.sh) so gentle-shell's pinned pi stays untouched; falls back to the global pi.
+runtime="$HOME/.cloz-pi/runtime/node_modules/.bin/pi"
+if [ -x "$runtime" ]; then exec "$runtime" "$@"; fi
 exec pi "$@"

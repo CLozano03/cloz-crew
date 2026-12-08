@@ -269,13 +269,23 @@ export class QuestionnaireView extends Container implements Focusable {
 			return;
 		}
 
-		if (this.matches(data, "tui.select.up")) {
+		// Vim keys: j/k move; "/" jumps to the free-text row and starts typing (2-4 options need no filter).
+		if (this.matches(data, "tui.select.up") || matchesKey(data, "k")) {
 			this.moveCursor(-1);
 			return;
 		}
 
-		if (this.matches(data, "tui.select.down")) {
+		if (this.matches(data, "tui.select.down") || matchesKey(data, "j")) {
 			this.moveCursor(1);
+			return;
+		}
+
+		if (matchesKey(data, "/")) {
+			const question = this.questions[this.focusedQuestion];
+			if (question) {
+				this.focusRow(this.focusedQuestion, question.options.length);
+				this.openEditor(this.focusedQuestion);
+			}
 			return;
 		}
 
@@ -567,7 +577,7 @@ export class QuestionnaireView extends Container implements Focusable {
 	/** Bottom hint for the active question's interaction model. */
 	private hint(): string {
 		const question = this.questions[this.focusedQuestion];
-		const parts = ["↑↓ move"];
+		const parts = ["↑↓/jk move", "/ type"];
 		if (question?.multiSelect) parts.push("space toggle");
 		if (this.previewScrollable) parts.push("pgup/pgdn scroll");
 		parts.push("enter select", "tab switch", "esc cancel");

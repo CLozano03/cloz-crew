@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # spawn.sh <role> <skill> <task-id> <ticket-file> -> launches a worker in a new herdr pane.
-# Worker is bound to ONE skill + ONE ticket; it answers via $SDD_DIR/inbox/<task-id>.md (outside the repo)
+# Worker is bound to ONE skill + ONE ticket; it answers via $CLOZ_DIR/inbox/<task-id>.md (outside the repo)
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 [ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
+force=0; [ "${1:-}" = --force ] && { force=1; shift; }
+[ "$force" = 1 ] || "$(dirname "$(readlink -f "$0")")/budget.sh" --check >&2 # exits 3 over budget
 role=$1 skill=$2 id=$3 ticket=$4
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 read -r _ kind args < <(grep -E "^$role[[:space:]]" "$here/roles.conf") || { echo "unknown role $role" >&2; exit 1; }
-# Workers live in their own tab ("sdd-workers"), never in the orchestrator's tab.
-label="sdd-workers-$(basename "$root")"
+# Workers live in their own tab ("cloz-workers"), never in the orchestrator's tab.
+label="cloz-workers-$(basename "$root")"
 tab=$(herdr tab list | jq -r --arg l "$label" '.result.tabs[]|select(.label==$l)|.tab_id' | head -1)
 if [ -z "$tab" ]; then
   tab=$(herdr tab create --cwd "$root" --label "$label" --no-focus | jq -r '.result.tab.tab_id')
@@ -17,9 +19,9 @@ else
   last=$(herdr pane list | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)]|last|.pane_id')
   pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
 fi
-[ "$kind" = claude ] && args="$args --add-dir $SDD_DIR" # let claude write outside the repo
+[ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 # shellcheck disable=SC2086
 herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args >/dev/null 2>&1 || true # startup may report blocked
 herdr agent wait "$id" --until idle --timeout 60000 >/dev/null
-herdr agent prompt "$id" "/$skill Read $ticket. When done, write $SDD_DIR/inbox/$id.md per /worker-report (questions go in $SDD_DIR/questions/). Be terse." >/dev/null
+herdr agent prompt "$id" "/$skill Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per /cloz-worker-report (need a human decision? see /cloz-worker-report). Be terse." >/dev/null
 echo "$id $pane"

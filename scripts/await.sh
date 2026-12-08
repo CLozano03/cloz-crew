@@ -3,9 +3,9 @@
 # Polls the file, not the agent status: status is idle right after prompt, before work starts.
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
-timeout=${SDD_TIMEOUT:-900}
+timeout=${CLOZ_TIMEOUT:-900}
 for id in "$@"; do
-  f="$SDD_DIR/inbox/$id.md"; t=0
+  f="$CLOZ_DIR/inbox/$id.md"; t=0
   while [ ! -s "$f" ]; do
     st=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"agent_status":"\([a-z]*\)".*/\1/p')
     [ -z "$st" ] && { echo "$id: agent gone, no report"; continue 2; }

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# start.sh -> read-only briefing: where am I after a reboot / from scratch? Changes nothing.
+S="${CLOZ_HOME:-$HOME/.local/state/cloz}"
+echo "== Budget";   cloz-budget 2>&1 | head -1
+echo "== Decisions waiting for you"; cloz-decide list
+echo "== Journal (last session)"; [ -f "$S/journal.md" ] && tail -n 15 "$S/journal.md" || echo "none yet"
+echo "== Agents/panes alive"
+if [ "${HERDR_ENV:-}" = 1 ]; then herdr agent list 2>/dev/null | jq -r '.result.agents[]|"\(.agent) \(.agent_status) \(.cwd)"' || echo "herdr unreachable"; else echo "not inside herdr"; fi
+echo "== Timers (pulso, CI watcher)"; systemctl --user list-timers --no-legend 2>/dev/null | grep -i cloz || echo "none installed"
+echo "== Projects with pending work"
+for d in "$S"/*-[0-9]*/; do [ -d "$d" ] || continue; n=$(ls "$d/inbox" 2>/dev/null | wc -l); echo "$(basename "$d"): $n reports"; done | head

@@ -1,0 +1,14 @@
+{
+  "name": "cloz-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal pi harness for cloz-crew. Vendored pieces from gentle-pi (MIT, see LICENSE-gentle-pi).",
+  "keywords": ["pi-package"],
+  "pi": { "extensions": ["./extensions"] },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.6.0",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  }
+}

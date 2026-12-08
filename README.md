@@ -1,90 +1,67 @@
-# cloz-skills — autonomous SDD with herdr
+# Cloz Crew
 
-One **orchestrator** agent talks to the human (single herdr tab). All work runs in **skill-bound workers** in a separate tab (`sdd-workers-<project>`). Decisions reach the human only as one batched form.
+Autonomous multi-agent development with herdr. One **orchestrator** agent is the only one that talks to you. It turns an idea into tickets and hands each ticket to a **worker**: a fresh agent bound to exactly one skill and one ticket. Workers report back in 15 lines or fewer, and anything that needs your judgment reaches you as one batched form.
 
-## Setup
-```bash
-./install.sh     # symlinks skills/* → ~/.claude/skills, ~/.agents/skills; scripts → ~/.local/bin/sdd-*
-```
-Requires herdr (`HERDR_ENV=1`), `jq`, and the agent CLIs listed in `roles.conf`. Nothing is written inside project repos: state lives in `~/.local/state/sdd/<project>-<hash>/` (`inbox/`, `questions/`; override with `SDD_HOME`).
+## Quickstart
 
-## Usage
-Agents: load `skills/sdd-flow` (operator guide + reference). Humans: this README.
+1. Install: `~/cloz-crew/install.sh` (links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`).
+2. Open a terminal **inside herdr**, in the git repo you want to work on.
+3. In your agent, run `/cloz-orchestrate <your idea>`.
+4. Answer the single form it shows (it batches every open question).
+5. Read the final report (10 lines or fewer). Workers ran in the `cloz-workers-<project>` tab.
 
-In the orchestrator pane (any agent), run `/orchestrate <idea>`. Unsure which skill fits → `/ask-matt`.
+New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 
-## Architecture
+## Which doc do I read?
+
+| I want to... | Read |
+|---|---|
+| Understand the idea and run a feature end to end | [docs/GUIDE.md](docs/GUIDE.md) |
+| Look up a command, file format or error | [skills/cloz-flow/REFERENCE.md](skills/cloz-flow/REFERENCE.md) |
+| Be taught interactively | `/cloz-tutorial` |
+| Know what an agent must do when operating the flow | [skills/cloz-flow/SKILL.md](skills/cloz-flow/SKILL.md) |
+
+## Skills
+
+| Skill | Who uses it | Purpose |
+|---|---|---|
+| `cloz-orchestrate` | orchestrator | The loop: decisions, tickets, spawn, await, route, close |
+| `cloz-flow` | orchestrator | Operator guide: preconditions, routing by STATUS, rules |
+| `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
+| `cloz-grill-to-learn` | you + agent | Design interview where you answer before seeing the recommendation |
+| `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `cloz-spawn <role> <skill> <id> <ticket>` | Start a worker in the workers tab (checks the budget first) |
+| `cloz-await <id>...` | Wait for each worker's report, print it, close the pane |
+| `cloz-send <agent> <msg>` | Agent-to-agent message (one line or a path) |
+| `cloz-decide new\|list\|answer` | Global inbox of human decisions |
+| `cloz-budget [--check]` | Weighted token usage in the rolling window |
+| `cloz-start` | Read-only briefing after a reboot |
+
+Roles (`roles.conf`): `explore` (claude haiku), `implement` and `review` (claude sonnet), `verify` (pi).
+
+## How it fits together
+
 ```mermaid
 flowchart LR
-  H([Human]) <-->|one batched form<br/>ask_user_question| O
-  subgraph TAB1[Tab: orchestrator]
-    O[Orchestrator<br/>/orchestrate]
-  end
-  subgraph TAB2[Tab: sdd-workers-project]
-    W1[Worker t01<br/>role+skill+ticket]
-    W2[Worker t02<br/>role+skill+ticket]
-  end
-  O -->|sdd-spawn role skill id ticket| W1 & W2
-  W1 & W2 -->|$SDD_DIR/inbox/id.md ≤15 lines| O
-  W1 -. sdd-send .-> W2
-  W1 & W2 -->|$SDD_DIR/questions/*.md| Q[(questions queue)]
-  Q -->|sdd-questions| O
-  R[(roles.conf<br/>role → CLI/model)] --> O
+  H([You]) <-->|one batched form| O[Orchestrator<br/>/cloz-orchestrate]
+  O -->|cloz-spawn role skill id ticket| W[Workers<br/>cloz-workers tab]
+  W -->|inbox/id.md, 15 lines max| O
+  W -->|cloz-decide new| D[(decisions inbox)]
+  D -->|cloz-decide list| O
+  O -->|cloz-decide answer + cloz-send path| W
+  R[(roles.conf)] --> O
 ```
-
-## Flow (SDD)
-```mermaid
-flowchart TD
-  A[Idea] --> B["/grill-with-docs<br/>human answers via form"]
-  B --> C["/to-spec"] --> D["/to-tickets<br/>tickets + blocking edges"]
-  D --> E{Tickets with<br/>no open blockers?}
-  E -->|yes| F["sdd-spawn per ticket<br/>(parallel if independent)"]
-  F --> G["sdd-await → short reports only"]
-  G --> H{STATUS}
-  H -->|DONE| E
-  H -->|FAIL| F2[respawn with fix hint<br/>or sdd-send follow-up] --> G
-  H -->|BLOCKED| Q["sdd-questions → ONE form to human"] --> F2
-  E -->|none left| I["/code-review"] --> J[Report ≤10 lines]
-```
-
-## Worker lifecycle
-```mermaid
-sequenceDiagram
-  participant O as Orchestrator
-  participant S as sdd-spawn (script)
-  participant HD as herdr
-  participant W as Worker
-  O->>S: role skill id ticket
-  S->>HD: tab create/split (sdd-workers tab)
-  S->>HD: agent start id --kind (from roles.conf)
-  S->>HD: agent wait idle
-  S->>W: prompt "/skill Read ticket. Report per /worker-report"
-  W->>W: work (skill-bound, one ticket)
-  W-->>O: $SDD_DIR/inbox/id.md  (awaited by sdd-await, which polls the file)
-  O->>HD: pane close (sdd-await)
-```
-
-## Parts
-| Piece | Role | Deterministic? |
-|---|---|---|
-| `skills/orchestrate` | Orchestrator loop and token rules | model |
-| `skills/worker-report` | Report/question format for workers | model |
-| `roles.conf` | role → agent CLI + model (cheap for bounded tasks) | config |
-| `sdd-spawn` | Create pane in workers tab, start agent, send skill-bound prompt | script |
-| `sdd-await` | Wait on inbox file, print report, close pane | script |
-| `sdd-send` | Agent→agent message (one line or a path) | script |
-| `sdd-questions` | Drain queued human questions | script |
-
-## Conventions (token budget)
-- A worker gets exactly **one skill + one ticket path**; the prompt starts with `/skill` so the slash command resolves.
-- Messages carry paths or one line; bulk content lives in `$SDD_DIR` or ticket files.
-- Reports ≤15 lines; the orchestrator never reads panes/diffs unless STATUS is FAIL.
-- Everything mechanical is a script, not a model turn.
-
-## Permissions
-`install.sh` adds allow rules (`config/claude-allow.json`) so workers delete `/tmp/*` and the state dir without prompts and run `sdd-*` freely. Other deletes still ask.
 
 ## Known limits
-- `herdr agent start` reports `agent_not_ready` while the agent boots; `sdd-spawn` tolerates it and waits for idle.
-- Agent→agent messaging (`sdd-send`) delivered without error but receipt by the target is not verified end to end.
-- `verify` role (pi) and the BLOCKED → form path are untested.
+
+- The `verify` role (pi), the BLOCKED → form → answer path and `cloz-send` delivery are **not tested end to end**.
+- The flow relies on skills that live outside this repo: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/code-review`.
+- The budget only measures Claude logs; pi workers are not counted.
+- `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.
+
+Next: read [docs/GUIDE.md](docs/GUIDE.md).

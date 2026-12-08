@@ -14,3 +14,5 @@ s=~/.claude/settings.json; [ -f "$s" ] || echo '{}' > "$s"
 jq --slurpfile a "$here/config/claude-allow.json" '.permissions.allow=((.permissions.allow//[])+$a[0]|unique)' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 # Merge extra allowed directories (agents may touch these outside their worktree). ~ expands at install time.
 jq --slurpfile a "$here/config/claude-dirs.json" '.permissions.additionalDirectories=((.permissions.additionalDirectories//[])+($a[0]|map(sub("^~";env.HOME)))|unique)' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+# Personal pi harness launcher: `clozpi` (own config dir ~/.cloz-pi/agent).
+ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://pi.dev/schemas/keybindings.schema.json",
+  "tui.altScreen.halfPageDown": "ctrl+d",
+  "tui.altScreen.halfPageUp": "ctrl+u",
+  "tui.altScreen.pageDown": [
+    "pageDown",
+    "ctrl+f"
+  ],
+  "tui.altScreen.pageUp": [
+    "pageUp",
+    "ctrl+b"
+  ],
+  "tui.altScreen.lineDown": "ctrl+e",
+  "tui.altScreen.lineUp": "ctrl+y",
+  "tui.altScreen.top": [
+    "ctrl+home"
+  ],
+  "tui.altScreen.bottom": [
+    "ctrl+end",
+    "alt+shift+g"
+  ],
+  "tui.altScreen.nextPrompt": [
+    "ctrl+shift+down",
+    "alt+}"
+  ],
+  "tui.altScreen.previousPrompt": [
+    "ctrl+shift+up",
+    "alt+{"
+  ],
+  "tui.altScreen.search": [
+    "ctrl+shift+f",
+    "ctrl+/"
+  ],
+  "tui.altScreen.searchNext": [
+    "enter",
+    "ctrl+g",
+    "alt+n"
+  ],
+  "tui.altScreen.searchPrevious": [
+    "shift+enter",
+    "ctrl+shift+g",
+    "alt+shift+n"
+  ],
+  "tui.editor.cursorLeft": [
+    "left",
+    "alt+h"
+  ],
+  "tui.editor.cursorRight": [
+    "right"
+  ],
+  "tui.editor.cursorUp": [
+    "up"
+  ],
+  "tui.editor.cursorDown": [
+    "down",
+    "alt+j"
+  ],
+  "tui.editor.cursorWordLeft": [
+    "alt+left",
+    "ctrl+left",
+    "alt+b"
+  ],
+  "tui.editor.cursorWordRight": [
+    "alt+right",
+    "ctrl+right"
+  ],
+  "tui.editor.cursorLineStart": [
+    "home",
+    "alt+0",
+    "alt+^"
+  ],
+  "tui.editor.cursorLineEnd": [
+    "end",
+    "alt+4",
+    "alt+$"
+  ],
+  "tui.editor.deleteCharForward": [
+    "delete",
+    "alt+x"
+  ],
+  "tui.editor.deleteToLineStart": [],
+  "tui.editor.deleteToLineEnd": [
+    "ctrl+k"
+  ],
+  "tui.editor.yank": "alt+p",
+  "tui.editor.yankPop": "alt+y",
+  "tui.editor.undo": [
+    "ctrl+-"
+  ],
+  "tui.select.up": [
+    "up",
+    "ctrl+p",
+    "ctrl+k"
+  ],
+  "tui.select.down": [
+    "down",
+    "ctrl+n",
+    "ctrl+j",
+    "alt+j"
+  ],
+  "tui.select.pageUp": [
+    "pageUp",
+    "ctrl+u"
+  ],
+  "tui.select.pageDown": [
+    "pageDown",
+    "ctrl+d"
+  ],
+  "app.exit": [],
+  "app.tree.foldOrUp": [
+    "ctrl+left",
+    "alt+left",
+    "alt+h"
+  ],
+  "app.tree.unfoldOrDown": [
+    "ctrl+right",
+    "alt+right"
+  ],
+  "app.session.tree": "alt+t",
+  "app.session.resume": "alt+r",
+  "app.session.new": "alt+shift+n",
+  "app.session.fork": "alt+shift+f",
+  "app.model.cycleForward": "alt+m",
+  "app.model.cycleBackward": "alt+shift+m"
+}

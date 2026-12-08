@@ -1,0 +1,18 @@
+---
+name: cloz-worker-report
+description: How a subagent reports back to the orchestrator and asks the human questions. Use at the end of any delegated task.
+---
+
+# Worker report
+
+When done, write `<state-dir>/inbox/<your-task-id>.md` (exact absolute path is in your prompt; never write state inside the repo) (≤15 lines):
+```
+STATUS: DONE|FAIL|BLOCKED
+CHANGED: <paths>
+CHECKS: <command → result>
+NOTES: <only what the orchestrator must know>
+```
+Then stop. Do not summarize in chat.
+
+Need a human decision? Run `cloz-decide new --from <your-task-id> --title "..." --ctx "<3 lines>" --opt "A: ..." --opt "B: ..." --rec A [--urgency now|today|whenever] [--default "<what happens if ignored>"]` (2–4 options, recommended via `--rec`), set STATUS: BLOCKED, put the printed decision id in NOTES, stop. Never guess product decisions. The orchestrator will `cloz-send` you the path of the answer (`~/.local/state/cloz/decisions/done/<id>.md`); read it and continue.
+Need another agent? `cloz-send <agent-name> "<one line or path>"`.

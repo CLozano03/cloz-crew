@@ -27,6 +27,8 @@ NOTES: <only what the orchestrator must know; decision id if BLOCKED>
 | `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
 | `cloz-start` | Read-only briefing: budget, decisions, journal, agents, timers, pending reports |
 
+`cloz-spawn` also honors `CLOZ_AGENT_ARGS` (extra CLI args for that one worker, e.g. `--permission-mode acceptEdits`).
+
 `lib.sh` is internal (sourced by the scripts), not a command.
 
 ## Decision round trip

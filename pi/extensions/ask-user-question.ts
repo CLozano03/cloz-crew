@@ -1,15 +1,15 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
-import { createNativeFullscreenInteraction } from "../lib/native-fullscreen-interaction.ts";
-import { CUSTOM_ROW_LABEL, type QuestionData, type QuestionParams, QuestionParamsSchema } from "../lib/questionnaire/schema.ts";
+import { createNativeFullscreenInteraction } from "../lib/vendor/gentle-pi/native-fullscreen-interaction.ts";
+import { CUSTOM_ROW_LABEL, type QuestionData, type QuestionParams, QuestionParamsSchema } from "../lib/vendor/gentle-pi/questionnaire/schema.ts";
 import {
 	QuestionnaireView,
 	type AnswerRow,
 	type QuestionnaireResult,
-} from "../lib/questionnaire/questionnaire-view.ts";
-import { validateQuestionnaire, type QuestionnaireError } from "../lib/questionnaire/validate.ts";
-import { isInteractiveRpcHost } from "../lib/rpc-host.ts";
+} from "../lib/vendor/gentle-pi/questionnaire/questionnaire-view.ts";
+import { validateQuestionnaire, type QuestionnaireError } from "../lib/vendor/gentle-pi/questionnaire/validate.ts";
+import { isInteractiveRpcHost } from "../lib/vendor/gentle-pi/rpc-host.ts";
 
 const QUESTION_TOOL_NAME = "ask_user_question";
 const ASK_USER_QUESTION_BLOCKED_EVENT = "gentle-pi:ask-user-question:blocked";

@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { recognizeDestructiveCommands } from "../lib/destructive-command-guard.ts";
-import { isSensitiveRepositoryPath } from "../lib/sensitive-paths.ts";
+import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
+import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
 
 // Free by default; asks only for recognized destructive shell commands and for writes to sensitive
 // paths (.ssh, .env, keys, auth.json). Never asks about reading or about directories.

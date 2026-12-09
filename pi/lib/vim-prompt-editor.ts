@@ -7,10 +7,10 @@ import { createRequire } from "node:module";
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createVimEditorAdapter, isAuditedPiEditorVersion } from "./vim-editor-adapter.ts";
-import { VimNormalEngine } from "./vim-normal-engine.ts";
-import { VimOperatorEngine, type OperatorResult } from "./vim-operator-engine.ts";
-import { VimVisualEngine } from "./vim-visual-engine.ts";
+import { createVimEditorAdapter, isAuditedPiEditorVersion } from "./vendor/gentle-pi/vim-editor-adapter.ts";
+import { VimNormalEngine } from "./vendor/gentle-pi/vim-normal-engine.ts";
+import { VimOperatorEngine, type OperatorResult } from "./vendor/gentle-pi/vim-operator-engine.ts";
+import { VimVisualEngine } from "./vendor/gentle-pi/vim-visual-engine.ts";
 import { agentState } from "./agent-state.ts";
 import { canFrame, framePrompt, PROMPT_INDENT, type Fg, type VimModeLabel } from "./prompt-chrome.ts";
 

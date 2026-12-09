@@ -8,7 +8,7 @@ description: Run Cloz autonomously. Orchestrator that plans tickets and launches
 You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 
 ## Loop
-1. Human decisions: batch ALL open questions into ONE `ask_user_question` form (also run `cloz-decide list` to drain worker decisions). Never ask in prose.
+1. Human decisions: batch ALL open questions into ONE `ask_user_question` form (also run `cloz-decide list` to drain worker decisions; answering notifies the worker by itself). If `cloz-spawn` exits 4 the worker is QUEUED, not failed: keep going and `cloz-spawn --drain` later. Never ask in prose.
 2. Spec/tickets: `/grill-with-docs` → `/to-spec` → `/to-tickets` (files under `.scratch/<feature>/issues/`).
 3. Per ticket with no open blockers: `cloz-spawn <profile> <skill> <task-id> <ticket-file>` (profiles: `cloz-profiles list`). Independent tickets spawn together (parallel panes).
 4. `cloz-await <id>...` returns only each worker's short report. Do not read panes or diffs unless a report says FAIL.

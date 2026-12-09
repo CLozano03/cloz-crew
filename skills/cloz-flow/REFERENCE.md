@@ -18,12 +18,16 @@ NOTES: <only what the orchestrator must know; decision id if BLOCKED>
 ## Commands
 | Command | Does |
 |---|---|
-| `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Budget check (exit 3 over budget) → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
-| `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); prints it; closes the pane; reports BLOCKED / gone / timeout |
+| `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Gates: budget (exit 3) and spawn quotas (exit 5); if blocked the spawn is **queued (exit 4)**. Else → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
+| `cloz-spawn --drain` / `--queue` | Launch queued spawns oldest first while the gates allow (stops at the first block) / list the queue |
+| `cloz-quota status\|check` | Spawns last hour / 24 h and workers alive vs `MAX_SPAWN_HOUR`, `MAX_SPAWN_DAY`, `MAX_CONCURRENT` |
+| `cloz-usage-now` | Live plan % (5h, 7d) from Anthropic's undocumented usage endpoint, cached 60 s; budget falls back to clozpi's `usage.json` if it fails |
+| `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); every `CLOZ_USAGE_EVERY` s (150) re-checks the budget and, if over, warns and files one urgent decision (never kills a worker); prints it; closes the pane; reports BLOCKED / gone / timeout |
 | `cloz-send <name> <msg>` | Agent-to-agent message via `herdr agent prompt`, prefixed `[from <agent>]` |
-| `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
-| `cloz-decide list [--all]` | Open decisions, most urgent first; `--all` adds answered |
-| `cloz-decide answer <id> <text>` | Records the answer and moves the file to `decisions/done/` |
+| `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
+| `cloz-decide list [--all]` | Runs `sweep` first, then open decisions most urgent first (`STALE` = past expiry); `--all` adds answered/superseded |
+| `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default, mark the rest STALE (never decides `today`/`now`) |
+| `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
 | `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
 | `cloz-start` | Read-only briefing: budget, decisions, journal, agents, timers, pending reports |
 
@@ -76,7 +80,7 @@ flowchart LR
 | Symptom | Cause / fix |
 |---|---|
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
-| `BUDGET BLOCK` (exit 3) | Usage ≥ `BLOCK_AT × LIMIT`; wait for the window or `cloz-spawn --force` |
+| `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED` and exits 4; `cloz-spawn --drain` later, or `--force` to override |
 | `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |
 | `agent_not_ready` on start | Agent still booting; `cloz-spawn` already tolerates it. If the pane shows a trust/login dialog, answer it once manually |
 | `cloz-await`: "agent gone, no report" | Worker exited without reporting; `herdr agent list`, close its pane, re-spawn with the same id |

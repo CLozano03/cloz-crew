@@ -1,38 +1,14 @@
-import { basename } from "node:path";
+import { execFile } from "node:child_process";
+import { homedir } from "node:os";
 import type { ExtensionAPI, ExtensionContext, ReadonlyFooterDataProvider as ExtensionFooterData } from "@earendil-works/pi-coding-agent";
-import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { headerRow, tokensLabel, usagePercent, type Totals } from "../lib/header-row.ts";
+import { usageState } from "../lib/usage-state.ts";
 
-// Header row (gentle-shell style, above the transcript): `cwd (branch)` left; session tokens/cost, context usage,
-// extension statuses (usage.ts) and model right. The footer is replaced by an empty one so nothing shows twice.
-// Uses documented ctx.ui.setHeader/setFooter (footerData is only handed to the footer factory, so it is captured
-// there and read lazily by the header), ctx.getContextUsage() and ctx.sessionManager.getEntries() (pi 1.8 docs/extensions.md).
-// Stats are computed on lifecycle events, never per frame.
-
-/** Compact counts, same breakpoints as pi's default footer. */
-export function formatTokens(n: number): string {
-	if (n < 1000) return String(n);
-	if (n < 10000) return `${(n / 1000).toFixed(1)}k`;
-	if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
-	if (n < 10_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-	return `${Math.round(n / 1_000_000)}M`;
-}
-
-export interface ContextInfo { tokens: number | null; contextWindow: number; percent: number | null }
-type Role = "dim" | "warning" | "error";
-
-/** `31.2k/1M (3.1%)`; `?/1M` while tokens are unknown (e.g. right after compaction). Warning >70%, error >90%. */
-export function contextLabel(c: ContextInfo, fg: (role: Role, s: string) => string): string {
-	const text = c.tokens == null || c.percent == null
-		? `?/${formatTokens(c.contextWindow)}`
-		: `${formatTokens(c.tokens)}/${formatTokens(c.contextWindow)} (${c.percent.toFixed(1)}%)`;
-	return fg(c.percent != null && c.percent > 90 ? "error" : c.percent != null && c.percent > 70 ? "warning" : "dim", text);
-}
-
-export interface Totals { input: number; output: number; cost: number }
-
-export function totalsLabel(t: Totals): string {
-	return [t.input && `↑${formatTokens(t.input)}`, t.output && `↓${formatTokens(t.output)}`, t.cost && `$${t.cost.toFixed(3)}`].filter(Boolean).join(" ");
-}
+// Header row (gentle-shell style, above the transcript); layout lives in lib/header-row.ts. The footer is replaced
+// by an empty one so nothing shows twice. Uses documented ctx.ui.setHeader/setFooter (footerData is only handed to
+// the footer factory, so it is captured there), ctx.getContextUsage(), ctx.sessionManager.getEntries() and
+// pi.getThinkingLevel() (pi 1.8 docs/extensions.md). Stats and the git dirty count are computed on lifecycle
+// events (async, cached), never per frame.
 
 function sessionTotals(ctx: ExtensionContext): Totals {
 	const t = { input: 0, output: 0, cost: 0 };
@@ -44,46 +20,56 @@ function sessionTotals(ctx: ExtensionContext): Totals {
 	return t;
 }
 
-/** `context` is the already-colored context label; the rest is plain and dimmed here. */
-export function headerLine(width: number, parts: { cwd: string; branch: string | null; model: string; statuses: string[]; totals?: string; context?: string }, dim: (s: string) => string): string {
-	const left = dim(`${parts.cwd}${parts.branch ? ` (${parts.branch})` : ""}`);
-	const plain = (s: string | undefined) => (s ? [dim(s)] : []);
-	const right = [...plain(parts.totals), ...(parts.context ? [parts.context] : []), ...plain(parts.statuses.join(" · ")), ...plain(parts.model)].join(dim(" · "));
-	const gap = width - visibleWidth(left) - visibleWidth(right);
-	return truncateToWidth(gap >= 1 ? left + " ".repeat(gap) + right : left, width, "…");
+export function shortPath(cwd: string, home = homedir()): string {
+	return home && (cwd === home || cwd.startsWith(`${home}/`)) ? `~${cwd.slice(home.length)}` : cwd;
+}
+
+/** Number of changed files from `git status --porcelain`; 0 on any error (e.g. not a git repo). */
+export function countDirty(cwd: string): Promise<number> {
+	return new Promise((resolve) => {
+		execFile("git", ["status", "--porcelain"], { cwd, timeout: 2000 }, (err, stdout) => resolve(err ? 0 : stdout.split("\n").filter(Boolean).length));
+	});
 }
 
 export default function footer(pi: ExtensionAPI): void {
-	let totals = "";
-	let usage: ContextInfo | undefined;
+	let totals: Totals = { input: 0, output: 0, cost: 0 };
+	let ctxPercent: number | null = null;
+	let thinking: string | undefined;
+	let dirty = 0;
 	let redraw: (() => void) | undefined;
+	const refreshDirty = (cwd: string) => { void countDirty(cwd).then((n) => { dirty = n; redraw?.(); }); };
 	const refresh = (ctx: ExtensionContext) => {
-		totals = totalsLabel(sessionTotals(ctx));
-		const u = ctx.getContextUsage();
-		usage = u ? { tokens: u.tokens ?? null, contextWindow: u.contextWindow, percent: u.percent ?? null } : undefined;
+		totals = sessionTotals(ctx);
+		ctxPercent = ctx.getContextUsage()?.percent ?? null;
+		thinking = pi.getThinkingLevel();
 		redraw?.();
 	};
-	for (const ev of ["turn_end", "agent_settled", "session_compact", "model_select"] as const) pi.on(ev, (_e, ctx) => refresh(ctx));
+	for (const ev of ["turn_end", "agent_settled", "session_compact", "model_select", "thinking_level_select"] as const) pi.on(ev, (_e, ctx) => refresh(ctx));
+	for (const ev of ["turn_end", "agent_settled"] as const) pi.on(ev, (_e, ctx) => refreshDirty(ctx.cwd));
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
 		refresh(ctx);
+		refreshDirty(ctx.cwd);
 		let data: ExtensionFooterData | undefined;
 		ctx.ui.setFooter((tui, _theme, d) => {
 			data = d;
 			redraw = () => tui.requestRender();
-			const unsub = d.onBranchChange(redraw);
+			const unsub = d.onBranchChange(() => { refreshDirty(ctx.cwd); redraw?.(); });
 			return { dispose: () => { unsub(); redraw = undefined; data = undefined; }, invalidate() {}, render: () => [] };
 		});
 		ctx.ui.setHeader((_tui, theme) => ({
 			invalidate() {},
-			render: (width) => [headerLine(width, {
-				cwd: basename(ctx.cwd) || ctx.cwd,
+			render: (width) => [headerRow(width, {
+				cwd: shortPath(ctx.cwd),
 				branch: data?.getGitBranch() ?? null,
+				dirty,
 				model: ctx.model?.id ?? "no-model",
-				statuses: data ? [...data.getExtensionStatuses().values()] : [],
-				totals,
-				context: usage && contextLabel(usage, (role, s) => theme.fg(role, s)),
-			}, (s) => theme.fg("dim", s))],
+				thinking: thinking && thinking !== "off" ? thinking : undefined,
+				ctxPercent,
+				cost: totals.cost,
+				tokens: tokensLabel(totals),
+				usage: usagePercent(usageState.reading),
+			}, (role, s) => theme.fg(role, s))],
 		}));
 	});
 }

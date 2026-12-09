@@ -3,7 +3,8 @@ import test from "node:test";
 import { CURSOR_MARKER, visibleWidth } from "@earendil-works/pi-tui";
 import { framePrompt, PROMPT_INDENT, type Fg } from "../lib/prompt-chrome.ts";
 import { usagePanel, UsagePanel } from "../lib/usage-panel.ts";
-import { contextLabel, headerLine, formatTokens, totalsLabel } from "../extensions/footer.ts";
+import { headerRow, formatTokens, tokensLabel, usagePercent, type HeaderData } from "../lib/header-row.ts";
+import { countDirty, shortPath } from "../extensions/footer.ts";
 
 const fg: Fg = (_r, t) => t;
 const id = (s: string) => s;
@@ -38,13 +39,6 @@ test("narrow width 20 does not throw; autocomplete rows indented", () => {
 	assert.equal(m[3], "  menu" + " ".repeat(14));
 });
 
-test("header line: cwd, branch, usage, model; fits width", () => {
-	const l = headerLine(60, { cwd: "cloz-crew", branch: "main", model: "claude-x", statuses: ["5h 3%"] }, id);
-	assert.equal(visibleWidth(l), 60);
-	assert.match(l, /^cloz-crew \(main\) +5h 3% · claude-x$/);
-	assert.ok(visibleWidth(headerLine(10, { cwd: "cloz-crew", branch: "main", model: "m", statuses: [] }, id)) <= 10);
-});
-
 test("title follows agent state; mode stays right-aligned", () => {
 	const idle = framePrompt([rule(36), "x", rule(36)], 40, { border: id, fg, mode: "INSERT" });
 	const busy = framePrompt([rule(36), "x", rule(36)], 40, { border: id, fg, mode: "INSERT", working: true });
@@ -55,38 +49,6 @@ test("title follows agent state; mode stays right-aligned", () => {
 
 test("formatTokens compacts like pi's footer", () => {
 	assert.deepEqual([999, 1500, 31200, 999999, 1_000_000, 12_000_000].map(formatTokens), ["999", "1.5k", "31k", "1000k", "1.0M", "12M"]);
-});
-
-test("contextLabel: known, unknown, thresholds", () => {
-	const roles: string[] = [];
-	const f = (r: string, s: string) => (roles.push(r), s);
-	assert.equal(contextLabel({ tokens: 31200, contextWindow: 1_000_000, percent: 3.12 }, f), "31k/1.0M (3.1%)");
-	assert.equal(contextLabel({ tokens: null, contextWindow: 200000, percent: null }, f), "?/200k");
-	contextLabel({ tokens: 150000, contextWindow: 200000, percent: 75 }, f);
-	contextLabel({ tokens: 190000, contextWindow: 200000, percent: 95 }, f);
-	assert.deepEqual(roles, ["dim", "dim", "warning", "error"]);
-});
-
-test("totalsLabel omits zeros", () => {
-	assert.equal(totalsLabel({ input: 12000, output: 800, cost: 0.1234 }), "↑12k ↓800 $0.123");
-	assert.equal(totalsLabel({ input: 0, output: 0, cost: 0 }), "");
-});
-
-test("footer line with context and totals fits width; narrow does not throw", () => {
-	const parts = { cwd: "cloz-crew", branch: "main", model: "claude-x", statuses: ["5h 3%"], totals: "↑12k ↓800", context: "31k/1.0M (3.1%)" };
-	const l = headerLine(80, parts, id);
-	assert.equal(visibleWidth(l), 80);
-	assert.match(l, /^cloz-crew \(main\) +↑12k ↓800 · 31k\/1\.0M \(3\.1%\) · 5h 3% · claude-x$/);
-	for (const w of [1, 5, 20, 30]) assert.ok(visibleWidth(headerLine(w, parts, id)) <= w);
-});
-
-test("header line: unknown context, long cwd, width 20", () => {
-	const unknown = headerLine(70, { cwd: "c", branch: null, model: "m", statuses: [], context: "?/200k" }, id);
-	assert.match(unknown, /^c +\?\/200k · m$/);
-	const long = { cwd: "x".repeat(80), branch: "main", model: "claude-x", statuses: ["5h 3%"], totals: "↑1k", context: "1k/1.0M (0.1%)" };
-	assert.equal(visibleWidth(headerLine(40, long, id)), 40);
-	assert.doesNotThrow(() => headerLine(20, long, id));
-	assert.ok(visibleWidth(headerLine(20, long, id)) <= 20);
 });
 
 const pfg = (_r: string, t: string) => t;
@@ -111,4 +73,53 @@ test("usage panel closes on esc, enter, q only", () => {
 	const p = new UsagePanel(() => undefined, pfg, () => closed++, () => NOW);
 	for (const k of ["\x1b", "\r", "q", "x"]) p.handleInput(k);
 	assert.equal(closed, 3);
+});
+
+const hd = (o: Partial<HeaderData> = {}): HeaderData => ({ cwd: "~/work/cloz-crew", branch: "main", dirty: 3, model: "claude-x", thinking: "high", ctxPercent: 6, cost: 0.1234, tokens: "↑12k ↓800", usage: 42, ...o });
+const CODE: Record<string, number> = { accent: 36, warning: 33, error: 31, dim: 2, muted: 90, border: 34 };
+const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, ""); // eslint-disable-line no-control-regex
+const tag = (r: string, t: string) => `\x1b[${CODE[r]}m${t}\x1b[0m`;
+
+test("header row: full layout at 160", () => {
+	const l = headerRow(160, hd(), fg);
+	assert.equal(visibleWidth(l), 160);
+	assert.match(l, /^~\/work\/cloz-crew main ±3 ◆ claude-x · high +↑12k ↓800 ◆ ctx ▰▱{9} 6% ◆ \$0\.123 ◆ usage ▰{4}▱{6} 42% · alt\+u$/);
+});
+
+test("header row degrades in order and never exceeds width", () => {
+	assert.doesNotMatch(headerRow(100, hd(), fg), /alt\+u|↑12k/);
+	assert.match(headerRow(100, hd(), fg), /ctx ▰▱{9} 6%/);
+	const w60 = headerRow(60, hd(), fg);
+	assert.ok(!w60.includes("▰▱▱▱▱▱▱▱▱▱") && /ctx/.test(w60));
+	for (let w = 1; w <= 170; w++) assert.ok(visibleWidth(headerRow(w, hd(), fg)) <= w, `width ${w}`);
+	assert.doesNotThrow(() => headerRow(20, hd({ cwd: "/x".repeat(40) }), fg));
+});
+
+test("header row: unknown context, no git, no dirty, no usage", () => {
+	const l = headerRow(160, hd({ ctxPercent: null, branch: null, dirty: 0, usage: null, thinking: undefined }), fg);
+	assert.match(l, /ctx ▱{10} \?/);
+	assert.doesNotMatch(l, /±|usage|main|high/);
+	assert.match(headerRow(160, hd({ dirty: 0 }), fg), /main ◆/);
+});
+
+test("header row roles: escalation and limit reached", () => {
+	const r = (o: Partial<HeaderData>) => headerRow(160, hd(o), tag);
+	assert.match(r({ ctxPercent: 50 }), /\x1b\[36m▰+/);
+	assert.match(r({ ctxPercent: 80 }), /\x1b\[33m▰+\x1b\[0m\x1b\[2m▱*\x1b\[0m \x1b\[33m80%/);
+	assert.match(r({ ctxPercent: 95 }), /\x1b\[31m▰+/);
+	assert.match(r({ dirty: 3 }), /\x1b\[33m±3/);
+	assert.equal(usagePercent({ at: 0, status: "rejected", windows: [{ label: "5 hours", percent: 80 }] }), 100);
+	assert.match(r({ usage: usagePercent({ at: 0, status: "rejected", windows: [{ label: "5 hours", percent: 80 }] }) }), /\x1b\[31m100%/);
+	assert.equal(usagePercent({ at: 0, windows: [{ label: "5 hours", percent: 42 }, { label: "7 days", percent: 9 }] }), 42);
+	assert.equal(usagePercent(undefined), null);
+});
+
+test("tokensLabel omits zeros; shortPath uses ~; countDirty is 0 outside git", async () => {
+	assert.equal(tokensLabel({ input: 12000, output: 800, cost: 1 }), "↑12k ↓800");
+	assert.equal(tokensLabel({ input: 0, output: 0, cost: 0 }), "");
+	assert.equal(shortPath("/home/u/work", "/home/u"), "~/work");
+	assert.equal(shortPath("/etc", "/home/u"), "/etc");
+	assert.equal(await countDirty("/"), 0);
+	assert.ok((await countDirty(process.cwd())) >= 0);
+	assert.equal(strip(tag("dim", "a")), "a");
 });

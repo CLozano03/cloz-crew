@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { UsagePanel, type Reading } from "../lib/usage-panel.ts";
+import { usageState } from "../lib/usage-state.ts";
 
 // Claude Pro/Max sends per-window utilization (0..1) and reset (unix seconds) on every
 // response; there is no usage endpoint. Based on gentle-pi's parseAnthropicHeaders (MIT).
@@ -26,14 +27,14 @@ const short = (r: Reading) => `${r.status === "rejected" ? "LIMIT " : ""}` + r.w
 
 export default function usage(pi: ExtensionAPI): void {
 	let last: Reading | undefined;
-	try { last = JSON.parse(readFileSync(STORE, "utf8")) as Reading; } catch { /* no previous reading */ }
+	try { last = JSON.parse(readFileSync(STORE, "utf8")) as Reading; usageState.reading = last; } catch { /* no previous reading */ }
 
 	pi.on("session_start", (_e, ctx) => { if (last) ctx.ui.setStatus("usage", short(last)); });
 
 	pi.on("after_provider_response", (event, ctx) => {
 		const reading = parse(event.headers);
 		if (!reading) return;
-		last = reading;
+		last = reading; usageState.reading = reading;
 		ctx.ui.setStatus("usage", short(reading));
 		try { mkdirSync(dirname(STORE), { recursive: true }); writeFileSync(STORE, JSON.stringify(reading)); } catch { /* display-only cache */ }
 	});

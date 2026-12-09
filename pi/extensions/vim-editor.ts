@@ -5,6 +5,6 @@ import { VimPromptEditor } from "../lib/vim-prompt-editor.ts";
 export default function vimEditor(pi: ExtensionAPI): void {
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
-		ctx.ui.setEditorComponent((tui, theme, kb) => new VimPromptEditor(tui, theme, kb, (m) => ctx.ui.notify(m, "warning")));
+		ctx.ui.setEditorComponent((tui, theme, kb) => new VimPromptEditor(tui, theme, kb, (m) => ctx.ui.notify(m, "warning"), (role, text) => ctx.ui.theme.fg(role, text)));
 	});
 }

@@ -2,7 +2,7 @@
 // Kept: modal engine glue, paste framing, visual mode. Dropped: prompt chrome,
 // image chips, selection engine, double-Esc gates, per-user vim.json policy.
 import { CustomEditor, type KeybindingsManager } from "@earendil-works/pi-coding-agent";
-import { Editor, decodeKittyPrintable, isKeyRelease, matchesKey, parseKey, truncateToWidth, visibleWidth, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
+import { Editor, decodeKittyPrintable, isKeyRelease, matchesKey, parseKey, type EditorTheme, type TUI } from "@earendil-works/pi-tui";
 import { createRequire } from "node:module";
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -11,6 +11,7 @@ import { createVimEditorAdapter, isAuditedPiEditorVersion } from "./vim-editor-a
 import { VimNormalEngine } from "./vim-normal-engine.ts";
 import { VimOperatorEngine, type OperatorResult } from "./vim-operator-engine.ts";
 import { VimVisualEngine } from "./vim-visual-engine.ts";
+import { canFrame, framePrompt, PROMPT_INDENT, type Fg, type VimModeLabel } from "./prompt-chrome.ts";
 
 const BRACKETED_PASTE_START = "\x1b[200~";
 const BRACKETED_PASTE_END = "\x1b[201~";
@@ -100,7 +101,7 @@ export class VimPromptEditor extends CustomEditor {
 	private readonly tuiRef: TUI;
 	private readonly keybindingsManager: KeybindingsManager;
 
-	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, private readonly onNotice: (message: string) => void = () => {}) {
+	constructor(tui: TUI, theme: EditorTheme, keybindings: KeybindingsManager, private readonly onNotice: (message: string) => void = () => {}, private readonly fg: Fg = (_role, text) => text) {
 		super(tui, theme, keybindings);
 		this.tuiRef = tui;
 		this.keybindingsManager = keybindings;
@@ -112,14 +113,23 @@ export class VimPromptEditor extends CustomEditor {
 	/** No image chips here; the adapter treats these spans as atomic. */
 	atomicSpans(_line: string): Array<{ start: number; end: number }> { return []; }
 
-	/** Mode indicator on the bottom border, like Claude Code's `-- INSERT --`. */
+	/** Current Vim mode for the prompt chrome; undefined when Vim policy is off. */
+	vimModeLabel(): VimModeLabel | undefined {
+		if (this.vimPolicy !== "on") return undefined;
+		return this.vimVisual.active ? (this.vimVisual.kind === "line" ? "VISUAL LINE" : "VISUAL") : this.vimNormal ? "NORMAL" : "INSERT";
+	}
+
+	/** Arrow + titled rule with the Vim mode inside it (replaces the old trailing label). */
 	override render(width: number): string[] {
-		const lines = super.render(width);
-		if (lines.length === 0 || this.vimPolicy !== "on") return lines;
-		const label = this.vimVisual.active ? (this.vimVisual.kind === "line" ? " VISUAL LINE " : " VISUAL ") : this.vimNormal ? " NORMAL " : " INSERT ";
-		const last = lines.length - 1;
-		if (visibleWidth(lines[last]!) >= label.length) lines[last] = truncateToWidth(lines[last]!, width - label.length, "") + label;
-		return lines;
+		if (!canFrame(width)) return super.render(width);
+		const lines = super.render(width - PROMPT_INDENT);
+		const menu = (this as unknown as { renderedAutocompleteHeight?: number }).renderedAutocompleteHeight ?? 0;
+		return framePrompt(lines, width, { border: this.borderColor, fg: this.fg, mode: this.vimModeLabel(), autocompleteHeight: menu });
+	}
+
+	/** Clicks arrive in full-width coordinates; the editor lays out behind the arrow indent. */
+	override handleMouse(event: Parameters<NonNullable<Editor["handleMouse"]>>[0]) {
+		return super.handleMouse({ ...event, x: event.x - PROMPT_INDENT, width: Math.max(1, event.width - PROMPT_INDENT) });
 	}
 
 	override handleInput(data: string): void { this.handleInputNative(data); }

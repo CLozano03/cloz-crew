@@ -11,6 +11,7 @@ import { createVimEditorAdapter, isAuditedPiEditorVersion } from "./vim-editor-a
 import { VimNormalEngine } from "./vim-normal-engine.ts";
 import { VimOperatorEngine, type OperatorResult } from "./vim-operator-engine.ts";
 import { VimVisualEngine } from "./vim-visual-engine.ts";
+import { agentState } from "./agent-state.ts";
 import { canFrame, framePrompt, PROMPT_INDENT, type Fg, type VimModeLabel } from "./prompt-chrome.ts";
 
 const BRACKETED_PASTE_START = "\x1b[200~";
@@ -124,7 +125,7 @@ export class VimPromptEditor extends CustomEditor {
 		if (!canFrame(width)) return super.render(width);
 		const lines = super.render(width - PROMPT_INDENT);
 		const menu = (this as unknown as { renderedAutocompleteHeight?: number }).renderedAutocompleteHeight ?? 0;
-		return framePrompt(lines, width, { border: this.borderColor, fg: this.fg, mode: this.vimModeLabel(), autocompleteHeight: menu });
+		return framePrompt(lines, width, { border: this.borderColor, fg: this.fg, mode: this.vimModeLabel(), working: agentState.working, autocompleteHeight: menu });
 	}
 
 	/** Clicks arrive in full-width coordinates; the editor lays out behind the arrow indent. */

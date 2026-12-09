@@ -1,10 +1,11 @@
 // Prompt chrome adapted from gentle-pi's lib/shell-prompt.ts (MIT, see ../LICENSE-gentle-pi).
 // Kept: `› ` arrow, titled top rule with a right-hand label. Dropped: the petal glyph (gentle-shell branding),
-// working/queued states, hover panel button, float/background layouts. No timers.
+// queued state, hover panel button, float/background layouts. No timers.
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 export const PROMPT_ARROW = "› ";
 export const PROMPT_TITLE = "waiting for input";
+export const PROMPT_TITLE_WORKING = "working";
 /** Columns the arrow/indent consumes; the editor must lay out at `width - PROMPT_INDENT`. */
 export const PROMPT_INDENT = PROMPT_ARROW.length;
 const MIN_FRAME_WIDTH = 8;
@@ -19,8 +20,8 @@ const MODE_ROLE = { NORMAL: "warning", INSERT: "success", VISUAL: "accent", "VIS
 
 export function canFrame(width: number): boolean { return width >= MIN_FRAME_WIDTH; }
 
-function topRule(width: number, border: (s: string) => string, fg: Fg, mode: VimModeLabel | undefined, info: string[]): string {
-	const left = `${border("─ ")}${fg("muted", PROMPT_TITLE)} `;
+function topRule(width: number, border: (s: string) => string, fg: Fg, mode: VimModeLabel | undefined, info: string[], working: boolean): string {
+	const left = `${border("─ ")}${fg("muted", working ? PROMPT_TITLE_WORKING : PROMPT_TITLE)} `;
 	const right = [mode ? fg(MODE_ROLE[mode], mode) : "", ...info.map((i) => fg("muted", i))].filter(Boolean).join(" · ");
 	const tail = right ? ` ${right} ${border("─")}` : border("─");
 	const fill = width - visibleWidth(left) - visibleWidth(tail);
@@ -33,7 +34,7 @@ function topRule(width: number, border: (s: string) => string, fg: Fg, mode: Vim
  * `autocompleteHeight` is the number of trailing menu rows. Returns rows of exactly `width` columns
  * (cursor markers are zero-width and pass through untouched).
  */
-export function framePrompt(lines: string[], width: number, o: { border: (s: string) => string; fg: Fg; mode?: VimModeLabel; autocompleteHeight?: number }): string[] {
+export function framePrompt(lines: string[], width: number, o: { border: (s: string) => string; fg: Fg; mode?: VimModeLabel; working?: boolean; autocompleteHeight?: number }): string[] {
 	const menu = Math.min(o.autocompleteHeight ?? 0, Math.max(0, lines.length - 2));
 	const bottom = lines.length - 1 - menu;
 	if (bottom < 1) return lines.map((l) => truncateToWidth(l, width, ""));
@@ -45,5 +46,5 @@ export function framePrompt(lines: string[], width: number, o: { border: (s: str
 	};
 	const rows = lines.slice(1, bottom).map((l, i) => row(l, i === 0 ? o.fg("accent", PROMPT_ARROW.trim()) + " " : " ".repeat(PROMPT_INDENT)));
 	const menuRows = lines.slice(bottom + 1).map((l) => row(l, " ".repeat(PROMPT_INDENT)));
-	return [topRule(width, o.border, o.fg, o.mode, info), ...rows, " ".repeat(width), ...menuRows];
+	return [topRule(width, o.border, o.fg, o.mode, info, !!o.working), ...rows, " ".repeat(width), ...menuRows];
 }

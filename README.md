@@ -40,21 +40,22 @@ New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 | `cloz-send <agent> <msg>` | Agent-to-agent message (one line or a path) |
 | `cloz-decide new\|list\|answer` | Global inbox of human decisions |
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
+| `cloz-profiles list\|show\|new` | Worker profiles (also `/profiles` in clozpi) |
 | `cloz-start` | Read-only briefing after a reboot |
 
-Roles (`roles.conf`): `explore` (haiku), `implement`, `review` and `verify` (sonnet). Workers run as **clozpi** (`kind pi`); `kind claude` is still supported.
+Profiles (`profiles/*.conf`): `explore` (haiku), `implement`, `review` and `verify` (sonnet). Each sets model, tools, extra skills and whether MCP/extensions/context load, so workers start small and share a cacheable prefix. Add or change yours in `~/.config/cloz/profiles/` (they win on same name): `/profiles` inside clozpi, or `cloz-profiles list|show|new`. Workers run as **clozpi** (`KIND=pi`); `KIND=claude` is still supported.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
   H([You]) <-->|one batched form| O[Orchestrator<br/>/cloz-orchestrate]
-  O -->|cloz-spawn role skill id ticket| W[Workers<br/>cloz-workers tab]
+  O -->|cloz-spawn profile skill id ticket| W[Workers<br/>cloz-workers tab]
   W -->|inbox/id.md, 15 lines max| O
   W -->|cloz-decide new| D[(decisions inbox)]
   D -->|cloz-decide list| O
   O -->|cloz-decide answer + cloz-send path| W
-  R[(roles.conf)] --> O
+  R[(profiles)] --> O
 ```
 
 ## Known limits

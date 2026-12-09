@@ -17,7 +17,7 @@ Ask ONCE with `ask_user_question`: level = `overview` (concepts only) / `hands-o
 
 ## Path (overview and hands-on)
 1. Mental model: orchestrator vs workers, one skill + one ticket, state outside the repo.
-2. Roles: show `~/cloz-crew/roles.conf`; explain role = CLI + model, skill = behavior.
+2. Profiles: show `cloz-profiles list`; explain profile = CLI + model + tools + loaded skills, skill = behavior. Edit with `/profiles` in clozpi.
 3. The loop: idea → grill → spec → tickets → spawn → await → route → code-review.
 4. Reports and STATUS: DONE / FAIL / BLOCKED and what the orchestrator does for each.
 5. Decisions: the `cloz-decide` round trip.
@@ -26,7 +26,7 @@ Ask ONCE with `ask_user_question`: level = `overview` (concepts only) / `hands-o
 8. Learning mode: `/cloz-grill-to-learn`.
 
 ## Hands-on (only these commands)
-- Read-only: `cloz-budget`, `cloz-decide list`, `cloz-start`, `cat ~/cloz-crew/roles.conf`.
+- Read-only: `cloz-budget`, `cloz-decide list`, `cloz-start`, `cloz-profiles list`.
 - Throwaway round trip, always isolated:
   ```bash
   export CLOZ_HOME=$(mktemp -d)

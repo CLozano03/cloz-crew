@@ -5,7 +5,7 @@ Walkthrough and concepts: [docs/GUIDE.md](../../docs/GUIDE.md). This file is the
 ## State and files
 - Per-project dir (outside repos): `${CLOZ_HOME:-~/.local/state/cloz}/<project>-<hash>/`, exported as `$CLOZ_DIR` in scripts and given to every worker as an absolute path. Contains `inbox/<id>.md` (worker reports).
 - Global decisions: `${CLOZ_HOME:-~/.local/state/cloz}/decisions/<id>.md` (open) and `decisions/done/<id>.md` (answered).
-- Budget config: `~/.config/cloz/budget.conf`. Roles: `~/cloz-crew/roles.conf`.
+- Budget config: `~/.config/cloz/budget.conf`. Profiles: `~/cloz-crew/profiles/*.conf`, overridden by `~/.config/cloz/profiles/` (`cloz-profiles list`, `/profiles` in clozpi).
 
 Report format (worker writes, 15 lines or fewer):
 ```
@@ -18,7 +18,7 @@ NOTES: <only what the orchestrator must know; decision id if BLOCKED>
 ## Commands
 | Command | Does |
 |---|---|
-| `cloz-spawn [--force] <role> <skill> <id> <ticket>` | Budget check (exit 3 over budget) → pane in workers tab → `herdr agent start` (kind/model from `roles.conf`) → waits idle → sends `/skill Read <ticket>…` |
+| `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Budget check (exit 3 over budget) → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
 | `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); prints it; closes the pane; reports BLOCKED / gone / timeout |
 | `cloz-send <name> <msg>` | Agent-to-agent message via `herdr agent prompt`, prefixed `[from <agent>]` |
 | `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
@@ -77,7 +77,7 @@ flowchart LR
 |---|---|
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
 | `BUDGET BLOCK` (exit 3) | Usage ≥ `BLOCK_AT × LIMIT`; wait for the window or `cloz-spawn --force` |
-| `unknown role <name>` | Add it to `roles.conf` |
+| `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |
 | `agent_not_ready` on start | Agent still booting; `cloz-spawn` already tolerates it. If the pane shows a trust/login dialog, answer it once manually |
 | `cloz-await`: "agent gone, no report" | Worker exited without reporting; `herdr agent list`, close its pane, re-spawn with the same id |
 | `cloz-await`: BLOCKED | Worker waits on a dialog or a decision; `herdr agent read <id> --lines 30`, then `cloz-decide list` |

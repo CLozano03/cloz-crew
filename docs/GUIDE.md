@@ -9,18 +9,18 @@ Walkthrough from zero to a finished feature. Exact formats and error tables are 
 - **Ticket**: a file a stranger could execute alone (made by `/to-tickets`, stored in `.scratch/<feature>/issues/`).
 - **State** lives outside your repo in `~/.local/state/cloz/` so project trees stay clean.
 
-Workers are not "personalities". The skill defines what they do; the **role** only picks the CLI and model.
+Workers are not "personalities". The skill defines what they do; the **profile** only picks the CLI, model, tools and which skills load.
 
-## 2. Roles (`roles.conf`)
+## 2. Profiles (`profiles/*.conf`)
 
-| Role | CLI / model | Use for |
+| Profile | CLI / model | Use for |
 |---|---|---|
 | `explore` | pi (clozpi), haiku | Reading and mapping code, bounded and cheap |
 | `implement` | pi (clozpi), sonnet | Building a ticket |
 | `review` | pi (clozpi), sonnet | Reviewing |
 | `verify` | pi (clozpi), sonnet | Verification |
 
-Add a role by adding a line `name kind extra-args`. Pick the cheapest role that fits. `kind pi` workers start as **clozpi**: `cloz-spawn` runs `eval "$(clozpi --print-env)"` in the pane first, so herdr's `pi` resolves to the cloz-pi runtime and config. Skills are called `/skill:<name>` on pi. `kind claude` still works (its prompts need approving unless you pass `CLOZ_AGENT_ARGS`).
+A profile is a file with `DESCRIPTION KIND MODEL TOOLS MCP EXTENSIONS CONTEXT SKILLS`. Defaults live in `profiles/`; yours go in `~/.config/cloz/profiles/` and win on the same name. Browse and edit with `/profiles` inside clozpi, or `cloz-profiles list|show|new`. Workers load only their task skill, `cloz-worker-report` and `SKILLS`, by path (smaller prompt, more cache hits; `CLOZ_ALL_SKILLS=1` disables this). Spawn independent workers together so they share the warm cache. Pick the cheapest profile that fits. `kind pi` workers start as **clozpi**: `cloz-spawn` runs `eval "$(clozpi --print-env)"` in the pane first, so herdr's `pi` resolves to the cloz-pi runtime and config. Skills are called `/skill:<name>` on pi. `kind claude` still works (its prompts need approving unless you pass `CLOZ_AGENT_ARGS`).
 
 ## 3. A feature end to end
 

@@ -20,6 +20,8 @@ New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 | Look up a command, file format or error | [skills/cloz-flow/REFERENCE.md](skills/cloz-flow/REFERENCE.md) |
 | Be taught interactively | `/cloz-tutorial` |
 | Know what an agent must do when operating the flow | [skills/cloz-flow/SKILL.md](skills/cloz-flow/SKILL.md) |
+| Use or change **clozpi** (the pi harness: Vim, topbar, usage panel) | [pi/README.md](pi/README.md) |
+| See what is copied from gentle-pi and how to update it | [pi/VENDORED.md](pi/VENDORED.md) |
 
 ## Skills
 
@@ -57,6 +59,17 @@ flowchart LR
   O -->|cloz-decide answer + cloz-send path| W
   R[(profiles)] --> O
 ```
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal) |
+| `skills/` | The five cloz skills |
+| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify` |
+| `config/` | Allow rules and extra directories that `install.sh` merges into `~/.claude/settings.json` |
+| `docs/` | The guide |
+| `pi/` | **clozpi**, the pi harness the workers run on; see [pi/README.md](pi/README.md) |
 
 ## Known limits
 

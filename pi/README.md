@@ -1,0 +1,64 @@
+# clozpi
+
+A personal [pi](https://pi.dev) harness: pi with Vim editing, a fixed topbar, a usage panel, a destructive-command guard and worker profiles.
+It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)).
+
+## Run it
+
+```bash
+~/cloz-crew/install.sh   # links `clozpi`, installs the pinned pi runtime
+clozpi
+```
+
+| Thing | Where |
+|---|---|
+| Config, sessions, settings | `~/.cloz-pi/agent` (separate from `~/.pi/agent`; only the login `auth.json` is shared) |
+| pi runtime | `~/.cloz-pi/runtime` (pi 1.8.0), independent of gentle-shell's pi |
+| Keybindings | `config/keybindings.json` (linked into the config dir); `/hotkeys` shows what is active |
+| Print the env a plain `pi` needs to behave as clozpi | `clozpi --print-env` (used by `cloz-spawn`) |
+
+## What it adds
+
+| Feature | Files |
+|---|---|
+| Vim modal prompt (NORMAL / INSERT / VISUAL) | `extensions/vim-editor.ts`, `lib/vim-prompt-editor.ts`, engines in `lib/vendor/gentle-pi/` |
+| Prompt arrow and top rule: `waiting for input` / `working`, Vim mode on the right | `lib/prompt-chrome.ts`, `lib/agent-state.ts` |
+| Topbar pinned to row 0: `~path branch ±N`, model and thinking level, context gauge, cost, usage gauge | `extensions/footer.ts`, `lib/header-row.ts`, `lib/pinned-header.ts` |
+| `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
+| Asks before destructive commands and writes to sensitive paths | `extensions/guard.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
+| Structured questions to the user, with Vim keys | `extensions/ask-user-question.ts`, `lib/vendor/gentle-pi/questionnaire/` |
+| `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
+
+Keys we changed: `Ctrl+P` / `Ctrl+N` browse prompt history, `Alt+U` opens usage. Everything else is in `config/keybindings.json`.
+
+## Layout
+
+```
+pi/
+  bin/clozpi            launcher (config dir, runtime, --print-env)
+  config/               keybindings.json
+  extensions/           what pi loads (package.json -> "pi.extensions")
+  lib/                  our code
+  lib/vendor/gentle-pi/ code copied from gentle-pi, see VENDORED.md
+  tests/                node --test
+  scripts/              test.sh, vendor-diff.sh
+```
+
+## Tests
+
+```bash
+cd pi && npm test      # symlinks the runtime's node_modules, runs node --test, always removes the link
+```
+
+They cover pure rendering (header row, prompt chrome, usage panel) and the topbar pin against a fake TUI.
+They do **not** run pi: Vim input handling, the guard and the extensions' wiring are checked by loading and by using `clozpi`.
+
+## Updating pi
+
+The Vim editor and the topbar pin depend on pi internals and only activate on audited versions. Other versions fall back to a plain
+editor and a scrolling header. See [VENDORED.md](VENDORED.md#updating) for the procedure and the two lists to extend.
+
+## Not verified live
+
+Mouse clicks and wheel with the pinned topbar, resizing the window, switching between fullscreen and regular mode in one session,
+and whether the `Alt+U` panel covers the topbar.

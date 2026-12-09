@@ -15,12 +15,12 @@ Workers are not "personalities". The skill defines what they do; the **role** on
 
 | Role | CLI / model | Use for |
 |---|---|---|
-| `explore` | claude haiku | Reading and mapping code, bounded and cheap |
-| `implement` | claude sonnet | Building a ticket |
-| `review` | claude sonnet | Reviewing |
-| `verify` | pi | Verification by a different agent family (untested) |
+| `explore` | pi (clozpi), haiku | Reading and mapping code, bounded and cheap |
+| `implement` | pi (clozpi), sonnet | Building a ticket |
+| `review` | pi (clozpi), sonnet | Reviewing |
+| `verify` | pi (clozpi), sonnet | Verification |
 
-Add a role by adding a line `name kind extra-args`. Pick the cheapest role that fits.
+Add a role by adding a line `name kind extra-args`. Pick the cheapest role that fits. `kind pi` workers start as **clozpi**: `cloz-spawn` runs `eval "$(clozpi --print-env)"` in the pane first, so herdr's `pi` resolves to the cloz-pi runtime and config. Skills are called `/skill:<name>` on pi. `kind claude` still works (its prompts need approving unless you pass `CLOZ_AGENT_ARGS`).
 
 ## 3. A feature end to end
 
@@ -71,6 +71,8 @@ The inbox is global: decisions from every project and agent land in one list.
 ## 5. Budget
 
 `cloz-budget` adds up token usage from Claude session logs over `WINDOW_HOURS` (5), weighting by model (haiku 1, sonnet 3, opus 15) and token kind (input 1, cache write 1.25, cache read 0.1, output 5). `cloz-spawn` runs `cloz-budget --check` and refuses at `BLOCK_AT` (0.9) of `LIMIT` with exit code 3. Override with `cloz-spawn --force ...`. `LIMIT=0` means uncalibrated and never blocks. Config: `~/.config/cloz/budget.conf`.
+
+**Gap:** this gate reads Claude Code logs only. Workers now run on pi (clozpi), so their usage is not counted and the gate effectively never blocks. Your real plan windows are in `~/.cloz-pi/agent/usage.json` (what Alt+U shows).
 
 ## 6. After a reboot
 

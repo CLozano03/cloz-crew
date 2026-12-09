@@ -42,7 +42,7 @@ New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-start` | Read-only briefing after a reboot |
 
-Roles (`roles.conf`): `explore` (claude haiku), `implement` and `review` (claude sonnet), `verify` (pi).
+Roles (`roles.conf`): `explore` (haiku), `implement`, `review` and `verify` (sonnet). Workers run as **clozpi** (`kind pi`); `kind claude` is still supported.
 
 ## How it fits together
 
@@ -61,7 +61,7 @@ flowchart LR
 
 - The `verify` role (pi), the BLOCKED → form → answer path and `cloz-send` delivery are **not tested end to end**.
 - The flow relies on skills that live outside this repo: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/code-review`.
-- The budget only measures Claude logs; pi workers are not counted.
+- The budget gate only measures Claude Code logs; workers now run on pi, so they are **not counted** until the gate reads pi usage (see GUIDE, Budget).
 - `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.
 
 Next: read [docs/GUIDE.md](docs/GUIDE.md).

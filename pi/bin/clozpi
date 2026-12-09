@@ -11,5 +11,12 @@ mkdir -p "$PI_CODING_AGENT_DIR"
 [ -f "$PI_CODING_AGENT_DIR/settings.json" ] || jq --arg p "$here" '.packages=[$p]' ~/.pi/agent/settings.json > "$PI_CODING_AGENT_DIR/settings.json"
 # Own pi runtime (installed by install.sh) so gentle-shell's pinned pi stays untouched; falls back to the global pi.
 runtime="$HOME/.cloz-pi/runtime/node_modules/.bin/pi"
+# `clozpi --print-env`: print the exports that make a plain `pi` in this shell behave as clozpi (used by cloz-spawn,
+# because herdr's `agent start --kind pi` runs the `pi` found on PATH).
+if [ "${1:-}" = --print-env ]; then
+  printf 'export PI_CODING_AGENT_DIR=%q\n' "$PI_CODING_AGENT_DIR"
+  [ -x "$runtime" ] && printf 'export PATH=%q:"$PATH"\n' "$(dirname "$runtime")"
+  exit 0
+fi
 if [ -x "$runtime" ]; then exec "$runtime" "$@"; fi
 exec pi "$@"

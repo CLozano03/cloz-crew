@@ -21,8 +21,14 @@ else
 fi
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
+slash="/$skill" report="/cloz-worker-report"
+if [ "$kind" = pi ]; then
+  # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
+  herdr pane run "$pane" 'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
+  slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
+fi
 # shellcheck disable=SC2086
 herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args >/dev/null 2>&1 || true # startup may report blocked
 herdr agent wait "$id" --until idle --timeout 60000 >/dev/null
-herdr agent prompt "$id" "/$skill Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per /cloz-worker-report (need a human decision? see /cloz-worker-report). Be terse." >/dev/null
+herdr agent prompt "$id" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
 echo "$id $pane"

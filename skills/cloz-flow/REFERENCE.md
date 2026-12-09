@@ -83,7 +83,7 @@ flowchart LR
 | `cloz-await`: BLOCKED | Worker waits on a dialog or a decision; `herdr agent read <id> --lines 30`, then `cloz-decide list` |
 | `cloz-await`: timeout | Worker still running after `CLOZ_TIMEOUT`; raise it or inspect the pane |
 | Worker says a skill doesn't exist | The prompt must begin with `/skill`; `disable-model-invocation` skills only resolve as slash commands |
-| Worker can't write the report | claude needs `--add-dir $CLOZ_DIR` (added by `cloz-spawn`); pi has no such limit |
+| Worker can't write the report | claude needs `--add-dir $CLOZ_DIR` (added by `cloz-spawn`); pi (clozpi) has no such limit |
 | Command not found | Run `~/cloz-crew/install.sh` |
 
 ## Token rules

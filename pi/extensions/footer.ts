@@ -1,10 +1,12 @@
 import { basename } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ReadonlyFooterDataProvider as ExtensionFooterData } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
-// Footer: `cwd (branch)` left; session tokens/cost, context usage, extension statuses (usage.ts) and model right.
-// Uses documented ctx.ui.setFooter + footerData, ctx.getContextUsage() and ctx.sessionManager.getEntries()
-// (pi 1.8 docs/extensions.md). Stats are computed on lifecycle events, never per frame.
+// Header row (gentle-shell style, above the transcript): `cwd (branch)` left; session tokens/cost, context usage,
+// extension statuses (usage.ts) and model right. The footer is replaced by an empty one so nothing shows twice.
+// Uses documented ctx.ui.setHeader/setFooter (footerData is only handed to the footer factory, so it is captured
+// there and read lazily by the header), ctx.getContextUsage() and ctx.sessionManager.getEntries() (pi 1.8 docs/extensions.md).
+// Stats are computed on lifecycle events, never per frame.
 
 /** Compact counts, same breakpoints as pi's default footer. */
 export function formatTokens(n: number): string {
@@ -43,7 +45,7 @@ function sessionTotals(ctx: ExtensionContext): Totals {
 }
 
 /** `context` is the already-colored context label; the rest is plain and dimmed here. */
-export function footerLine(width: number, parts: { cwd: string; branch: string | null; model: string; statuses: string[]; totals?: string; context?: string }, dim: (s: string) => string): string {
+export function headerLine(width: number, parts: { cwd: string; branch: string | null; model: string; statuses: string[]; totals?: string; context?: string }, dim: (s: string) => string): string {
 	const left = dim(`${parts.cwd}${parts.branch ? ` (${parts.branch})` : ""}`);
 	const plain = (s: string | undefined) => (s ? [dim(s)] : []);
 	const right = [...plain(parts.totals), ...(parts.context ? [parts.context] : []), ...plain(parts.statuses.join(" · ")), ...plain(parts.model)].join(dim(" · "));
@@ -65,21 +67,23 @@ export default function footer(pi: ExtensionAPI): void {
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
 		refresh(ctx);
-		ctx.ui.setFooter((tui, theme, data) => {
+		let data: ExtensionFooterData | undefined;
+		ctx.ui.setFooter((tui, _theme, d) => {
+			data = d;
 			redraw = () => tui.requestRender();
-			const unsub = data.onBranchChange(redraw);
-			return {
-				dispose: () => { unsub(); redraw = undefined; },
-				invalidate() {},
-				render: (width) => [footerLine(width, {
-					cwd: basename(ctx.cwd) || ctx.cwd,
-					branch: data.getGitBranch(),
-					model: ctx.model?.id ?? "no-model",
-					statuses: [...data.getExtensionStatuses().values()],
-					totals,
-					context: usage && contextLabel(usage, (role, s) => theme.fg(role, s)),
-				}, (s) => theme.fg("dim", s))],
-			};
+			const unsub = d.onBranchChange(redraw);
+			return { dispose: () => { unsub(); redraw = undefined; data = undefined; }, invalidate() {}, render: () => [] };
 		});
+		ctx.ui.setHeader((_tui, theme) => ({
+			invalidate() {},
+			render: (width) => [headerLine(width, {
+				cwd: basename(ctx.cwd) || ctx.cwd,
+				branch: data?.getGitBranch() ?? null,
+				model: ctx.model?.id ?? "no-model",
+				statuses: data ? [...data.getExtensionStatuses().values()] : [],
+				totals,
+				context: usage && contextLabel(usage, (role, s) => theme.fg(role, s)),
+			}, (s) => theme.fg("dim", s))],
+		}));
 	});
 }

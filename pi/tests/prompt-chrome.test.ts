@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CURSOR_MARKER, visibleWidth } from "@earendil-works/pi-tui";
 import { framePrompt, PROMPT_INDENT, type Fg } from "../lib/prompt-chrome.ts";
-import { contextLabel, footerLine, formatTokens, totalsLabel } from "../extensions/footer.ts";
+import { usagePanel, UsagePanel } from "../lib/usage-panel.ts";
+import { contextLabel, headerLine, formatTokens, totalsLabel } from "../extensions/footer.ts";
 
 const fg: Fg = (_r, t) => t;
 const id = (s: string) => s;
@@ -37,11 +38,11 @@ test("narrow width 20 does not throw; autocomplete rows indented", () => {
 	assert.equal(m[3], "  menu" + " ".repeat(14));
 });
 
-test("footer line: cwd, branch, usage, model; fits width", () => {
-	const l = footerLine(60, { cwd: "cloz-crew", branch: "main", model: "claude-x", statuses: ["5h 3%"] }, id);
+test("header line: cwd, branch, usage, model; fits width", () => {
+	const l = headerLine(60, { cwd: "cloz-crew", branch: "main", model: "claude-x", statuses: ["5h 3%"] }, id);
 	assert.equal(visibleWidth(l), 60);
 	assert.match(l, /^cloz-crew \(main\) +5h 3% · claude-x$/);
-	assert.ok(visibleWidth(footerLine(10, { cwd: "cloz-crew", branch: "main", model: "m", statuses: [] }, id)) <= 10);
+	assert.ok(visibleWidth(headerLine(10, { cwd: "cloz-crew", branch: "main", model: "m", statuses: [] }, id)) <= 10);
 });
 
 test("title follows agent state; mode stays right-aligned", () => {
@@ -73,8 +74,41 @@ test("totalsLabel omits zeros", () => {
 
 test("footer line with context and totals fits width; narrow does not throw", () => {
 	const parts = { cwd: "cloz-crew", branch: "main", model: "claude-x", statuses: ["5h 3%"], totals: "↑12k ↓800", context: "31k/1.0M (3.1%)" };
-	const l = footerLine(80, parts, id);
+	const l = headerLine(80, parts, id);
 	assert.equal(visibleWidth(l), 80);
 	assert.match(l, /^cloz-crew \(main\) +↑12k ↓800 · 31k\/1\.0M \(3\.1%\) · 5h 3% · claude-x$/);
-	for (const w of [1, 5, 20, 30]) assert.ok(visibleWidth(footerLine(w, parts, id)) <= w);
+	for (const w of [1, 5, 20, 30]) assert.ok(visibleWidth(headerLine(w, parts, id)) <= w);
+});
+
+test("header line: unknown context, long cwd, width 20", () => {
+	const unknown = headerLine(70, { cwd: "c", branch: null, model: "m", statuses: [], context: "?/200k" }, id);
+	assert.match(unknown, /^c +\?\/200k · m$/);
+	const long = { cwd: "x".repeat(80), branch: "main", model: "claude-x", statuses: ["5h 3%"], totals: "↑1k", context: "1k/1.0M (0.1%)" };
+	assert.equal(visibleWidth(headerLine(40, long, id)), 40);
+	assert.doesNotThrow(() => headerLine(20, long, id));
+	assert.ok(visibleWidth(headerLine(20, long, id)) <= 20);
+});
+
+const pfg = (_r: string, t: string) => t;
+const NOW = 1_700_000_000_000;
+test("usage panel: normal, limit reached, empty; exact width", () => {
+	const r = { at: NOW - 5 * 60000, windows: [{ label: "5 hours", percent: 42, resetAt: NOW + 90 * 60000 }, { label: "7 days", percent: 100, resetAt: NOW + 3 * 86400000 }] };
+	const normal = usagePanel(r, 64, NOW, pfg);
+	assert.ok(normal.every((l) => visibleWidth(l) === 64));
+	assert.match(normal.join("\n"), /5 hours +█{8}░{12}  42%  resets in 1h 30m/);
+	assert.match(normal.join("\n"), /7 days +█{20} 100%  resets in 3d 0h/);
+	assert.match(normal.join("\n"), /updated 5m ago/);
+	assert.doesNotMatch(normal.join("\n"), /LIMIT REACHED/);
+	assert.match(usagePanel({ ...r, status: "rejected" }, 64, NOW, pfg).join("\n"), /LIMIT REACHED · updated 5m ago/);
+	const empty = usagePanel(undefined, 70, NOW, pfg);
+	assert.match(empty.join("\n"), /No usage yet/);
+	assert.ok(empty.every((l) => visibleWidth(l) === 70));
+	for (const w of [1, 8, 20]) assert.doesNotThrow(() => usagePanel(r, w, NOW, pfg));
+});
+
+test("usage panel closes on esc, enter, q only", () => {
+	let closed = 0;
+	const p = new UsagePanel(() => undefined, pfg, () => closed++, () => NOW);
+	for (const k of ["\x1b", "\r", "q", "x"]) p.handleInput(k);
+	assert.equal(closed, 3);
 });

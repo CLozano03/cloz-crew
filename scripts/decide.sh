@@ -1,36 +1,74 @@
 #!/usr/bin/env bash
-# decide.sh new|list|answer -> ONE global decision inbox for every agent/project (the human reads only this).
-#   new --from A --title T [--urgency now|today|whenever] [--project P] [--ctx TEXT] --opt "A: ..." --opt "B: ..." [--rec A] [--default TEXT]
-#   list [--all]     open decisions, most urgent first (--all adds answered)
-#   answer <id> TEXT records the human's answer; the asking agent reads done/<id>.md
+# decide.sh new|list|show|answer|sweep -> ONE global decision inbox for every agent/project (the human reads only this).
+#   new --from A --title T [--type decision|approval|info] [--urgency now|today|whenever] [--project P] [--ctx TEXT]
+#       --opt "A: ..." --opt "B: ..." [--rec A] [--default TEXT] [--worker NAME] [--expires HOURS] [--supersedes ID] [--preview FILE]
+#       type decision = pick an option (>=2 --opt); approval = yes/no on an artifact (--preview FILE = exact text/diff to show);
+#       info = FYI the human acks (no options). --expires defaults to now:none, today:24h, whenever:72h.
+#   list [--all] [--no-sweep]   open decisions, most urgent first; runs `sweep` first
+#   show <id>                   whole file
+#   answer <id> TEXT            records the answer, moves it to done/, and messages the asking worker (cloz-send) if it is alive
+#   sweep                       past expiry: urgency whenever + a default -> answered with the default; anything else -> marked STALE.
+#                               Never decides today/now by itself.
 set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
 D="${CLOZ_HOME:-$HOME/.local/state/cloz}/decisions"; mkdir -p "$D/done"
+get() { sed -n "s/^$2: //p" "$1" | head -1; }
+notify() { # id worker: tell the asker its answer is ready (best effort; the answer file is the source of truth)
+  [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$2" >/dev/null 2>&1 \
+    && "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
+close() { # id text by
+  local f="$D/$1.md"; sed -i 's/^status: open/status: answered/' "$f"
+  { echo "answer: $2"; echo "answered_by: $3"; echo "answered: $(date -Is)"; } >> "$f"; mv "$f" "$D/done/"; notify "$1" "$(get "$D/done/$1.md" worker)"; }
+sweep() {
+  shopt -s nullglob; local now f id exp def urg; now=$(date +%s)
+  for f in "$D"/*.md; do
+    exp=$(get "$f" expires_at); { [ -n "$exp" ] && [ "$exp" != none ] && [ "$now" -ge "$exp" ]; } || continue
+    id=$(basename "$f" .md); urg=$(get "$f" urgency); def=$(get "$f" default_if_ignored)
+    if [ "$urg" = whenever ] && [ -n "$def" ] && [ "$def" != none ]; then
+      close "$id" "DEFAULT (expired, nobody answered): $def" default; echo "sweep: $id answered with its default" >&2
+    elif ! grep -q '^stale: ' "$f"; then sed -i '/^---$/i stale: yes' "$f"; fi
+  done; }
 cmd=${1:-}; shift || true
 case $cmd in
 new)
-  from= title= urg=today proj= ctx= rec= def= opts=()
+  from= title= urg=today proj= ctx= rec= def= type=decision worker= hrs= sup= prev= opts=()
   while [ $# -gt 0 ]; do case $1 in
-    --from) from=$2;; --title) title=$2;; --urgency) urg=$2;; --project) proj=$2;;
-    --ctx) ctx=$2;; --opt) opts+=("$2");; --rec) rec=$2;; --default) def=$2;;
+    --from) from=$2;; --title) title=$2;; --urgency) urg=$2;; --project) proj=$2;; --type) type=$2;; --worker) worker=$2;;
+    --ctx) ctx=$2;; --opt) opts+=("$2");; --rec) rec=$2;; --default) def=$2;; --expires) hrs=$2;; --supersedes) sup=$2;; --preview) prev=$2;;
     *) echo "unknown flag $1" >&2; exit 2;; esac; shift 2; done
-  [ -n "$from" ] && [ -n "$title" ] && [ ${#opts[@]} -ge 2 ] || { echo "need --from, --title and >=2 --opt" >&2; exit 2; }
+  [ -n "$from" ] && [ -n "$title" ] || { echo "need --from and --title" >&2; exit 2; }
   case $urg in now|today|whenever) ;; *) echo "urgency must be now|today|whenever" >&2; exit 2;; esac
+  case $type in
+    decision) [ ${#opts[@]} -ge 2 ] || { echo "decision needs >=2 --opt" >&2; exit 2; } ;;
+    approval) [ -f "$prev" ] || { echo "approval needs --preview FILE (the exact artifact to approve)" >&2; exit 2; }
+              [ ${#opts[@]} -ge 2 ] || opts=("approve: go ahead as shown" "reject: do not") ;;
+    info) [ ${#opts[@]} -ge 1 ] || opts=("ack: seen") ;;
+    *) echo "type must be decision|approval|info" >&2; exit 2;; esac
+  [ -n "$hrs" ] || case $urg in now) hrs=none;; today) hrs=24;; whenever) hrs=72;; esac
+  exp=none; [ "$hrs" = none ] || exp=$(( $(date +%s) + hrs*3600 ))
   id=$(date +%Y%m%d-%H%M%S)-$from-$RANDOM
-  { echo "id: $id"; echo "from: $from"; echo "project: ${proj:-none}"; echo "urgency: $urg"
-    echo "status: open"; echo "created: $(date -Is)"; echo "title: $title"; echo "---"
+  if [ -n "$sup" ] && [ -f "$D/$sup.md" ]; then   # newer decision replaces an older open one
+    sed -i 's/^status: open/status: superseded/' "$D/$sup.md"; echo "superseded_by: $id" >> "$D/$sup.md"; mv "$D/$sup.md" "$D/done/"; fi
+  { echo "id: $id"; echo "from: $from"; echo "worker: ${worker:-$from}"; echo "type: $type"; echo "project: ${proj:-none}"
+    echo "urgency: $urg"; echo "status: open"; echo "created: $(date -Is)"; echo "expires_at: $exp"
+    echo "preview: ${prev:+$(readlink -f "$prev")}"; echo "title: $title"; echo "---"
     echo "$ctx"; echo; echo "options:"; printf -- '- %s\n' "${opts[@]}"
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
   echo "$id";;
 list)
-  shopt -s nullglob; files=("$D"/*.md); [ "${1:-}" = --all ] && files+=("$D"/done/*.md)
+  all=0; sw=1; for a in "$@"; do case $a in --all) all=1;; --no-sweep) sw=0;; esac; done
+  [ "$sw" = 1 ] && sweep
+  shopt -s nullglob; files=("$D"/*.md); [ "$all" = 1 ] && files+=("$D"/done/*.md)
   [ ${#files[@]} = 0 ] && { echo none; exit 0; }
   for f in "${files[@]}"; do
-    u=$(sed -n 's/^urgency: //p;' "$f" | head -1); r=3; case $u in now) r=1;; today) r=2;; esac
-    echo "$r $(basename "$f" .md) [$u] $(sed -n 's/^from: //p' "$f" | head -1): $(sed -n 's/^title: //p' "$f" | head -1)"
-  done | sort | cut -d' ' -f2-;;
+    u=$(get "$f" urgency); r=3; case $u in now) r=1;; today) r=2;; esac
+    st=""; grep -q "^stale: " "$f" && st=" STALE"; s=$(get "$f" status); [ "$s" = open ] || st="$st $s"
+    echo "$r $(basename "$f" .md) [$u/$(get "$f" type || true)$st] $(get "$f" from): $(get "$f" title)"
+  done | sort | cut -d' ' -f2- | sed 's#/]#/decision]#';;
+show) f="$D/${1:?id}.md"; [ -f "$f" ] || f="$D/done/$1.md"; [ -f "$f" ] || { echo "no decision $1" >&2; exit 1; }; cat "$f";;
 answer)
-  f="$D/${1:?id}.md"; [ -f "$f" ] || { echo "no open decision $1" >&2; exit 1; }
-  sed -i 's/^status: open/status: answered/' "$f"; { echo "answer: ${2:?text}"; echo "answered: $(date -Is)"; } >> "$f"
-  mv "$f" "$D/done/"; echo "ok";;
-*) sed -n '2,6p' "$0"; exit 2;;
+  [ -f "$D/${1:?id}.md" ] || { echo "no open decision $1" >&2; exit 1; }
+  close "$1" "${2:?text}" human; echo "ok";;
+sweep) sweep;;
+*) sed -n '2,13p' "$0"; exit 2;;
 esac

@@ -1,10 +1,10 @@
 # Cloz Crew
 
-Autonomous multi-agent development with herdr. One **orchestrator** agent is the only one that talks to you. It turns an idea into tickets and hands each ticket to a **worker**: a fresh agent bound to exactly one skill and one ticket. Workers report back in 15 lines or fewer, and anything that needs your judgment reaches you as one batched form.
+Autonomous multi-agent development with herdr. One **orchestrator** agent is the only one that talks to you. It turns an idea into tickets and hands each ticket to a **worker**: a fresh agent bound to exactly one skill and one ticket. Workers report back in 15 lines or fewer, and everything that needs your judgment reaches you as one batched form. Fewer tokens come from small, focused contexts, not from clever prompts.
 
 ## Quickstart
 
-1. Install: `~/cloz-crew/install.sh` (links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`).
+1. Install: `~/cloz-crew/install.sh`. It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
 2. Open a terminal **inside herdr**, in the git repo you want to work on.
 3. In your agent, run `/cloz-orchestrate <your idea>`.
 4. Answer the single form it shows (it batches every open question).
@@ -12,16 +12,43 @@ Autonomous multi-agent development with herdr. One **orchestrator** agent is the
 
 New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 
+## How it fits together
+
+```mermaid
+flowchart LR
+  H([You]) <-->|one batched form| O[Orchestrator<br/>/cloz-orchestrate]
+  O -->|cloz-spawn profile skill id ticket| G{budget + quota gate}
+  G -->|ok| W[Workers<br/>cloz-workers tab]
+  G -.->|blocked| Q[(queue)]
+  W -->|inbox/id.md, 15 lines max| O
+  W -->|cloz-decide new| D[(decisions inbox)]
+  D -->|cloz-decide list| O
+  O -->|cloz-decide answer + cloz-send path| W
+  R[(profiles)] --> O
+```
+
+## What makes it different
+
+- **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
+- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools and context per role, so workers start small.
+- **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE. Never decides `now`/`today` by itself.
+- **clozpi.** The pi harness workers run on: Vim prompt, topbar, usage panel, destructive-command guard.
+- **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
+- **Borrowed ideas.** [Research notes](docs/research/rgpb-vs-cloz.md) compare Cloz Crew with the rgpb system.
+
 ## Which doc do I read?
 
 | I want to... | Read |
 |---|---|
 | Understand the idea and run a feature end to end | [docs/GUIDE.md](docs/GUIDE.md) |
 | Look up a command, file format or error | [skills/cloz-flow/REFERENCE.md](skills/cloz-flow/REFERENCE.md) |
-| Be taught interactively | `/cloz-tutorial` |
 | Know what an agent must do when operating the flow | [skills/cloz-flow/SKILL.md](skills/cloz-flow/SKILL.md) |
-| Use or change **clozpi** (the pi harness: Vim, topbar, usage panel) | [pi/README.md](pi/README.md) |
+| Be taught interactively | `/cloz-tutorial` |
+| Use or change **clozpi** | [pi/README.md](pi/README.md) |
 | See what is copied from gentle-pi and how to update it | [pi/VENDORED.md](pi/VENDORED.md) |
+| Understand the local decision model | [docs/DECISION-MODEL.md](docs/DECISION-MODEL.md) |
+| See what is planned next | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Read the comparison with rgpb (Spanish) | [docs/research/rgpb-vs-cloz.md](docs/research/rgpb-vs-cloz.md) |
 
 ## Skills
 
@@ -37,28 +64,21 @@ New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 
 | Command | Does |
 |---|---|
-| `cloz-spawn <role> <skill> <id> <ticket>` | Start a worker in the workers tab (checks the budget first) |
+| `cloz-spawn <role> <skill> <id> <ticket>` | Start a worker in the workers tab (budget and quota gates; `--drain` launches queued spawns) |
 | `cloz-await <id>...` | Wait for each worker's report, print it, close the pane |
 | `cloz-send <agent> <msg>` | Agent-to-agent message (one line or a path) |
-| `cloz-decide new\|list\|answer` | Global inbox of human decisions |
+| `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
+| `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
+| `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
+| `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
+| `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |
+| `cloz-jevos install\|status\|ask` | Local decision model |
 | `cloz-profiles list\|show\|new` | Worker profiles (also `/profiles` in clozpi) |
 | `cloz-start` | Read-only briefing after a reboot |
+| `clozpi` | The pi harness |
 
-Profiles (`profiles/*.conf`): `explore` (haiku), `implement`, `review` and `verify` (sonnet). Each sets model, tools, extra skills and whether MCP/extensions/context load, so workers start small and share a cacheable prefix. Add or change yours in `~/.config/cloz/profiles/` (they win on same name): `/profiles` inside clozpi, or `cloz-profiles list|show|new`. Workers run as **clozpi** (`KIND=pi`); `KIND=claude` is still supported.
-
-## How it fits together
-
-```mermaid
-flowchart LR
-  H([You]) <-->|one batched form| O[Orchestrator<br/>/cloz-orchestrate]
-  O -->|cloz-spawn profile skill id ticket| W[Workers<br/>cloz-workers tab]
-  W -->|inbox/id.md, 15 lines max| O
-  W -->|cloz-decide new| D[(decisions inbox)]
-  D -->|cloz-decide list| O
-  O -->|cloz-decide answer + cloz-send path| W
-  R[(profiles)] --> O
-```
+Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on same name. Workers run as clozpi (`KIND=pi`); `KIND=claude` is still supported.
 
 ## Repository layout
 
@@ -67,15 +87,15 @@ flowchart LR
 | `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal) |
 | `skills/` | The five cloz skills |
 | `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify` |
-| `config/` | Allow rules and extra directories that `install.sh` merges into `~/.claude/settings.json` |
-| `docs/` | The guide |
-| `pi/` | **clozpi**, the pi harness the workers run on; see [pi/README.md](pi/README.md) |
+| `config/` | Allow rules, extra directories and the `jevos` service unit |
+| `docs/` | Guide, decision model, roadmap, research |
+| `pi/` | **clozpi**, the pi harness; see [pi/README.md](pi/README.md) |
 
 ## Known limits
 
-- The `verify` role (pi), the BLOCKED → form → answer path and `cloz-send` delivery are **not tested end to end**.
-- The flow relies on skills that live outside this repo: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/code-review`.
-- The budget gate only measures Claude Code logs; workers now run on pi, so they are **not counted** until the gate reads pi usage (see GUIDE, Budget).
+- The `verify` role, the BLOCKED → form → answer path and `cloz-send` delivery are **not tested end to end**.
+- The flow relies on skills outside this repo: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/code-review`.
+- `cloz-usage-now` reads Anthropic's undocumented usage endpoint; the gate falls back when it fails. `LIMIT` is calibrated from few data points; `cloz-usage-log report` collects more.
 - `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.
 
 Next: read [docs/GUIDE.md](docs/GUIDE.md).

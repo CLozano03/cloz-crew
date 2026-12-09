@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Container, type Component } from "@earendil-works/pi-tui";
 import { renderLayoutFrame } from "../node_modules/@earendil-works/pi-tui/dist/layout.js";
-import { canPin, headerLines, installPinnedHeader, isAuditedPiTuiVersion, rootMouseY, rootRows } from "../lib/pinned-header.ts";
+import { canPin, headerLines, installedTuiVersion, installPinnedHeader, isAuditedPiTuiVersion, rootMouseY, rootRows } from "../lib/pinned-header.ts";
 
 const V = "1.8.0";
 const lines = (...l: string[]): Component => ({ invalidate() {}, render: () => l });
@@ -82,4 +82,11 @@ test("teardown when someone else replaced the root only hides the header", () =>
 	tui.layoutRoot = new Container();
 	h.uninstall();
 	assert.ok(!stack.render(10).some((l) => l.includes("H")));
+});
+
+// Regression: in a live pi the version used to resolve to undefined (createRequire from the extension file could not
+// find pi-tui), so canPin() was always false and the header silently kept scrolling.
+test("installed pi-tui version is detected and audited", () => {
+	assert.equal(typeof installedTuiVersion, "string");
+	assert.ok(isAuditedPiTuiVersion(installedTuiVersion), `unaudited pi-tui ${String(installedTuiVersion)}`);
 });

@@ -1,4 +1,8 @@
+import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { VERSION as PI_VERSION } from "@earendil-works/pi-coding-agent";
 import { VStack, type Component } from "@earendil-works/pi-tui";
 
 // Pins one row at the top of the fullscreen frame. pi-tui's fullscreen TuiAltScreen paints a layout tree
@@ -15,9 +19,26 @@ export function isAuditedPiTuiVersion(version: unknown): boolean {
 	return typeof version === "string" && (AUDITED_PI_TUI_VERSIONS as readonly string[]).includes(version);
 }
 
-const installedTuiVersion: unknown = (() => {
-	try { return (createRequire(import.meta.url)("@earendil-works/pi-tui/package.json") as { version?: unknown }).version; } catch { return undefined; }
-})();
+/**
+ * Version of the pi-tui the host actually runs. `createRequire(import.meta.url)("@earendil-works/pi-tui/package.json")`
+ * does NOT resolve from an extension file in a live pi (no node_modules next to it), which left the version undefined
+ * and made the pin silently fall back. Locate the package from the resolved entry point instead (as the Vim adapter
+ * does); pi-coding-agent's VERSION (released in lockstep with pi-tui) is the last resort.
+ */
+function resolveTuiVersion(): unknown {
+	try {
+		let dir = dirname(realpathSync(fileURLToPath(import.meta.resolve("@earendil-works/pi-tui"))));
+		for (let i = 0; i < 6; i++, dir = dirname(dir)) {
+			try {
+				const meta = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name?: string; version?: unknown };
+				if (meta.name === "@earendil-works/pi-tui") return meta.version;
+			} catch { /* keep walking up */ }
+		}
+	} catch { /* import.meta.resolve unavailable */ }
+	try { return (createRequire(import.meta.url)("@earendil-works/pi-tui/package.json") as { version?: unknown }).version; } catch { /* not resolvable here */ }
+	return PI_VERSION;
+}
+export const installedTuiVersion: unknown = resolveTuiVersion();
 
 type HostTui = { mode?: unknown; layoutRoot?: unknown; setLayoutRoot?: unknown };
 type Root = Component | undefined;

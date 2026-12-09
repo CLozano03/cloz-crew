@@ -1,0 +1,23 @@
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { recognizeDestructiveCommands } from "../lib/destructive-command-guard.ts";
+import { isSensitiveRepositoryPath } from "../lib/sensitive-paths.ts";
+
+// Free by default; asks only for recognized destructive shell commands and for writes to sensitive
+// paths (.ssh, .env, keys, auth.json). Never asks about reading or about directories.
+// shortcut: pattern matching is not a sandbox (obfuscated commands pass), upgrade only if that bites.
+export default function guard(pi: ExtensionAPI): void {
+	pi.on("tool_call", async (event, ctx) => {
+		const input = event.input as { command?: unknown; path?: unknown; file_path?: unknown };
+		let what: string | undefined;
+		if (event.toolName === "bash" && typeof input.command === "string") {
+			const found = recognizeDestructiveCommands(input.command);
+			if (found.length > 0) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
+		} else if (event.toolName === "write" || event.toolName === "edit") {
+			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
+			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
+		}
+		if (!what) return undefined;
+		if (!ctx.hasUI) return { block: true, reason: `Blocked without a human to confirm. ${what}` };
+		return (await ctx.ui.confirm("Confirm", what)) ? undefined : { block: true, reason: "Blocked by the user." };
+	});
+}

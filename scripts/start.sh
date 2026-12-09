@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # start.sh -> read-only briefing: where am I after a reboot / from scratch? Changes nothing.
 S="${CLOZ_HOME:-$HOME/.local/state/cloz}"
-echo "== Budget";   cloz-budget 2>&1 | head -1
+echo "== Budget";   cloz-budget 2>&1 | head -1; cloz-quota status 2>&1 | head -1
+echo "== Queued spawns"; cloz-queue list 2>&1 | head -10
 echo "== Decisions waiting for you"; cloz-decide list
 echo "== Journal (last session)"; [ -f "$S/journal.md" ] && tail -n 15 "$S/journal.md" || echo "none yet"
 echo "== Agents/panes alive"

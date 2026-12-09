@@ -2,12 +2,25 @@
 # spawn.sh <role> <skill> <task-id> <ticket-file> -> launches a worker in a new herdr pane.
 # Worker is bound to ONE skill + ONE ticket; it answers via $CLOZ_DIR/inbox/<task-id>.md (outside the repo)
 set -euo pipefail
-. "$(dirname "$(readlink -f "$0")")/lib.sh"
-[ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
-force=0; [ "${1:-}" = --force ] && { force=1; shift; }
-[ "$force" = 1 ] || "$(dirname "$(readlink -f "$0")")/budget.sh" --check >&2 # exits 3 over budget
-role=$1 skill=$2 id=$3 ticket=$4
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+force=0
+case "${1:-}" in
+  --drain) exec "$here/scripts/queue.sh" drain ;;   # launch queued spawns while the gates allow
+  --queue) exec "$here/scripts/queue.sh" list ;;
+  --force) force=1; shift ;;
+esac
+. "$here/scripts/lib.sh"
+[ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
+role=$1 skill=$2 id=$3 ticket=$4
+# Gates: budget (exit 3) and spawn quotas (exit 5). Blocked => queue it (exit 4), unless draining (CLOZ_NO_QUEUE) or --force.
+if [ "$force" = 0 ]; then
+  rc=0; why=$({ "$here/scripts/budget.sh" --check >/dev/null && "$here/scripts/quota.sh" check; } 2>&1 >/dev/null) || rc=$?
+  if [ $rc != 0 ]; then
+    why=$(echo "$why" | tail -1)
+    if [ "${CLOZ_NO_QUEUE:-0}" = 1 ]; then echo "$why" >&2; exit $rc; fi
+    "$here/scripts/queue.sh" add "$root" "$role" "$skill" "$id" "$ticket" "$why"; exit 4
+  fi
+fi
 # Profile = model + tools + skills + flags. profiles/*.conf, overridden by ~/.config/cloz/profiles (edit with /profiles in clozpi).
 if prof=$("$here/scripts/profiles.sh" resolve "$role" 2>/dev/null); then
   eval "$prof"; kind=$p_kind args=$p_args extra_skills=$p_skills
@@ -50,5 +63,6 @@ fi
 start_out=$(herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
 herdr agent wait "$id" --until idle --timeout 60000 >/dev/null || { echo "worker $id did not become idle in 60s. start output: $start_out" >&2; exit 1; }
 herdr agent prompt "$id" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
+"$here/scripts/quota.sh" record "$id" "$role" 2>/dev/null || true
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 echo "$id $pane"

@@ -4,6 +4,19 @@
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 timeout=${CLOZ_TIMEOUT:-900}
+here=$(dirname "$(readlink -f "$0")"); every=${CLOZ_USAGE_EVERY:-150}; last=$SECONDS; warned=0
+# While workers run, re-check the budget every $every s (usage-now caches 60 s). Over the limit: warn and file ONE urgent decision.
+# Never kills a worker: stopping half-done work wastes what was spent and can leave the repo broken. New spawns are already gated.
+watch_budget() {
+  [ $((SECONDS-last)) -ge "$every" ] || return 0; last=$SECONDS
+  msg=$("$here/budget.sh" --check 2>&1 >/dev/null) && return 0; [ "$warned" = 1 ] && return 0; warned=1
+  msg=$(echo "$msg" | tail -1 | sed "s/ Use cloz-spawn --force.*//"); echo "!! $msg Workers keep running; new spawns are queued. Decision filed."
+  "$here/decide.sh" list --no-sweep 2>/dev/null | grep -q "Usage limit reached" && return 0
+  "$here/decide.sh" new --from cloz-await --urgency now --title "Usage limit reached while workers run" --ctx "$msg Running: $*." \
+    --opt "wait: let running workers finish, queue new spawns (cloz-spawn --drain after the reset)" \
+    --opt "stop-low: stop the lowest-priority workers now (herdr pane close)" \
+    --opt "force: keep spawning anyway (cloz-spawn --force)" --rec wait --default "wait" >/dev/null 2>&1 || true
+}
 for id in "$@"; do
   f="$CLOZ_DIR/inbox/$id.md"; t=0
   while [ ! -s "$f" ]; do
@@ -11,7 +24,7 @@ for id in "$@"; do
     [ -z "$st" ] && { echo "$id: agent gone, no report"; continue 2; }
     [ "$st" = blocked ] && { echo "$id: BLOCKED (herdr agent read $id --lines 30)"; continue 2; }
     [ $t -ge $timeout ] && { echo "$id: timeout"; continue 2; }
-    sleep 3; t=$((t+3))
+    watch_budget "$@"; sleep 3; t=$((t+3))
   done
   cat "$f"
   "$(dirname "$(readlink -f "$0")")/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)

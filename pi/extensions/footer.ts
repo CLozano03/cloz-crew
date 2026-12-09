@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import type { ExtensionAPI, ExtensionContext, ReadonlyFooterDataProvider as ExtensionFooterData } from "@earendil-works/pi-coding-agent";
 import { headerRow, tokensLabel, usagePercent, type Totals } from "../lib/header-row.ts";
+import { installPinnedHeader, type PinnedHeader } from "../lib/pinned-header.ts";
 import { usageState } from "../lib/usage-state.ts";
 
 // Header row (gentle-shell style, above the transcript); layout lives in lib/header-row.ts. The footer is replaced
@@ -37,6 +38,7 @@ export default function footer(pi: ExtensionAPI): void {
 	let thinking: string | undefined;
 	let dirty = 0;
 	let redraw: (() => void) | undefined;
+	let pinned: PinnedHeader | undefined;
 	const refreshDirty = (cwd: string) => { void countDirty(cwd).then((n) => { dirty = n; redraw?.(); }); };
 	const refresh = (ctx: ExtensionContext) => {
 		totals = sessionTotals(ctx);
@@ -46,6 +48,7 @@ export default function footer(pi: ExtensionAPI): void {
 	};
 	for (const ev of ["turn_end", "agent_settled", "session_compact", "model_select", "thinking_level_select"] as const) pi.on(ev, (_e, ctx) => refresh(ctx));
 	for (const ev of ["turn_end", "agent_settled"] as const) pi.on(ev, (_e, ctx) => refreshDirty(ctx.cwd));
+	pi.on("session_shutdown", () => { pinned?.uninstall(); pinned = undefined; });
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
 		refresh(ctx);
@@ -57,9 +60,8 @@ export default function footer(pi: ExtensionAPI): void {
 			const unsub = d.onBranchChange(() => { refreshDirty(ctx.cwd); redraw?.(); });
 			return { dispose: () => { unsub(); redraw = undefined; data = undefined; }, invalidate() {}, render: () => [] };
 		});
-		ctx.ui.setHeader((_tui, theme) => ({
-			invalidate() {},
-			render: (width) => [headerRow(width, {
+		ctx.ui.setHeader((tui, theme) => {
+			const row = (width: number) => headerRow(width, {
 				cwd: shortPath(ctx.cwd),
 				branch: data?.getGitBranch() ?? null,
 				dirty,
@@ -69,7 +71,12 @@ export default function footer(pi: ExtensionAPI): void {
 				cost: totals.cost,
 				tokens: tokensLabel(totals),
 				usage: usagePercent(usageState.reading),
-			}, (role, s) => theme.fg(role, s))],
-		}));
+			}, (role, s) => theme.fg(role, s));
+			// Fullscreen + audited pi-tui: row 0 is reserved (never scrolls) and setHeader renders nothing.
+			// Otherwise the header is the regular (scrolling) setHeader component.
+			pinned?.uninstall();
+			const mine = pinned = installPinnedHeader(tui, row);
+			return { invalidate() {}, dispose: () => { mine.uninstall(); if (pinned === mine) pinned = undefined; }, render: (width) => (mine.pinned ? [] : [row(width)]) };
+		});
 	});
 }

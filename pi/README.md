@@ -24,7 +24,7 @@ clozpi
 | Vim modal prompt (NORMAL / INSERT / VISUAL) | `extensions/vim-editor.ts`, `lib/vim-prompt-editor.ts`, engines in `lib/vendor/gentle-pi/` |
 | Prompt arrow and top rule: `waiting for input` / `working`, Vim mode on the right | `lib/prompt-chrome.ts`, `lib/agent-state.ts` |
 | Topbar pinned to row 0: `~path branch ±N`, model and thinking level, context gauge, cost, usage gauge | `extensions/footer.ts`, `lib/header-row.ts`, `lib/pinned-header.ts` |
-| `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
+| `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel. Shows the last reading at once; `r` refreshes live (same endpoint and cache as `cloz-budget`), and it refreshes by itself on open if the reading is over 5 min old | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
 | Asks before destructive commands and writes to sensitive paths | `extensions/guard.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
 | Structured questions to the user, with Vim keys | `extensions/ask-user-question.ts`, `lib/vendor/gentle-pi/questionnaire/` |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |

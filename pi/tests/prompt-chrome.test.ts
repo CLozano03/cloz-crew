@@ -75,6 +75,21 @@ test("usage panel closes on esc, enter, q only", () => {
 	assert.equal(closed, 3);
 });
 
+test("usage panel: r refreshes (when wired), shows hints and refresh state", () => {
+	let n = 0, st: "idle" | "refreshing" | "failed" = "idle";
+	const r = { at: NOW - 60000, windows: [{ label: "5 hours", percent: 10 }] };
+	const p = new UsagePanel(() => r, pfg, () => {}, () => NOW, { refresh: () => n++, state: () => st });
+	p.handleInput("r"); p.handleInput("R");
+	assert.equal(n, 1);
+	assert.doesNotThrow(() => new UsagePanel(() => r, pfg, () => {}, () => NOW).handleInput("r"));
+	assert.match(p.render(64).join("\n"), /r refresh · esc close/);
+	assert.doesNotMatch(p.render(64).join("\n"), /refreshing|failed/);
+	st = "refreshing"; assert.match(p.render(64).join("\n"), /updated 1m ago · refreshing…/);
+	st = "failed"; assert.match(p.render(64).join("\n"), /refresh failed, showing last reading/);
+	assert.match(usagePanel(undefined, 90, NOW, pfg).join("\n"), /press r to fetch/);
+	assert.match(usagePanel(undefined, 90, NOW, pfg, "refreshing").join("\n"), /Fetching usage/);
+});
+
 const hd = (o: Partial<HeaderData> = {}): HeaderData => ({ cwd: "~/work/cloz-crew", branch: "main", dirty: 3, model: "claude-x", thinking: "high", ctxPercent: 6, cost: 0.1234, tokens: "↑12k ↓800", usage: 42, ...o });
 const CODE: Record<string, number> = { accent: 36, warning: 33, error: 31, dim: 2, muted: 90, border: 34 };
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, ""); // eslint-disable-line no-control-regex

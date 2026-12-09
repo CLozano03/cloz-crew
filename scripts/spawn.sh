@@ -8,7 +8,26 @@ force=0; [ "${1:-}" = --force ] && { force=1; shift; }
 [ "$force" = 1 ] || "$(dirname "$(readlink -f "$0")")/budget.sh" --check >&2 # exits 3 over budget
 role=$1 skill=$2 id=$3 ticket=$4
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-read -r _ kind args < <(grep -E "^$role[[:space:]]" "$here/roles.conf") || { echo "unknown role $role" >&2; exit 1; }
+# Profile = model + tools + skills + flags. profiles/*.conf, overridden by ~/.config/cloz/profiles (edit with /profiles in clozpi).
+if prof=$("$here/scripts/profiles.sh" resolve "$role" 2>/dev/null); then
+  eval "$prof"; kind=$p_kind args=$p_args extra_skills=$p_skills
+else
+  echo "unknown profile '$role'. Available:" >&2; "$here/scripts/profiles.sh" list >&2; exit 1
+fi
+# pi workers load only their skills, by path. Validate BEFORE creating a pane so a typo never leaves a dead pane.
+skill_flags=""
+if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
+  sdir="${CLOZ_SKILLS_DIR:-$HOME/.agents/skills}"
+  case "$sdir" in *" "*) echo "skills dir has spaces ($sdir); set CLOZ_SKILLS_DIR to a path without spaces or CLOZ_ALL_SKILLS=1" >&2; exit 1;; esac
+  for n in "$skill" cloz-worker-report; do
+    [ -f "$sdir/$n/SKILL.md" ] || { echo "skill '$n' not found at $sdir/$n/SKILL.md (CLOZ_ALL_SKILLS=1 to load every skill instead)" >&2; exit 1; }
+  done
+  for n in "$skill" cloz-worker-report $extra_skills; do
+    if [ ! -f "$sdir/$n/SKILL.md" ]; then echo "warning: profile skill '$n' not found at $sdir/$n; skipped" >&2; continue; fi
+    case " $skill_flags " in *" --skill $sdir/$n "*) ;; *) skill_flags="$skill_flags --skill $sdir/$n";; esac
+  done
+  skill_flags=" -ns$skill_flags"
+fi
 # Workers live in their own tab ("cloz-workers"), never in the orchestrator's tab.
 label="cloz-workers-$(basename "$root")"
 tab=$(herdr tab list | jq -r --arg l "$label" '.result.tabs[]|select(.label==$l)|.tab_id' | head -1)
@@ -20,7 +39,7 @@ else
   pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
 fi
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
-args="$args ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
+args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
 slash="/$skill" report="/cloz-worker-report"
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
@@ -28,7 +47,8 @@ if [ "$kind" = pi ]; then
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
 # shellcheck disable=SC2086
-herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args >/dev/null 2>&1 || true # startup may report blocked
-herdr agent wait "$id" --until idle --timeout 60000 >/dev/null
+start_out=$(herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
+herdr agent wait "$id" --until idle --timeout 60000 >/dev/null || { echo "worker $id did not become idle in 60s. start output: $start_out" >&2; exit 1; }
 herdr agent prompt "$id" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
+"$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 echo "$id $pane"

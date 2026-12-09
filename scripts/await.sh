@@ -14,6 +14,7 @@ for id in "$@"; do
     sleep 3; t=$((t+3))
   done
   cat "$f"
+  "$(dirname "$(readlink -f "$0")")/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)
   pane=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p')
   [ -n "$pane" ] && herdr pane close "$pane" >/dev/null
 done

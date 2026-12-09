@@ -83,30 +83,31 @@ const tag = (r: string, t: string) => `\x1b[${CODE[r]}m${t}\x1b[0m`;
 test("header row: full layout at 160", () => {
 	const l = headerRow(160, hd(), fg);
 	assert.equal(visibleWidth(l), 160);
-	assert.match(l, /^~\/work\/cloz-crew main ±3 ◆ claude-x · high +↑12k ↓800 ◆ ctx ▰▱{9} 6% ◆ \$0\.123 ◆ usage ▰{4}▱{6} 42% · alt\+u$/);
+	assert.match(l, /^ ~\/work\/cloz-crew main ±3 ◆ claude-x · high +↑12k ↓800 ◆ ctx ─{8} 6% ◆ \$0\.123 ◆ usage ━{3}─{5} 42% · alt\+u $/);
 });
 
 test("header row degrades in order and never exceeds width", () => {
 	assert.doesNotMatch(headerRow(100, hd(), fg), /alt\+u|↑12k/);
-	assert.match(headerRow(100, hd(), fg), /ctx ▰▱{9} 6%/);
+	assert.match(headerRow(100, hd(), fg), /ctx ─{8} 6%/);
 	const w60 = headerRow(60, hd(), fg);
-	assert.ok(!w60.includes("▰▱▱▱▱▱▱▱▱▱") && /ctx/.test(w60));
+	assert.ok(!w60.includes("─".repeat(8)) && /ctx/.test(w60));
+	assert.ok(headerRow(160, hd(), fg).startsWith(" ") && headerRow(160, hd(), fg).endsWith(" "), "1-column margin");
 	for (let w = 1; w <= 170; w++) assert.ok(visibleWidth(headerRow(w, hd(), fg)) <= w, `width ${w}`);
 	assert.doesNotThrow(() => headerRow(20, hd({ cwd: "/x".repeat(40) }), fg));
 });
 
 test("header row: unknown context, no git, no dirty, no usage", () => {
 	const l = headerRow(160, hd({ ctxPercent: null, branch: null, dirty: 0, usage: null, thinking: undefined }), fg);
-	assert.match(l, /ctx ▱{10} \?/);
+	assert.match(l, /ctx ─{8} \?/);
 	assert.doesNotMatch(l, /±|usage|main|high/);
 	assert.match(headerRow(160, hd({ dirty: 0 }), fg), /main ◆/);
 });
 
 test("header row roles: escalation and limit reached", () => {
 	const r = (o: Partial<HeaderData>) => headerRow(160, hd(o), tag);
-	assert.match(r({ ctxPercent: 50 }), /\x1b\[36m▰+/);
-	assert.match(r({ ctxPercent: 80 }), /\x1b\[33m▰+\x1b\[0m\x1b\[2m▱*\x1b\[0m \x1b\[33m80%/);
-	assert.match(r({ ctxPercent: 95 }), /\x1b\[31m▰+/);
+	assert.match(r({ ctxPercent: 50 }), /\x1b\[36m━+/);
+	assert.match(r({ ctxPercent: 80 }), /\x1b\[33m━+\x1b\[0m\x1b\[2m─*\x1b\[0m \x1b\[33m80%/);
+	assert.match(r({ ctxPercent: 95 }), /\x1b\[31m━+/);
 	assert.match(r({ dirty: 3 }), /\x1b\[33m±3/);
 	assert.equal(usagePercent({ at: 0, status: "rejected", windows: [{ label: "5 hours", percent: 80 }] }), 100);
 	assert.match(r({ usage: usagePercent({ at: 0, status: "rejected", windows: [{ label: "5 hours", percent: 80 }] }) }), /\x1b\[31m100%/);

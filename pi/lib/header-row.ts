@@ -1,5 +1,6 @@
-// Header row in gentle-shell's layout (visual language only, no brand). Gauge glyphs `▰`/`▱` and tone
-// escalation adapted from gentle-pi's lib/shell-gauge.ts (MIT, see ../LICENSE-gentle-pi). Pure: no I/O, no timers.
+// Header row in gentle-shell's layout (visual language only, no brand). Tone escalation adapted from gentle-pi's
+// lib/shell-gauge.ts (MIT, see ../LICENSE-gentle-pi); gauges use thin lines (`━` filled, `─` empty) because the
+// `▰▱` parallelograms render as hollow boxes in common terminal fonts. Pure: no I/O, no timers.
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { Reading } from "./usage-panel.ts";
 
@@ -43,14 +44,14 @@ const toneOf = (p: number | null): Role => (p == null ? "dim" : p > 90 ? "error"
 
 function gauge(p: number | null, cells: number, fg: Fg): string {
 	const filled = Math.round((Math.max(0, Math.min(100, p ?? 0)) / 100) * cells);
-	return (filled ? fg(toneOf(p), "▰".repeat(filled)) : "") + fg("dim", "▱".repeat(cells - filled));
+	return (filled ? fg(toneOf(p), "━".repeat(filled)) : "") + fg("dim", "─".repeat(cells - filled));
 }
 
 interface Level { hint: boolean; tokens: boolean; basename: boolean; cells: number; thinking: boolean; bar: boolean; model: boolean }
-const FULL: Level = { hint: true, tokens: true, basename: false, cells: 10, thinking: true, bar: true, model: true };
+const FULL: Level = { hint: true, tokens: true, basename: false, cells: 8, thinking: true, bar: true, model: true };
 // Degradation order from the ticket; each step keeps the previous ones.
 const LEVELS: Level[] = [FULL];
-for (const patch of [{ hint: false }, { tokens: false }, { basename: true }, { cells: 5 }, { thinking: false }, { bar: false }, { model: false }] as Partial<Level>[]) {
+for (const patch of [{ hint: false }, { tokens: false }, { basename: true }, { cells: 4 }, { thinking: false }, { bar: false }, { model: false }] as Partial<Level>[]) {
 	LEVELS.push({ ...LEVELS[LEVELS.length - 1]!, ...patch });
 }
 
@@ -67,13 +68,16 @@ function groups(d: HeaderData, l: Level, fg: Fg): { left: string; right: string 
 	return { left, right };
 }
 
-/** One row that never exceeds `width` columns. */
+/** One row that never exceeds `width` columns, with a 1-column margin on each side when there is room. */
 export function headerRow(width: number, d: HeaderData, fg: Fg): string {
+	const margin = width >= 10 ? 1 : 0;
+	const inner = width - 2 * margin;
+	const edge = " ".repeat(margin);
 	let g = groups(d, LEVELS[0]!, fg);
 	for (const l of LEVELS) {
 		g = groups(d, l, fg);
-		const gap = width - visibleWidth(g.left) - visibleWidth(g.right);
-		if (gap >= 1) return g.left + " ".repeat(gap) + g.right;
+		const gap = inner - visibleWidth(g.left) - visibleWidth(g.right);
+		if (gap >= 1) return edge + g.left + " ".repeat(gap) + g.right + edge;
 	}
-	return truncateToWidth(g.left, width, "…");
+	return edge + truncateToWidth(g.left, inner, "…") + edge;
 }

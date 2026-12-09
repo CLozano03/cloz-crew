@@ -82,6 +82,12 @@
   "tui.editor.deleteToLineEnd": [
     "ctrl+k"
   ],
+  "tui.editor.historyPrevious": [
+    "ctrl+p"
+  ],
+  "tui.editor.historyNext": [
+    "ctrl+n"
+  ],
   "tui.editor.yank": "alt+p",
   "tui.editor.yankPop": "alt+y",
   "tui.editor.undo": [

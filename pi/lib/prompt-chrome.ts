@@ -1,10 +1,9 @@
 // Prompt chrome adapted from gentle-pi's lib/shell-prompt.ts (MIT, see ../LICENSE-gentle-pi).
-// Kept: `› ` arrow, petal glyph, titled top rule with a right-hand label. Dropped: working/queued
-// states, hover panel button, float/background layouts. The petal is static (no timers).
+// Kept: `› ` arrow, titled top rule with a right-hand label. Dropped: the petal glyph (gentle-shell branding),
+// working/queued states, hover panel button, float/background layouts. No timers.
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 export const PROMPT_ARROW = "› ";
-export const PROMPT_PETAL = "✿";
 export const PROMPT_TITLE = "waiting for input";
 /** Columns the arrow/indent consumes; the editor must lay out at `width - PROMPT_INDENT`. */
 export const PROMPT_INDENT = PROMPT_ARROW.length;
@@ -21,7 +20,7 @@ const MODE_ROLE = { NORMAL: "warning", INSERT: "success", VISUAL: "accent", "VIS
 export function canFrame(width: number): boolean { return width >= MIN_FRAME_WIDTH; }
 
 function topRule(width: number, border: (s: string) => string, fg: Fg, mode: VimModeLabel | undefined, info: string[]): string {
-	const left = `${border("─ ")}${fg("accent", PROMPT_PETAL)} ${fg("muted", PROMPT_TITLE)} `;
+	const left = `${border("─ ")}${fg("muted", PROMPT_TITLE)} `;
 	const right = [mode ? fg(MODE_ROLE[mode], mode) : "", ...info.map((i) => fg("muted", i))].filter(Boolean).join(" · ");
 	const tail = right ? ` ${right} ${border("─")}` : border("─");
 	const fill = width - visibleWidth(left) - visibleWidth(tail);

@@ -10,9 +10,9 @@ const rule = (n: number) => "─".repeat(n);
 const frame = (rows: string[], width: number, mode?: "NORMAL" | "INSERT" | "VISUAL", menu = 0) =>
 	framePrompt([rule(width - PROMPT_INDENT), ...rows, rule(width - PROMPT_INDENT)], width, { border: id, fg, mode, autocompleteHeight: menu });
 
-test("arrow on first row, indent after, titled rule with petal", () => {
+test("arrow on first row, indent after, titled rule, no petal", () => {
 	const out = frame(["hello", "world"], 40, "INSERT");
-	assert.match(out[0]!, /^─ ✿ waiting for input ─+ INSERT ─$/);
+	assert.match(out[0]!, /^─ waiting for input ─+ INSERT ─$/);
 	assert.ok(out[1]!.startsWith("› hello"));
 	assert.ok(out[2]!.startsWith("  world"));
 	assert.ok(out.every((l) => visibleWidth(l) === 40));

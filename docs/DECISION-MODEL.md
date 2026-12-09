@@ -1,0 +1,90 @@
+# Local decision model (jevos)
+
+Cloz installs a small local model that answers typed questions about a text with a probability. It runs on your CPU: no tokens, no provider, no API key. **It is installed, but nothing in `scripts/` calls it yet** (only `jevos.sh` itself). Precision on Cloz text is unmeasured.
+
+## What it is
+
+| Fact | Value | Source |
+|------|-------|--------|
+| Model | jevos-v5, [feder-cr/jev](https://github.com/feder-cr/jev), MIT | `scripts/jevos.sh`, repo README |
+| Runtime | one binary, CPU only, `127.0.0.1:8017`, no auth unless `JEV_API_KEY` is set | repo README |
+| Cost | free; ~650 MB download once, ~1 GB RAM (1.4 GB with full cache) | `jevos.sh`, README |
+| Speed | 28-130 ms per call (README benchmark); 28-300 ms observed here | README, local tests |
+| Not | a chat model. It scores questions; it does not write text | README |
+
+pi also lists hosted decision models (`docs/models.md#use-decision-models` in the pi docs) and an example `examples/extensions/jev-router.ts`. Cloz uses neither: it calls the local server from shell.
+
+## Install and operate
+
+```bash
+./install.sh                         # calls scripts/jevos.sh install
+cloz-jevos install                   # idempotent: download, sha256 check, enable service
+cloz-jevos status                    # service state, enabled, URL
+cloz-jevos ask "STATE" "QUESTION"    # prints P(yes), 0..1
+systemctl --user status jevos
+systemctl --user stop jevos
+CLOZ_SKIP_JEVOS=1 ./install.sh       # skip it entirely
+```
+
+The service unit is `config/jevos.service` (`jev serve`, `Restart=on-failure`). Without `systemctl`, install prints how to run `jev serve` yourself. Files live in `$JEVOS_HOME` (default `~/.local/share/jevos`); `JEVOS_URL` overrides the endpoint.
+
+## Calling it from shell
+
+```bash
+cloz-jevos ask "ticket t09: PR merged, tests green" "Is the work finished?"
+# 0.9...
+```
+
+Raw HTTP (what `ask` does):
+
+```bash
+curl -s http://127.0.0.1:8017/v1/systemone -H 'Content-Type: application/json' -d '{
+  "model":"jev-latest","state":"TEXT",
+  "questions":{"a":{"type":"noul","instructions":"Is this decision still pending?"}}}'
+# {"answers":{"a":{"type":"noul","noul":0.13}}, ...}
+```
+
+| Question type | Returns | Status |
+|---------------|---------|--------|
+| `noul` (yes/no) | P(yes) | used by `cloz-jevos ask`; tried on 4 cases |
+| `choice` (with `criteria`) | most likely option, per-option probability, `confidence` | in the repo README; unverified in Cloz |
+| `score` (with `criteria`) | expected level, `confidence` | README says "early"; unverified in Cloz |
+
+Several questions can share one request (the text is read once). Put the rule inside the question; do arithmetic in code.
+
+## Planned uses
+
+None of these is wired in `scripts/`.
+
+| Use | Plan | Status |
+|-----|------|--------|
+| Stale decisions | A script checks age first; the model second. Mark `STALE`, never close | planned, not wired |
+| Triage | Route an incoming item to a queue or owner (`choice`) | planned, not wired |
+| Profile choice | Pick a profile from ticket complexity | planned, not wired |
+| Vigilance checks | Flag "does this report match the ticket?" for a human | planned, not wired |
+
+## Rules
+
+- **Mark or route. Never close or approve.** A probability is not a decision.
+- **Conservative threshold.** Act only on clear scores (e.g. ≥0.9 or ≤0.1); tune after evaluation.
+- **Uncertain goes to the human form** (`cloz-decide new`).
+- If the service is down, behave as if the model did not exist.
+
+## Evidence so far
+
+- 4 hand-written "is this decision still pending?" cases scored correctly: 0.13, 0.91, 0.92, 0.07.
+- The same stale case, reworded, scored 0.285. **Thresholds are sensitive to wording.**
+- The README benchmark covers policy, fraud and patent text (jevos-v5 accuracy 0.36-0.92 across 7 tasks), not development tickets.
+- No labelled data exists (`decisions/done` is empty).
+
+**Precision on Cloz text is unmeasured. Do not rely on it for anything yet.**
+
+## How to evaluate it
+
+1. Pick one question, worded once (e.g. "Is this decision still pending?"). Do not reword mid-test.
+2. Collect ~30 real cases (`decisions/` items, tickets), mixed yes and no.
+3. Label each yourself in a file `case<TAB>label` before running the model.
+4. Run `cloz-jevos ask` on each and save the score next to the label.
+5. Count errors at thresholds 0.5, 0.8, 0.9. Note false "yes" (the costly kind) separately.
+6. Rerun with one reworded question; if scores move a lot, do not wire it.
+7. Wire a use only if false "yes" at your threshold is ~0 on the 30 cases, and keep it mark-only.

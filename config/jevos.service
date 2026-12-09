@@ -1,0 +1,10 @@
+[Unit]
+Description=jevos local decision model (127.0.0.1:8017)
+
+[Service]
+WorkingDirectory=%h/.local/share/jevos/jev
+ExecStart=%h/.local/share/jevos/jev/jev serve
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

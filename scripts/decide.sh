@@ -9,6 +9,9 @@
 #   (list/pending show only decisions of --project P, default = current repo's name; unscoped ones always; P=all shows everything)
 #   show <id>                   whole file
 #   answer <id> TEXT            records the answer, moves it to done/, and messages the asking worker (cloz-send) if it is alive
+#   score <id>                  asks jevos "does this need a human?" (also run by `new`, best effort). >=0.9 mark `escalation: act`,
+#                               <=0.1 mark `escalation: ignore`, between or jevos down -> untouched (human form). Never closes/approves.
+#                               Every input, score, outcome -> $CLOZ_HOME/decisions/log.jsonl. CLOZ_JEVOS_CMD overrides jevos.sh (tests).
 #   sweep                       past expiry: urgency whenever + a default -> answered with the default; anything else -> marked STALE.
 #                               Never decides today/now by itself.
 set -euo pipefail
@@ -34,6 +37,19 @@ sweep() {
       close "$id" "DEFAULT (expired, nobody answered): $def" default; echo "sweep: $id answered with its default" >&2
     elif ! grep -q '^stale: ' "$f"; then sed -i '/^---$/i stale: yes' "$f"; fi
   done; }
+score() { # id: shadow-score an open decision; mark or leave, never close. Always returns 0.
+  local f="$D/$1.md" input sc out=human
+  [ -f "$f" ] || { echo "no open decision $1" >&2; return 1; }
+  input="$(get "$f" title) | $(sed -n '/^---$/,/^options:/p' "$f" | sed '1d;$d' | tr '\n' ' ')"
+  sc=$("${CLOZ_JEVOS_CMD:-$here/jevos.sh}" ask "$input" "Does this decision need a human to decide?" 2>/dev/null) || sc=
+  case $sc in ''|*[!0-9.]*|*.*.*) sc=; out=skipped;; esac
+  if [ -n "$sc" ]; then
+    if awk "BEGIN{exit !($sc>=0.9)}"; then out=act; elif awk "BEGIN{exit !($sc<=0.1)}"; then out=ignore; fi
+    if [ "$out" != human ] && ! grep -q '^escalation: ' "$f"; then sed -i "0,/^---\$/s//escalation: $out\n---/" "$f"; fi
+  fi
+  jq -nc --arg ts "$(date -Is)" --arg id "$1" --arg input "$input" --arg score "$sc" --arg outcome "$out" \
+    '{ts:$ts,id:$id,input:$input,score:(if $score=="" then null else ($score|tonumber) end),outcome:$outcome}' >> "$D/log.jsonl" || true
+  return 0; }
 cmd=${1:-}; shift || true
 case $cmd in
 new)
@@ -56,11 +72,12 @@ new)
   id=$(date +%Y%m%d-%H%M%S)-$from-$RANDOM
   if [ -n "$sup" ] && [ -f "$D/$sup.md" ]; then   # newer decision replaces an older open one
     sed -i 's/^status: open/status: superseded/' "$D/$sup.md"; echo "superseded_by: $id" >> "$D/$sup.md"; mv "$D/$sup.md" "$D/done/"; fi
-  { echo "id: $id"; echo "from: $from"; echo "worker: ${worker:-$from}"; echo "type: $type"; echo "project: ${proj:-none}"
+  { echo "id: $id"; echo "from: $from"; echo "worker: ${worker:-$from}"; echo "type: $type"; echo "project: ${proj:-$(cur_project)}"
     echo "urgency: $urg"; echo "status: open"; echo "created: $(date -Is)"; echo "expires_at: $exp"
     echo "preview: ${prev:+$(readlink -f "$prev")}"; echo "title: $title"; echo "---"
     echo "$ctx"; echo; echo "options:"; printf -- '- %s\n' "${opts[@]}"
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
+  score "$id" || true
   echo "$id";;
 list)
   all=0; sw=1; proj=$(cur_project); while [ $# -gt 0 ]; do case $1 in --all) all=1;; --no-sweep) sw=0;; --project) proj=${2:?project}; shift;; esac; shift; done
@@ -90,6 +107,7 @@ show) f="$D/${1:?id}.md"; [ -f "$f" ] || f="$D/done/$1.md"; [ -f "$f" ] || { ech
 answer)
   [ -f "$D/${1:?id}.md" ] || { echo "no open decision $1" >&2; exit 1; }
   close "$1" "${2:?text}" human; echo "ok";;
+score) score "${1:?id}"; echo "ok";;
 sweep) sweep;;
-*) sed -n '2,14p' "$0"; exit 2;;
+*) sed -n '2,20p' "$0"; exit 2;;
 esac

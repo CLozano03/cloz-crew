@@ -1,6 +1,6 @@
 # Local decision model (jevos)
 
-Cloz installs a small local model that answers typed questions about a text with a probability. It runs on your CPU: no tokens, no provider, no API key. **It is installed, but nothing in `scripts/` calls it yet** (only `jevos.sh` itself). Precision on Cloz text is unmeasured.
+Cloz installs a small local model that answers typed questions about a text with a probability. It runs on your CPU: no tokens, no provider, no API key. **Status: wired in `scripts/decide.sh` (`score`, also run by `new`), still unmeasured.** Precision on Cloz text is unmeasured.
 
 ## What it is
 
@@ -52,9 +52,13 @@ curl -s http://127.0.0.1:8017/v1/systemone -H 'Content-Type: application/json' -
 
 Several questions can share one request (the text is read once). Put the rule inside the question; do arithmetic in code.
 
+## Wired: decision escalation (`scripts/decide.sh score <id>`)
+
+`cloz-decide new` (best effort) and `cloz-decide score <id>` ask jevos "Does this decision need a human to decide?". Score ≥0.9 marks `escalation: act`; ≤0.1 marks `escalation: ignore`; in between the human form is unchanged. The decision always stays open: never closed or approved. Jevos down or error behaves as if absent (no mark, outcome `skipped`). Every input, score and outcome is appended to `$CLOZ_HOME/decisions/log.jsonl` (state dir, not the repo). `tests/decide.test.sh` runs the 30-case fixture `tests/decide-cases.tsv` with jevos mocked; its scores are synthetic, so the accuracy it prints measures the wiring, not the model. Measure for real by replacing the mock scores with `cloz-jevos ask` output.
+
 ## Planned uses
 
-None of these is wired in `scripts/`.
+None of these is wired in `scripts/` (except escalation above).
 
 | Use | Plan | Status |
 |-----|------|--------|

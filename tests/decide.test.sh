@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# decide.sh escalation + log, and the 30-case labelled evaluation (jevos mocked). Isolated CLOZ_HOME; no herdr.
+set -uo pipefail
+R=$(cd "$(dirname "$0")" && pwd); S=$R/../scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export CLOZ_HOME=$T/home; fail=0; L=$CLOZ_HOME/decisions/log.jsonl
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+# mock jevos: score = column 2 of the fixture row whose title appears in STATE; MOCK_DOWN=1 -> error; MOCK_SCORE overrides
+cat > "$T/jevos" <<M
+#!/usr/bin/env bash
+[ "\${MOCK_DOWN:-0}" = 1 ] && exit 7
+[ -n "\${MOCK_SCORE:-}" ] && { echo "\$MOCK_SCORE"; exit 0; }
+while IFS=\$'\t' read -r l s t; do case \$l in '#'*) continue;; esac; case "\$2" in "\$t"*) echo "\$s"; exit 0;; esac; done < "$R/decide-cases.tsv"; exit 7
+M
+chmod +x "$T/jevos"; export CLOZ_JEVOS_CMD=$T/jevos
+mk() { "$S/decide.sh" new --from w --title "$1" --opt "A: x" --opt "B: y" --ctx "ctx"; }
+f() { echo "$CLOZ_HOME/decisions/$1.md"; }
+id=$(MOCK_SCORE=0.95 mk "t-act"); ok ">=0.9 marks escalation: act, stays open" 'grep -q "^escalation: act" "$(f $id)" && grep -q "^status: open" "$(f $id)"'
+id=$(MOCK_SCORE=0.05 mk "t-ign"); ok "<=0.1 marks ignore, stays open (never closes)" 'grep -q "^escalation: ignore" "$(f $id)" && [ -f "$(f $id)" ]'
+id=$(MOCK_SCORE=0.5 mk "t-mid"); ok "between: untouched human form" '! grep -q "^escalation:" "$(f $id)"'
+id=$(MOCK_DOWN=1 mk "t-down"); ok "jevos down: new works, no mark" '[ -f "$(f $id)" ] && ! grep -q "^escalation:" "$(f $id)"'
+ok "no decision was closed or answered" '[ -z "$(ls "$CLOZ_HOME/decisions/done" 2>/dev/null)" ]'
+ok "log: one line per decision with input, score, outcome" '[ "$(wc -l < $L)" = 4 ] && jq -e "select(.id and .input and .outcome)" $L >/dev/null'
+ok "log outcomes act/ignore/human/skipped" '[ "$(jq -r .outcome $L | paste -sd,)" = act,ignore,human,skipped ]'
+ok "down logs score null" '[ "$(tail -1 $L | jq .score)" = null ]'
+ok "score <id> on demand works and logs" 'MOCK_SCORE=0.5 "$S/decide.sh" score $id >/dev/null && [ "$(wc -l < $L)" = 5 ]'
+ok "score on missing id fails" '! "$S/decide.sh" score nope 2>/dev/null'
+# --- 30-case evaluation
+rm -f "$L"; n=0; right=0; abst=0; falseno=0; falseyes=0
+while IFS=$'\t' read -r lab sc title; do case $lab in '#'*|'') continue;; esac
+  i=$(mk "$title"); out=$(jq -r --arg i "$i" 'select(.id==$i).outcome' $L); n=$((n+1))
+  case $out in act) [ $lab = human ] && right=$((right+1)) || falseyes=$((falseyes+1));;
+    ignore) [ $lab = nohuman ] && right=$((right+1)) || falseno=$((falseno+1));; *) abst=$((abst+1));; esac
+done < "$R/decide-cases.tsv"
+echo "eval: $n cases, correct $right, to human form $abst, false-act $falseyes, false-ignore $falseno, accuracy on acted $right/$((right+falseyes+falseno))"
+ok "fixture has 30 cases" '[ $n = 30 ]'
+ok "every case logged" '[ "$(wc -l < $L)" = 30 ]'
+exit $fail

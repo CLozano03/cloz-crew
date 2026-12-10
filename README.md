@@ -72,7 +72,7 @@ flowchart LR
 | `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
-| `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `/to-tickets` (`cloz-spawn` exit 6) |
+| `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `/to-tickets` and `spec.md` must exist (`cloz-spawn` exit 6). Report and policy gates in `cloz-finish`: [docs/GATES.md](docs/GATES.md) |
 | `cloz-tutorial ...` | Sandbox and progress behind `/cloz-tutorial` (guided tour) |
 | `cloz-status [feature\|dir]` | 3-line human summary of a feature, built from existing state |
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |

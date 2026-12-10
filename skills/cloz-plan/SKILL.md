@@ -11,7 +11,7 @@ Matt's skills `grill-with-docs`, `to-spec`, `to-tickets` are marked `disable-mod
 2. Read `~/.agents/skills/to-spec/SKILL.md` and follow it (synthesis, no new interview).
 3. Read `~/.agents/skills/to-tickets/SKILL.md` and follow it. Local tracker = files `.scratch/<feature>/issues/NN-<slug>.md`. If the tracker is not configured, ask the human to run `/setup-matt-pocock-skills` (use `ask_user_question`).
 3b. Before asking the human to approve the breakdown, PRINT the ticket list (number, title, blockers) as plain text in your message; the approval form then has only short options (approve / merge / adjust).
-4. Run `cloz-ticket-check .scratch/<feature>/issues`. It must exit 0 (every ticket has `Blocked by` and acceptance checkboxes). Fix and re-run until it does; `cloz-spawn` refuses anything else (exit 6).
+4. Run `cloz-ticket-check .scratch/<feature>/issues`. It must exit 0 (every ticket has `Blocked by` and acceptance checkboxes). Fix and re-run until it does; `cloz-spawn` refuses anything else (exit 6). The check also needs `.scratch/<feature>/spec.md` (step 2 writes it); see `docs/GATES.md`.
 5. Run `cloz-status` and show its output to the human. Spawn only tickets it lists as READY.
 
 Skipping a step is not allowed even for small tasks: a one-ticket feature still goes through all five.

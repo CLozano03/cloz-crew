@@ -1,0 +1,47 @@
+# Gates: deterministic checks around the SDD flow
+
+Plain code first. Nothing here closes or approves anything; a gate marks, blocks a DONE, or notifies a human. Nothing is deleted. Spec: `.scratch/brief-gate/spec.md` (local, not versioned).
+
+## What each gate checks
+
+| Gate | Where | Checks | Result |
+|---|---|---|---|
+| Spec | `scripts/ticket-check.sh` (run by `cloz-spawn` first) | `.scratch/<feature>/spec.md` exists next to `issues/`, plus the ticket-shape rules in [GUIDE.md](GUIDE.md) | exit **6** |
+| Report | `scripts/finish.sh` | `STATUS:` is DONE, FAIL or BLOCKED; DONE has a non-empty `EVIDENCE:`, `CHECKS:` or `COMMIT:` line | report treated as BLOCKED by policy |
+| Policy | `scripts/policy-check.sh <task-id>` (run by `finish.sh` on DONE reports) | `rules/*.rule` patterns over the report and the worker diff, plus the ticket scope | exit **7**, DONE becomes BLOCKED by policy |
+| Decision score | `scripts/decide.sh score <id>` (also run by `new`) | asks jevos "Does this decision need a human to decide?" | marks only; see below |
+
+Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7** = policy violation (`policy-check.sh`).
+
+## Rule files (`rules/<hazard>.rule`)
+
+One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`. Line format (see `rules/README.md`):
+
+```
+description: history-rewriting push
+pattern: git push( [^ ]+)* (--force|-f)( |$)
++ git push --force origin main
+- git push --force-with-lease origin feat
+```
+
+`pattern:` is an ERE (case-insensitive `grep -E`), any match is a hit. `+` lines (2-4) must match, `-` lines (2-4) must not; `tests/policy.test.sh` checks every example. `rules/` and `tests/` are never scanned. `edit-outside-ticket-scope` also compares changed files with a `Scope: a/, b` line in the ticket (no line = check skipped). Real examples: `rules/force-push.rule`, `rules/secrets.rule`.
+
+## BLOCKED by policy
+
+When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (policy: <reason>)`, calls `notify_human` (retry / direct / drop) and mirrors a comment to Jira if configured. The inbox report stays. The human decides; no gate retries or closes by itself.
+
+## Jevos
+
+- **Decision log:** every `cloz-decide score` appends input, score and outcome as a JSON line to `$CLOZ_HOME/decisions/log.jsonl` (state dir, never the repo). Score >=0.9 adds `escalation: act`, <=0.1 `escalation: ignore`, otherwise the human form is unchanged. Jevos down = outcome `skipped`.
+- **Shadow log for the policy gate** (`$CLOZ_HOME/policy-shadow.jsonl`): ticket 04, **not wired yet**. When it is, it only logs and never changes exit 7.
+- **Triage profile:** `profiles/triage.conf` (cheap, no write/edit). Reads only its project's decisions (`cloz-decide list|pending --project P`) and may `cloz-decide mark <id> act|ignore`; it never answers.
+
+## Bypass: `CLOZ_ANY_TICKET=1`
+
+Skips the ticket/spec gate (prints a warning). Use it only for a deliberate one-off outside `.scratch/` that the human accepted. Do not use it to get past a missing spec: write the spec. It does not skip the report or policy gates, and `--force` does not skip it either.
+
+## What is measured and what is not
+
+- Gate behaviour (exit codes, BLOCKED output, log lines) is covered by `tests/ticket-check.test.sh`, `tests/finish.test.sh`, `tests/policy.test.sh`, `tests/decide.test.sh`, `tests/triage.test.sh`.
+- Fixture scores in `tests/decide-cases.tsv` are **synthetic** (jevos is mocked). The accuracy `tests/decide.test.sh` prints measures the wiring, not the model.
+- Jevos precision on Cloz text is **unmeasured**. The policy patterns have only their own examples as evidence, not a false-positive rate on real diffs.

@@ -80,6 +80,9 @@ Details: a normal spawn that hits the budget (3) or quota (5) gate is queued and
 
 ### The ticket gate (`cloz-ticket-check`)
 
+Since the brief gate it also requires `.scratch/<feature>/spec.md` (exit 6 without it); `cloz-finish` blocks reports without a valid `STATUS:` or DONE evidence, and policy hits (exit 7 from `scripts/policy-check.sh`) become BLOCKED by policy. Details, rule format and bypass: [GATES.md](GATES.md).
+
+
 Why: Matt's `grill-with-docs`, `to-spec`, `to-tickets`, `implement-spec` and `ask-matt` carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
 
 1. `skills/cloz-plan` has no such flag. It tells the model to read those `SKILL.md` files by path and follow them.

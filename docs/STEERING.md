@@ -21,7 +21,11 @@ cloz-send --now w1 "stop: wrong branch, read /path/hint.md"
 ```
 Prints `queued <epoch-ms>-<mode>.md` when it went through the mailbox.
 
-In clozpi (human, orchestrator pane): `/steer <id> [--now|--after] <text>`. Worker ids autocomplete from the live panes.
+In clozpi the orchestrator model has a native tool `cloz_send(id, text, mode)` (steer-command.ts): tell it "dile a w1 que use el logger" and it calls the tool, no skill or bash.
+
+**Typing to the orchestrator while it works:** if a single tool has run >10 s (`CLOZ_INTERRUPT_S`, 0 = off) when you press Enter, that tool is interrupted and your message is delivered right away prefixed `[you were interrupted: …]`. Shorter tools finish first (plain pi steer). Slash commands never interrupt.
+
+Also in clozpi: `/steer <id> [--now|--after] <text>`. Worker ids autocomplete from the live panes.
 
 ## What you see (TUI)
 

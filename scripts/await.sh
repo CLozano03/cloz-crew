@@ -3,6 +3,11 @@
 # Polls the file, not the agent status: status is idle right after prompt, before work starts.
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
+# In clozpi the crew-inbox extension pushes reports: blocking here freezes the orchestrator. --force overrides.
+if [ "${CLOZ_PUSH:-}" = 1 ] && [ "${1:-}" != --force ]; then
+  echo "cloz-await refused: reports are pushed to you (crew-inbox). End your turn now with one line ('workers running'); do NOT poll or await."; exit 0
+fi
+[ "${1:-}" = --force ] && shift
 timeout=${CLOZ_TIMEOUT:-900}
 here=$(dirname "$(readlink -f "$0")"); every=${CLOZ_USAGE_EVERY:-150}; last=$SECONDS; warned=0
 # While workers run, re-check the budget every $every s (usage-now caches 60 s). Over the limit: warn and file ONE urgent decision.

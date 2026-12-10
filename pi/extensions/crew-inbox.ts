@@ -53,6 +53,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		const probe = await pi.exec("bash", ["-c", `cd "$1" && . "$2/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR"`, "_", ctx.cwd, SCRIPTS]);
 		const dir = probe.code === 0 ? probe.stdout.trim() : "";
 		if (!dir) return; // not a git repo: nothing to watch
+		process.env.CLOZ_PUSH = "1"; // children (cloz-await) see that reports are pushed and refuse to block
 		const blocked = new Set<string>();
 		// Reports already on disk at startup are history, except those of workers still running (they have a pane).
 		const seen = new Map<string, number>();

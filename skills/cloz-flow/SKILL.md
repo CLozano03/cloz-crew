@@ -18,7 +18,7 @@ Roles: **orchestrator** (you, one herdr tab, the only one who talks to the human
 3. **Await**: in clozpi, end your turn: reports are pushed to you (`crew-inbox` extension, no polling). Elsewhere run `cloz-await <id>...`. Done when every id printed a report (≤15 lines) or a BLOCKED/gone/timeout line.
 4. **Route each report by STATUS**:
    - `DONE` → next ticket whose blockers are all done.
-   - `FAIL` → read only the report's NOTES; `cloz-send <id> "<path or one line>"` with the fix hint, then step 3. Read the pane (`herdr agent read <id> --lines 30`) only here.
+   - `FAIL` → read only the report's NOTES; `cloz-send [--now|--after] <id> "<path or one line>"` with the fix hint (`--now` aborts its running tool), then step 3. Read the pane (`herdr agent read <id> --lines 30`) only here.
    - `BLOCKED` → run `cloz-decide list`, read every open decision file, put **all** of them into one `ask_user_question` form, record each answer with `cloz-decide answer <id> "<choice + reason>"`, the worker is messaged automatically when its answer is recorded (no manual `cloz-send`). For `approval` decisions show the file named in `preview:` as the option `preview` in the form. Anything marked `STALE` has passed its expiry: ask it first or archive it; `whenever` ones with a default are resolved by the sweep.
    - **`cloz-spawn` exit 4 = QUEUED** (budget or quota block): do not retry or `--force`. Carry on with other work and run `cloz-spawn --drain` after the next worker finishes or the window resets; `cloz-spawn --queue` lists what waits.
 5. **Close** when no tickets remain: `/code-review`, then report to the human in ≤10 lines.

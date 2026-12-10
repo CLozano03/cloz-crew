@@ -24,7 +24,7 @@ NOTES: <only what the orchestrator must know; decision id if BLOCKED>
 | `cloz-usage-now` | Live plan % (5h, 7d) from Anthropic's undocumented usage endpoint, cached 60 s; budget falls back to clozpi's `usage.json` if it fails |
 | `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); every `CLOZ_USAGE_EVERY` s (150) re-checks the budget and, if over, warns and files one urgent decision (never kills a worker); prints it; closes the pane; reports BLOCKED / gone / timeout |
 | `cloz-finish <id>` / `--dead <id>` | Post-report step shared by `cloz-await` and the clozpi `crew-inbox` extension: prints the report once (mtime marker in `done/`), Jira mirror, usage row, closes the pane. `--dead`: worker vanished, prints the NOTIFY payload |
-| `cloz-send <name> <msg>` | Agent-to-agent message via `herdr agent prompt`, prefixed `[from <agent>]` |
+| `cloz-send [--now\|--after] <name> <msg>` | Agent-to-agent message prefixed `[from <agent>]`: mailbox `$CLOZ_DIR/steer/<name>/` if the pi worker is live, else `herdr agent prompt` (flags ignored there). See docs/STEERING.md |
 | `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
 | `cloz-decide pending [--json]` | Open decisions as a ready `ask_user_question` payload after a `NOTIFY HUMAN` line (`cloz-await` prints it too) |
 | `cloz-decide list [--all]` | Runs `sweep` first, then open decisions most urgent first (`STALE` = past expiry); `--all` adds answered/superseded |

@@ -50,7 +50,7 @@ Routing by `STATUS` in the worker report:
 | STATUS | Orchestrator does |
 |---|---|
 | `DONE` | Start the next ticket whose blockers are done |
-| `FAIL` | Read only NOTES, `cloz-send <id> "<path or line>"` with a hint, `cloz-await` again |
+| `FAIL` | Read only NOTES, `cloz-send <id> "<path or line>"` with a hint, `cloz-await` again (steering: [STEERING.md](STEERING.md)) |
 | `BLOCKED` | Decisions round trip (section 4) |
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).
@@ -119,6 +119,10 @@ Round trip:
 2. The orchestrator reads them and asks you **one** form for all of them.
 3. `cloz-decide answer <id> "<choice + reason>"` moves the file to `decisions/done/` and messages the worker.
 4. If the worker was not alive to be messaged, `cloz-send <worker-id> "<path of decisions/done/<id>.md>"` tells it to continue.
+
+### Steering a running worker
+
+`cloz-send <id> "<msg>"` (or `/steer <id> <msg>` in clozpi) lands after the worker's current tool; `--after` waits for the end of its turn; `--now` aborts the running tool first (destructive). Details: [STEERING.md](STEERING.md).
 
 The inbox is global: decisions from every project and agent land in one list.
 

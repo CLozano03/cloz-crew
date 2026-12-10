@@ -30,9 +30,9 @@ for id in "$@"; do
     continue
   fi
   while [ ! -s "$f" ]; do
-    st=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"agent_status":"\([a-z]*\)".*/\1/p')
+    st=$(herdr agent get "$(agent_name "$id")" 2>/dev/null | sed -n 's/.*"agent_status":"\([a-z]*\)".*/\1/p')
     [ -z "$st" ] && { close_worker_pane "$id"; echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; continue 2; }
-    [ "$st" = blocked ] && { echo "$id: BLOCKED (herdr agent read $id --lines 30)"; notify_human "Worker $id is BLOCKED" "Waiting on a dialog or a decision." "read: herdr agent read $id --lines 30, then answer" "direct: do the ticket directly"; continue 2; }
+    [ "$st" = blocked ] && { echo "$id: BLOCKED (herdr agent read $(agent_name "$id") --lines 30)"; notify_human "Worker $id is BLOCKED" "Waiting on a dialog or a decision." "read: herdr agent read $(agent_name "$id") --lines 30, then answer" "direct: do the ticket directly"; continue 2; }
     [ $t -ge $timeout ] && { echo "$id: timeout"; continue 2; }
     watch_budget "$@"; sleep 3; t=$((t+3))
   done

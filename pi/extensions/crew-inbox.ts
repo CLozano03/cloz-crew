@@ -10,7 +10,7 @@
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
  * Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -32,6 +32,15 @@ const ls = (dir: string): string[] => {
 		return readdirSync(dir);
 	} catch {
 		return [];
+	}
+};
+
+/** herdr agent name of a task-id: cloz-spawn records it in agents/<id> (ids like "01-adapter-x" are not valid herdr names). Old ids: the id itself. */
+const agentName = (dir: string, id: string): string => {
+	try {
+		return readFileSync(join(dir, "agents", id), "utf8").trim() || id;
+	} catch {
+		return id;
 	}
 };
 
@@ -76,14 +85,15 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
 				}
 				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p))) {
-					const g = await pi.exec("herdr", ["agent", "get", id], { timeout: 5000 });
+					const name = agentName(dir, id);
+					const g = await pi.exec("herdr", ["agent", "get", name], { timeout: 5000 });
 					const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;
 					if (!status) {
 						const r = await finish("--dead", id);
 						if (r.stdout.trim()) push("cloz-dead", r.stdout.trim());
 					} else if (status === "blocked" && !blocked.has(id)) {
 						blocked.add(id);
-						push("cloz-blocked", `Worker ${id} is BLOCKED (dialog or decision). Run cloz-decide list; if empty, herdr agent read ${id} --lines 30.`);
+						push("cloz-blocked", `Worker ${id} is BLOCKED (dialog or decision). Run cloz-decide list; if empty, herdr agent read ${name} --lines 30.`);
 					} else if (status !== "blocked") blocked.delete(id);
 				}
 			} finally {

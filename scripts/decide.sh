@@ -12,10 +12,11 @@
 #                               Never decides today/now by itself.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
+. "$here/lib/names.sh"
 D="${CLOZ_HOME:-$HOME/.local/state/cloz}/decisions"; mkdir -p "$D/done"
 get() { sed -n "s/^$2: //p" "$1" | head -1; }
 notify() { # id worker: tell the asker its answer is ready (best effort; the answer file is the source of truth)
-  [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$2" >/dev/null 2>&1 \
+  [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$(agent_name "$2")" >/dev/null 2>&1 \
     && "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
 close() { # id text by
   local f="$D/$1.md"; sed -i 's/^status: open/status: answered/' "$f"

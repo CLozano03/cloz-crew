@@ -2,6 +2,31 @@
 root=$(git rev-parse --show-toplevel)
 CLOZ_DIR="${CLOZ_HOME:-$HOME/.local/state/cloz}/$(basename "$root")-$(printf %s "$root" | cksum | cut -d' ' -f1)"
 mkdir -p "$CLOZ_DIR/inbox"
+. "$(dirname "${BASH_SOURCE[0]}")/lib/names.sh" # agent_name: task-id -> valid herdr agent name
+
+# current_issues_dir [feature-name|path] -> prints the issues dir of the feature to work on, so commands need no argument.
+# Order: explicit arg (a path, or a name under .scratch/) > $CLOZ_FEATURE > the only feature > the most recently touched one
+# (newest ticket file), with a note on stderr when it had to choose. Returns 2 with a message when there is none.
+current_issues_dir() {
+  local want=${1:-${CLOZ_FEATURE:-}} d all=() best= bt=0 t
+  if [ -n "$want" ]; then
+    case $want in */*|*.md) [ -e "$want" ] && { printf %s "$want"; return 0; };; esac
+    d="$root/.scratch/$want/issues"; [ -d "$d" ] && { printf %s "$d"; return 0; }
+    [ -d "$want" ] && { printf %s "$want"; return 0; }
+    echo "no feature '$want': expected $root/.scratch/$want/issues" >&2; return 2
+  fi
+  mapfile -t all < <(compgen -G "$root/.scratch/*/issues" | sort || true)
+  case ${#all[@]} in
+    0) echo "no .scratch/*/issues in $root: create tickets with /cloz-plan, or pass the issues dir" >&2; return 2;;
+    1) printf %s "${all[0]}"; return 0;;
+  esac
+  for d in "${all[@]}"; do
+    t=$(stat -c %Y $(ls -t "$d"/[0-9]*.md 2>/dev/null | head -1) 2>/dev/null || echo 0)
+    [ "$t" -ge "$bt" ] && { bt=$t; best=$d; }
+  done
+  echo "feature: $(basename "$(dirname "$best")") (most recently touched of ${#all[@]}: $(for d in "${all[@]}"; do basename "$(dirname "$d")"; done | tr '\n' ' '); set another with CLOZ_FEATURE=<name> or pass its name)" >&2
+  printf %s "$best"
+}
 
 # notify_human <title> <context> <opt>... -> unmistakable one-line marker plus a ready-to-use ask_user_question payload (stdout).
 # Options are "label: description". The orchestrator must put this in a form in the SAME turn, never in prose.
@@ -13,6 +38,6 @@ notify_human() {
 }
 
 close_worker_pane() { # id -> close its pane: from the live agent, else from the pane recorded at spawn
-  local p; p=$(herdr agent get "$1" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p') || true
+  local p; p=$(herdr agent get "$(agent_name "$1")" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p') || true
   [ -n "$p" ] || p=$(cat "$CLOZ_DIR/panes/$1" 2>/dev/null || true)
-  [ -n "$p" ] && herdr pane close "$p" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$1"; return 0; }
+  [ -n "$p" ] && herdr pane close "$p" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$1" "$CLOZ_DIR/agents/$1"; return 0; }

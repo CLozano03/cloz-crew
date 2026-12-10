@@ -14,6 +14,9 @@ role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
 # Gate 0 (before budget/queue/panes): a worker only runs a real /to-tickets ticket. Exit 6. Escape: CLOZ_ANY_TICKET=1.
 [ $# -ge 4 ] || { echo "usage: cloz-spawn <profile> <skill> <task-id> <ticket-file>" >&2; exit 2; }
 "$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
+# <task-id> may be the full ticket basename ("01-adapter-x"); herdr only accepts [a-z][a-z0-9_-]{0,31}, so derive the agent name.
+# Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
+agent=$(agent_name "$id")
 [ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
 role=$1 skill=$2 id=$3 ticket=$4
 # Gates: budget (exit 3) and spawn quotas (exit 5). Blocked => queue it (exit 4), unless draining (CLOZ_NO_QUEUE) or --force.
@@ -73,7 +76,7 @@ else
   fi
 fi
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
-mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"
+mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"; mkdir -p "$CLOZ_DIR/agents"; echo "$agent" > "$CLOZ_DIR/agents/$id"
 spawn_ok=0
 trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$id"; }' EXIT
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
@@ -81,14 +84,14 @@ args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI arg
 slash="/$skill" report="/cloz-worker-report"
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
-  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_WORKER_ID=%q CLOZ_DIR=%q; ' "$id" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
+  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_WORKER_ID=%q CLOZ_DIR=%q; ' "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
 # shellcheck disable=SC2086
-start_out=$(herdr agent start "$id" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
-herdr agent wait "$id" --until idle --timeout 60000 >/dev/null || { echo "worker $id did not become idle in 60s. start output: $start_out" >&2; exit 1; }
-herdr agent prompt "$id" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
-"$here/scripts/quota.sh" record "$id" "$role" 2>/dev/null || true
+start_out=$(herdr agent start "$agent" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
+herdr agent wait "$agent" --until idle --timeout 60000 >/dev/null || { echo "worker $id (agent $agent) did not become idle in 60s. start output: $start_out" >&2; exit 1; }
+herdr agent prompt "$agent" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
+"$here/scripts/quota.sh" record "$agent" "$role" 2>/dev/null || true
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 "$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)
 spawn_ok=1

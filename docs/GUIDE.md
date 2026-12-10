@@ -55,6 +55,14 @@ Routing by `STATUS` in the worker report:
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).
 
+### Task-ids and herdr agent names
+
+`<task-id>` can be the full ticket basename, e.g. `01-adapter-multi-app`. herdr only accepts agent names `[a-z][a-z0-9_-]{0,31}`, so `cloz-spawn` derives one (`scripts/lib/names.sh`, `agent_name`): lowercase, other characters become `-`, prefix `t` when it does not start with a letter, and names over 32 chars are cut to 27 plus `-` and 4 checksum digits. An already valid name is unchanged (`t01` stays `t01`). Only herdr sees the derived name; inbox, panes, status, decisions and Jira keep the task-id. `cloz-send` and `cloz-decide` accept either (they map ids to names the same way); `$CLOZ_DIR/agents/<id>` records the name used. In herdr itself (`herdr agent read ...`) use the derived name.
+
+### Jira mirror
+
+With `CLOZ_JIRA_PROJECT` set, spawn moves the issue to In Progress, a DONE report moves it to In Review, FAIL or BLOCKED adds a comment (map `$CLOZ_DIR/jira.tsv`, keyed by task-id). `cloz-jira` also resolves short aliases (`NN`, `tNN`) to the ticket `NN-*`, so workers spawned as `t01` still move their issue. `cloz-jira sync` prints `<id> <KEY> (sprint N)` or `(no sprint: none active | add failed | CLOZ_JIRA_SPRINT=off)`, records the sprint in the map (`sprint:<id>`), and a later `sync` retries issues that never got one. Not verified against a real Jira: the stub tests only prove the right `jira` commands are issued.
+
 ### `cloz-spawn` exit codes
 
 `cloz-spawn <profile> <skill> <id> <ticket>` needs herdr (`HERDR_ENV=1`).
@@ -180,9 +188,9 @@ Ticket states:
 | `READY` | No worker yet and every blocker is `DONE` |
 | `WAITING` | No worker yet and at least one blocker is not `DONE` |
 
-How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `/to-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md`, its number `NN`, or `tNN`. Use one of those three in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
+How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `/to-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md` (preferred, any length), its number `NN`, or `tNN`. Use one of those in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
 
-Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). With no argument it uses the only `.scratch/*/issues` in the repo; with several it lists them and exits 2.
+Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). The argument is a path or a feature name (`cloz-status app-roles-push`). With no argument: `$CLOZ_FEATURE`, else the only feature, else the **most recently touched** one (newest ticket file), and stderr says which was chosen and how to override it. `cloz-ticket-check` follows the same rule.
 
 Limits: a re-spawned ticket keeps its old `inbox/<id>.md` until the new report overwrites it, so a retried FAIL shows as FAIL until then. Delete the old report to avoid it. Test: `tests/status.test.sh`.
 

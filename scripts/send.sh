@@ -6,8 +6,9 @@ set -euo pipefail
 mode=steer
 while [ $# -gt 0 ]; do case "$1" in --now) mode=now; shift;; --after) mode=after; shift;; --) shift; break;; *) break;; esac; done
 [ $# -ge 2 ] || { echo "usage: send.sh [--now|--after] <agent> <message>" >&2; exit 2; }
-agent=$1; shift; msg="$*"
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+. "$here/lib/names.sh"
+agent=$(agent_name "$1"); shift; msg="$*" # accepts a task-id or an agent name
 if [ -z "${CLOZ_DIR:-}" ]; then CLOZ_DIR=$(cd "$PWD" && . "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR=; fi
 alive="${CLOZ_DIR:+$CLOZ_DIR/steer/$agent/.alive}"
 if [ -n "$alive" ] && [ -f "$alive" ] && [ $(( $(date +%s) - $(stat -c %Y "$alive") )) -lt "${CLOZ_ALIVE_TTL:-15}" ]; then

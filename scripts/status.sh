@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# status.sh [ISSUES_DIR] [--detail|--json|--changed] -> the human-facing summary of a feature, built ONLY from existing state.
+# status.sh [FEATURE|ISSUES_DIR] [--detail|--json|--changed] -> the human-facing summary of a feature, built ONLY from existing state.
 # Not a store (ROADMAP #3 "cloz-board": a view, never the source of truth). The orchestrator pastes this output; it does not write it.
 #
 # Reads: tickets (.scratch/<feature>/issues/NN-*.md, line "**Blocked by:**" as written by /to-tickets),
 #        $CLOZ_DIR/inbox/<id>.md (STATUS), $CLOZ_DIR/panes/<id> (+ herdr, when present), $CLOZ_HOME/queue/*.json,
 #        `decide.sh list --no-sweep` (open decisions).
-# ISSUES_DIR defaults to the only .scratch/*/issues in the repo; several -> error listing them.
+# ISSUES_DIR (a path or a feature name) defaults to: $CLOZ_FEATURE > the only feature > the most recently touched one (noted on stderr).
 # A worker belongs to a ticket when its task-id is the ticket basename (no .md), its number NN, or tNN.
 #
 # Ticket states: DONE FAIL BLOCKED RUNNING DEAD QUEUED READY WAITING (see docs/GUIDE.md "cloz-status").
@@ -24,14 +24,7 @@ for a in "$@"; do case $a in
   -h|--help) sed -n '2,19p' "$0"; exit 0;;
   -*) echo "unknown flag $a" >&2; exit 2;;
   *) dir=$a;; esac; done
-if [ -z "$dir" ]; then
-  mapfile -t found < <(compgen -G "$root/.scratch/*/issues" || true)
-  case ${#found[@]} in
-    1) dir=${found[0]};;
-    0) echo "no .scratch/*/issues in $root; pass the issues dir" >&2; exit 2;;
-    *) echo "several features, pass one:" >&2; printf '  %s\n' "${found[@]}" >&2; exit 2;;
-  esac
-fi
+dir=$(current_issues_dir "$dir") || exit 2
 [ -d "$dir" ] || { echo "not a directory: $dir" >&2; exit 2; }
 Q="${CLOZ_HOME:-$HOME/.local/state/cloz}/queue"
 
@@ -48,7 +41,7 @@ worker_state() {
       case $st in DONE|FAIL|BLOCKED) echo "$st $id";; *) echo "RUNNING $id";; esac; return; fi
     if queued "$id"; then echo "QUEUED $id"; return; fi
     if [ -f "$CLOZ_DIR/panes/$id" ]; then
-      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && ! herdr agent get "$id" >/dev/null 2>&1
+      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && ! herdr agent get "$(agent_name "$id")" >/dev/null 2>&1
       then echo "DEAD $id"; else echo "RUNNING $id"; fi; return; fi
   done
   echo "NONE -"; }

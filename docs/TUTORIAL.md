@@ -92,7 +92,7 @@ Siguiente: lanzar 01 (cloz-spawn)
 
 Léelo así: `Estado` = cuántos tickets están terminados y qué pasa con el resto; `Siguiente` = lo que el orquestador hará. `Necesito de ti` solo aparece si hay algo que decidas tú.
 
-Simula que el worker 01 termina. Un worker se asocia a su ticket por el nombre del archivo, el número `NN` o `tNN`; aquí usamos el nombre.
+Simula que el worker 01 termina. Un worker se asocia a su ticket por el nombre del archivo (lo recomendado), el número `NN` o `tNN`; aquí usamos el nombre.
 
 ```bash
 . "$(dirname "$(readlink -f "$(command -v cloz-status)")")/lib.sh"   # define $CLOZ_DIR igual que los scripts
@@ -181,7 +181,9 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | No ves el formulario o ves un formulario ilegible | Contenido largo dentro del formulario | Dile "no veo el formulario": preguntará en texto plano. La herramienta ya rechaza descripciones largas ([incidente](incidents/2026-12-10-askuser-ilegible.md)) |
 | El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question"; es un incidente conocido ([incidents](incidents/)) |
 | `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `/to-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/cloz-plan` |
-| El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre del ticket, `NN` o `tNN` como id |
+| El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre completo del ticket (o `NN`/`tNN`) como id |
+| Jira no se mueve | Antes, ids tipo `tNN` no coincidían con el mapa de Jira | Ya se resuelven; `cloz-jira sync` dice si hubo sprint (`(sprint N)` o `(no sprint: ...)`) |
+| `cloz-status` o `cloz-ticket-check` sin argumento | Varias features en el repo | Usan la más reciente y avisan por stderr; fija otra con `CLOZ_FEATURE=<nombre>` |
 | Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Se sobrescribe cuando el worker nuevo termina |
 | El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
 | `not inside herdr` | clozpi no está dentro de herdr | Arranca herdr primero (`HERDR_ENV` debe ser `1`) |

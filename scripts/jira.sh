@@ -5,7 +5,8 @@
 #   jira.sh sync <feature> <ticket-file>...   one Task per ticket under the feature epic, assigned to you (idempotent)
 #   jira.sh move <task-id> <start|review|done|state> [comment]   transition (+ optional one-line comment)
 #   jira.sh comment <task-id> <text>
-#   jira.sh sprint <task-id>                  add the issue to the active sprint (sync does it for every new Task)
+#   jira.sh sprint <task-id>                  add the issue to the active sprint, once; prints "(sprint N)" or "(no sprint: why)". sync does it for every Task (also retries old ones)
+# <task-id> may also be a short alias (NN, tNN) for the ticket NN-*; spawn/finish use the full basename.
 #   jira.sh key <task-id>                     print the Jira key (empty if none)
 # Enabled only when CLOZ_JIRA_PROJECT is set (set it in ~/.config/cloz/jira.conf, shell syntax, or your shell). Settings (defaults for SCRUM, Spanish UI):
 #   CLOZ_JIRA_PROJECT   project key   CLOZ_JIRA_PROJECT_TYPE next-gen|classic (team-managed = next-gen)
@@ -31,7 +32,10 @@ s_start=${CLOZ_JIRA_S_START:-En curso} s_review=${CLOZ_JIRA_S_REVIEW:-In Review}
 me=${CLOZ_JIRA_ASSIGNEE:-}
 need_me() { [ -n "$me" ] || me=$(jira me 2>/dev/null | head -1); }  # lazy: one network call only when assigning
 warn() { echo "jira: $*" >&2; }
-getkey() { awk -F'\t' -v k="$1" '$1==k{print $2; exit}' "$map"; }
+# Exact id first; else a short alias (NN, tNN, t01) matches the ticket whose basename starts with NN- (workers may be spawned as t01).
+getkey() { local k; k=$(awk -F'\t' -v k="$1" '$1==k{print $2; exit}' "$map"); [ -n "$k" ] && { echo "$k"; return; }
+  case $1 in t[0-9]*|[0-9]*) local n=${1#t}; n=${n%%[!0-9]*}; [ -n "$n" ] && n=$(printf %02d "$((10#$n))")
+    awk -F'\t' -v p="$n" '$1 !~ /^(epic|sprint):/ && ($1==p || index($1, p "-")==1){print $2; exit}' "$map";; esac; }
 putkey() { printf '%s\t%s\n' "$1" "$2" >> "$map"; }
 # jira-cli prints "... https://x/browse/SCRUM-12" on create: take the last KEY-N.
 parsekey() { grep -oE "$proj-[0-9]+" | tail -1; }
@@ -49,8 +53,8 @@ case "$cmd" in
     f=$1; shift
     ek=$("$0" epic "$f")                                   # idempotent; may be empty if Jira failed
     for t in "$@"; do
-      id=$(basename "$t" .md); k=$(getkey "$id")
-      [ -n "$k" ] && { echo "$id $k"; continue; }
+      id=$(basename "$t" .md); k=$(awk -F'\t' -v k="$id" '$1==k{print $2; exit}' "$map")
+      [ -n "$k" ] && { echo "$id $k $("$0" sprint "$id")"; continue; }   # existing: retries the sprint if it was never recorded
       need_me
       title=$(sed -n 's/^# *//p' "$t" | head -1); title=${title:-$id}
       parent=(); [ -n "$ek" ] && parent=(-P"$ek")
@@ -58,14 +62,16 @@ case "$cmd" in
       k=$(jira issue create -p"$proj" -t"$task_type" -s"$title" -a"$me" -lcloz "${parent[@]}" \
             -b"cloz ticket: $t (task-id: $id)" --no-input 2>&1 | parsekey) || true
       [ -n "$k" ] || { warn "could not create issue for $id"; continue; }
-      putkey "$id" "$k"; "$0" sprint "$id"; echo "$id $k"
+      putkey "$id" "$k"; echo "$id $k $("$0" sprint "$id")"
     done ;;
-  sprint)
+  sprint) # prints "(sprint <N>)" or "(no sprint: <why>)" so sync leaves a trace; the sprint is recorded in jira.tsv as sprint:<id>
     id=$1; k=$(getkey "$id"); [ -n "$k" ] || exit 0
-    sp=${CLOZ_JIRA_SPRINT:-active}; [ "$sp" = off ] && exit 0
+    done_sp=$(awk -F'\t' -v k="sprint:$id" '$1==k{print $2; exit}' "$map"); [ -n "$done_sp" ] && { echo "(sprint $done_sp)"; exit 0; }
+    sp=${CLOZ_JIRA_SPRINT:-active}; [ "$sp" = off ] && { echo "(no sprint: CLOZ_JIRA_SPRINT=off)"; exit 0; }
     [ "$sp" = active ] && sp=$(jira sprint list -p"$proj" --state active --table --plain --no-headers 2>/dev/null | awk -F'\t' 'NR==1{print $1}')
-    [ -n "$sp" ] || { warn "no active sprint found, $k left in the backlog"; exit 0; }
-    jira sprint add "$sp" "$k" >/dev/null 2>&1 || warn "could not add $k to sprint $sp" ;;
+    [ -n "$sp" ] || { warn "no active sprint found, $k left in the backlog"; echo "(no sprint: none active)"; exit 0; }
+    if jira sprint add "$sp" "$k" >/dev/null 2>&1; then putkey "sprint:$id" "$sp"; echo "(sprint $sp)"
+    else warn "could not add $k to sprint $sp"; echo "(no sprint: add failed)"; fi ;;
   move)
     id=$1 st=$2 c=${3:-}; k=$(getkey "$id"); [ -n "$k" ] || exit 0
     case "$st" in start) st=$s_start;; review) st=$s_review;; done) st=$s_done;; esac

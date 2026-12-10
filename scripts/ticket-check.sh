@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ticket-check.sh <ticket-file|issues-dir>... -> exit 0 when every ticket looks like the output of /to-tickets, else 6 with one reason per line.
+# ticket-check.sh [ticket-file|issues-dir|feature-name]... -> exit 0 when every ticket looks like the output of /to-tickets, else 6 with one reason per line.
 # Deterministic gate for "workers only execute real tickets". Used by cloz-spawn (before any gate or pane) and by the orchestrator
 # right after /to-tickets. It checks SHAPE, not quality. A ticket is valid when:
 #   1. it is a file named NN-*.md under .scratch/<feature>/issues/ (the layout /to-tickets writes for local files)
@@ -7,7 +7,10 @@
 #   3. it has at least one acceptance criterion checkbox ("- [ ]" or "- [x]")
 # Escape hatch for a deliberate exception: CLOZ_ANY_TICKET=1 (prints a warning, exits 0). Never set it by habit.
 set -uo pipefail
-[ $# -gt 0 ] || { sed -n '2,10p' "$0"; exit 2; }
+if [ $# -eq 0 ]; then # no argument: the current feature (see lib.sh current_issues_dir)
+  d=$(. "$(dirname "$(readlink -f "$0")")/lib.sh" && current_issues_dir) || exit 2
+  set -- "$d"
+fi
 [ "${CLOZ_ANY_TICKET:-0}" = 1 ] && { echo "warning: ticket check skipped (CLOZ_ANY_TICKET=1)" >&2; exit 0; }
 bad=0
 check() { # file
@@ -19,6 +22,8 @@ check() { # file
   grep -qE '^[[:space:]]*- \[[ xX]\]' "$f" || { echo "$f: no acceptance criteria checkbox ('- [ ] ...')"; r=1; }
   return $r; }
 for a in "$@"; do
+  # a bare word that is not a file or dir = a feature name under .scratch/
+  if [ ! -e "$a" ] && [[ $a != */* ]]; then a=$(. "$(dirname "$(readlink -f "$0")")/lib.sh" && current_issues_dir "$a") || { bad=1; continue; }; fi
   if [ -d "$a" ]; then
     shopt -s nullglob; fs=("$a"/[0-9]*.md); shopt -u nullglob
     [ ${#fs[@]} -gt 0 ] || { echo "$a: no NN-*.md tickets"; bad=1; continue; }

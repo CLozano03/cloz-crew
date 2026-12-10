@@ -10,6 +10,10 @@ case "${1:-}" in
   --force) force=1; shift ;;
 esac
 . "$here/scripts/lib.sh"
+role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
+# Gate 0 (before budget/queue/panes): a worker only runs a real /to-tickets ticket. Exit 6. Escape: CLOZ_ANY_TICKET=1.
+[ $# -ge 4 ] || { echo "usage: cloz-spawn <profile> <skill> <task-id> <ticket-file>" >&2; exit 2; }
+"$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
 [ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
 role=$1 skill=$2 id=$3 ticket=$4
 # Gates: budget (exit 3) and spawn quotas (exit 5). Blocked => queue it (exit 4), unless draining (CLOZ_NO_QUEUE) or --force.

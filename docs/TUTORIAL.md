@@ -1,0 +1,206 @@
+# Tutorial: cómo se usa Cloz Crew
+
+Para quien no sabe todavía cómo se usa. Se hace en ~30 minutos, y la parte 3 es una práctica **segura**: no arranca agentes reales ni toca tus proyectos. Referencias: [GUIDE.md](GUIDE.md) (el detalle) y [REFERENCE.md](../skills/cloz-flow/REFERENCE.md) (formatos y errores).
+
+Hay una versión interactiva: dile a clozpi `/cloz-tutorial`.
+
+## 1. La idea en un minuto
+
+Tú hablas con **un solo agente**, el orquestador. Él no escribe código: planifica y reparte el trabajo a **workers**, cada uno en su panel de herdr con **una skill y un ticket**.
+
+```
+tú ──idea──▶ ORQUESTADOR ──ticket──▶ worker 01 ─┐
+              (clozpi)     ──ticket──▶ worker 02 ─┼─ reportes cortos ─▶ ORQUESTADOR ──resumen──▶ tú
+                                                  ┘
+              si un worker duda: abre una DECISIÓN ──────────────────────────────▶ formulario para ti
+```
+
+Piezas:
+
+| Pieza | Qué es | Dónde está |
+|---|---|---|
+| Orquestador | El agente con el que hablas (`clozpi`, dentro de herdr) | tu terminal |
+| Worker | Agente desechable con una skill y un ticket | panel del tab `cloz-workers` |
+| Ticket | Archivo con una tarea que un extraño podría ejecutar solo | `.scratch/<feature>/issues/NN-*.md` |
+| Reporte | Lo que el worker deja al terminar (`STATUS: DONE/FAIL/BLOCKED`) | `$CLOZ_DIR/inbox/<id>.md` |
+| Decisión | Una pregunta para ti, con opciones y una recomendada | `~/.local/state/cloz/decisions/` |
+| Estado | Todo lo anterior vive **fuera** de tu repo | `~/.local/state/cloz/` |
+
+## 2. Tu papel (lo que haces tú y lo que no)
+
+**Haces tú:**
+1. Escribir la idea: `/cloz-orchestrate "añade X"`.
+2. Contestar los formularios (`ask_user_question`). Es tu única obligación.
+3. Leer el resumen de 3 líneas y decir "adelante" o corregir.
+
+**No haces tú:** crear tickets, lanzar workers, leer reportes, copiar rutas. Si te encuentras haciéndolo a mano, algo falló (ver sección 6).
+
+Requisitos: haber corrido `~/cloz-crew/install.sh` una vez, tener `herdr`, y empezar `clozpi` **dentro de herdr** (`HERDR_ENV=1`). Comprueba el estado con:
+
+```bash
+cloz-start      # solo lee: presupuesto, cola, decisiones pendientes, agentes vivos
+```
+
+## 3. Práctica segura (sandbox, ~15 min)
+
+Todo en un repo y un estado temporales. No necesita herdr. Copia y pega bloque a bloque.
+
+### 3.1 Preparar el sandbox
+
+```bash
+export CLOZ_HOME=$(mktemp -d)          # estado de cloz aislado
+cd "$(mktemp -d)" && git init -q       # un repo vacío cualquiera
+mkdir -p .scratch/demo/issues
+```
+
+Mientras no cierres esta terminal, nada de lo siguiente toca tu trabajo real.
+
+### 3.2 La puerta de tickets (`cloz-ticket-check`)
+
+Un worker solo ejecuta tickets que vengan de `/to-tickets`. Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, y al menos un criterio `- [ ]`.
+
+Crea un ticket **malo** (sin `Blocked by`) y uno **bueno**:
+
+```bash
+printf '# 01: login\n\n- [ ] el usuario entra\n' > .scratch/demo/issues/01-login.md
+cloz-ticket-check .scratch/demo/issues ; echo "código: $?"
+```
+
+Verás `no 'Blocked by' line (declare edges, ...)` y `código: 6`. Ese 6 es el mismo que `cloz-spawn` devuelve si el orquestador intenta lanzar un ticket inventado. Ahora arréglalo y añade dos más con dependencias:
+
+```bash
+cd .scratch/demo/issues
+printf '# 01: login\n\n**Blocked by:** None (can start immediately)\n\n- [ ] el usuario entra\n' > 01-login.md
+printf '# 02: perfil\n\n**Blocked by:** 01\n\n- [ ] ve su perfil\n' > 02-perfil.md
+printf '# 03: avatar\n\n**Blocked by:** 01, 02\n\n- [ ] sube foto\n' > 03-avatar.md
+cd ../../..
+cloz-ticket-check .scratch/demo/issues ; echo "código: $?"     # ahora 0
+```
+
+### 3.3 El resumen que lees tú (`cloz-status`)
+
+```bash
+cloz-status
+```
+
+Salida esperada:
+
+```
+Estado: 0/3 listos · 2 esperando (02, 03)
+Siguiente: lanzar 01 (cloz-spawn)
+```
+
+Léelo así: `Estado` = cuántos tickets están terminados y qué pasa con el resto; `Siguiente` = lo que el orquestador hará. `Necesito de ti` solo aparece si hay algo que decidas tú.
+
+Simula que el worker 01 termina. Un worker se asocia a su ticket por el nombre del archivo, el número `NN` o `tNN`; aquí usamos el nombre.
+
+```bash
+. "$(dirname "$(readlink -f "$(command -v cloz-status)")")/lib.sh"   # define $CLOZ_DIR igual que los scripts
+printf 'STATUS: DONE\nCHANGED: src/login.ts\nCHECKS: npm test -> ok\n' > "$CLOZ_DIR/inbox/01-login.md"
+cloz-status
+```
+
+```
+Estado: 1/3 listos · 1 esperando (03)
+Siguiente: lanzar 02 (cloz-spawn)
+```
+
+El 01 está hecho, así que el 02 queda libre (`READY`) y el 03 sigue esperando al 02. Prueba también:
+
+```bash
+cloz-status --detail     # una línea por ticket: estado, worker y bloqueos
+cloz-status --json       # lo mismo, para programas
+cloz-status --changed    # imprime solo si el resumen cambió; repítelo y no dirá nada
+```
+
+`--detail` muestra algo así:
+
+```
+01-login   DONE     01-login
+02-perfil  READY    -         blocked-by: 01
+03-avatar  WAITING  -         blocked-by: 01 02
+```
+
+Simula un fallo para ver cómo te avisa:
+
+```bash
+printf 'STATUS: FAIL\nNOTES: el test de avatar rompe\n' > "$CLOZ_DIR/inbox/02-perfil.md"
+cloz-status
+```
+
+```
+Estado: 1/3 listos · 1 fallidos (02) · 1 esperando (03)
+Necesito de ti: fallidos 02
+Siguiente: nada que lanzar: se necesita tu respuesta arriba
+```
+
+`Necesito de ti` es lo único que te pide actuar.
+
+### 3.4 Una decisión (cómo te preguntan los workers)
+
+Si un worker tiene que elegir entre dos caminos **no adivina**: abre una decisión.
+
+```bash
+id=$(cloz-decide new --from demo --title "¿Login con email o con SSO?" \
+  --ctx "El ticket no lo dice." --opt "A: email" --opt "B: SSO" --rec A --urgency now)
+cloz-decide list
+cloz-status          # ahora añade: "Necesito de ti: 1 decisión(es) abierta(s) (1 urgente); fallidos 02"
+cloz-decide answer "$id" "A: es lo más simple"
+cloz-decide show "$id" | tail -5
+```
+
+En el uso real **tú no tecleas esto**: el orquestador te presenta un formulario con las opciones y la recomendada, tú eliges, y él ejecuta `cloz-decide answer` y avisa al worker.
+
+### 3.5 Limpiar
+
+```bash
+cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si quieres
+```
+
+## 4. El flujo real, paso a paso
+
+1. **Abre clozpi dentro de herdr** y escribe `/cloz-orchestrate "añade X"`.
+2. **Planificación** (`/cloz-plan`). El orquestador debe: entrevistarte (`grill-with-docs`), sintetizar un spec (`to-spec`), crear tickets (`to-tickets`) y verificar con `cloz-ticket-check`. Las preguntas llegan **en un formulario**, nunca en prosa. Si te pregunta en texto normal, es un fallo: ver sección 6.
+3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `cloz-workers`. Tú no tienes que mirarlos.
+4. **Espera sin bloquear.** En clozpi los reportes le llegan solos al orquestador (extensión `crew-inbox`). Él te avisa con el resumen de 3 líneas solo cuando hay algo relevante.
+5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo.
+6. **Cierre.** Con todos los tickets `DONE`, el orquestador corre `/code-review` y te da un reporte de ≤10 líneas.
+
+Perfiles (qué modelo usa cada worker): `cloz-profiles list`. Regla: el más barato que sirva.
+
+## 5. Presupuesto y cola
+
+Si el uso del plan de Claude está alto, `cloz-spawn` **no falla**: pone el worker en cola (código 4) y el orquestador te pregunta si esperar, subir el límite o hacerlo directamente. Ver la cola: `cloz-spawn --queue`; lanzarla más tarde: `cloz-spawn --drain`. Límites en `~/.config/cloz/budget.conf`.
+
+Tras reiniciar el equipo o perderte: `cloz-start`.
+
+## 6. Cuando algo sale mal
+
+| Síntoma | Causa probable | Qué haces |
+|---|---|---|
+| El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question"; es un incidente conocido ([incidents](incidents/)) |
+| `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `/to-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/cloz-plan` |
+| El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre del ticket, `NN` o `tNN` como id |
+| Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Se sobrescribe cuando el worker nuevo termina |
+| El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
+| `not inside herdr` | clozpi no está dentro de herdr | Arranca herdr primero (`HERDR_ENV` debe ser `1`) |
+| `command not found: cloz-...` | Falta instalar | `~/cloz-crew/install.sh` |
+
+## 7. Mapa de comandos
+
+| Quiero... | Comando |
+|---|---|
+| Ver dónde estoy | `cloz-start` |
+| Resumen de una feature | `cloz-status [dir] [--detail\|--json\|--changed]` |
+| Comprobar tickets | `cloz-ticket-check <archivo\|dir>` |
+| Ver decisiones abiertas | `cloz-decide list` / `show <id>` / `answer <id> "<texto>"` |
+| Ver perfiles | `cloz-profiles list` |
+| Ver presupuesto | `cloz-budget` |
+| Ver / lanzar la cola | `cloz-spawn --queue` / `--drain` |
+| Lanzar o esperar workers | `cloz-spawn`, `cloz-await`, `cloz-send` (los usa el orquestador; tú solo si depuras) |
+
+## 8. Lo que no está verificado
+
+- La práctica de la sección 3 está probada en un sandbox. El flujo real con herdr (secciones 4 y 5) está descrito a partir de `scripts/` y de las skills; **no se ha ejecutado de punta a punta** al escribir esto.
+- Que el modelo siga `/cloz-plan` leyendo las skills de Matt por ruta depende de su obediencia. La puerta de `cloz-spawn` garantiza la **forma** del ticket, no que haya habido grill ni spec.
+- Las reglas de "hablar poco" del orquestador son texto; solo `cloz-status` es determinista.

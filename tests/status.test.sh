@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Tests for cloz-status (scripts/status.sh). Isolated CLOZ_HOME; no herdr needed. Run: tests/status.test.sh
+set -uo pipefail
+S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV; fail=0
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+cd "$T" && git init -q repo && cd repo
+. "$S/lib.sh"
+I=.scratch/feat/issues; mkdir -p "$I"
+tk() { printf '# %s: t\n\n**Blocked by:** %s\n\n**Status:** ready-for-agent\n' "$1" "$2" > "$I/$1-x.md"; }
+tk 01 "None (can start immediately)"; tk 02 "01"; tk 03 "01, 02"; tk 04 "None (can start immediately)"
+
+out=$("$S/status.sh" "$I")
+ok "nothing done: 0/4, 01+04 ready"        'echo "$out" | grep -q "0/4 listos" && echo "$out" | grep -q "Siguiente: lanzar 01, 04"'
+ok "02,03 waiting"                          'echo "$out" | grep -q "2 esperando (02, 03)"'
+ok "no 'Necesito' line when nothing needed" '! echo "$out" | grep -q "^Necesito"'
+ok "summary is at most 3 lines"             '[ "$(echo "$out" | wc -l)" -le 3 ]'
+
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/01-x.md"   # worker id = ticket basename
+out=$("$S/status.sh" "$I")
+ok "01 done frees 02 (1/4)"                 'echo "$out" | grep -q "1/4 listos" && echo "$out" | grep -q "lanzar 02, 04"'
+ok "03 still waits on 02"                   'echo "$out" | grep -q "1 esperando (03)"'
+
+mkdir -p "$CLOZ_DIR/panes"; echo p1 > "$CLOZ_DIR/panes/t02"   # worker id = tNN, no report yet, no herdr -> RUNNING
+out=$("$S/status.sh" "$I")
+ok "tNN worker with pane = en curso"        'echo "$out" | grep -q "1 en curso (02)"'
+
+printf 'STATUS: FAIL\nNOTES: x\n' > "$CLOZ_DIR/inbox/04.md"   # worker id = NN
+out=$("$S/status.sh" "$I")
+ok "FAIL shows under Necesito de ti"        'echo "$out" | grep -q "^Necesito de ti: .*fallidos 04"'
+
+"$S/queue.sh" add "$root" implement tdd 03 "$S/lib.sh" "QUOTA BLOCK" >/dev/null
+out=$("$S/status.sh" "$I")
+ok "queued ticket reported"                 'echo "$out" | grep -q "1 en cola (03)"'
+
+"$S/decide.sh" new --from w --title "Pick" --urgency now --opt "A: a" --opt "B: b" >/dev/null
+out=$("$S/status.sh" "$I")
+ok "open urgent decision counted"           'echo "$out" | grep -q "1 decisión(es) abierta(s) (1 urgente)"'
+
+ok "--json is valid, 4 tickets"             '"$S/status.sh" "$I" --json | jq -e ".total==4 and (.tickets|length)==4 and .open_decisions==1" >/dev/null'
+ok "--detail has one line per ticket"       '[ "$("$S/status.sh" "$I" --detail | grep -c "^0[1-4]-x")" = 4 ]'
+
+first=$("$S/status.sh" "$I" --changed); second=$("$S/status.sh" "$I" --changed)
+ok "--changed prints once, then silence"    '[ -n "$first" ] && [ -z "$second" ]'
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/04.md"
+ok "--changed speaks again after a change"  '[ -n "$("$S/status.sh" "$I" --changed)" ]'
+
+for n in 02 03; do printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/$n-x.md"; done
+rm -f "$CLOZ_HOME"/queue/*.json; "$S/decide.sh" answer "$("$S/decide.sh" list | sed -n '1s/ .*//p')" ok >/dev/null
+out=$("$S/status.sh" "$I")
+ok "all done -> code-review hint"           'echo "$out" | grep -q "4/4 listos" && echo "$out" | grep -q "Siguiente: todo listo"'
+
+ok "no issues dir -> exit 2"                '"$S/status.sh" "$T/nope" 2>/dev/null; [ $? = 2 ]'
+exit $fail

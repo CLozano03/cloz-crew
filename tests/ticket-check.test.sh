@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Tests for the ticket gate (scripts/ticket-check.sh) and its use in cloz-spawn. No herdr needed. Run: tests/ticket-check.test.sh
+set -uo pipefail
+S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV CLOZ_ANY_TICKET; fail=0
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+cd "$T" && git init -q repo && cd repo
+I=.scratch/feat/issues; mkdir -p "$I"
+printf '# 01: a\n\n**Blocked by:** None (can start immediately)\n\n- [ ] works\n' > "$I/01-a.md"
+printf '# 02: b\n\n- [ ] works\n' > "$I/02-b.md"                                   # no Blocked by
+printf '# 03: c\n\n**Blocked by:** 01\n' > "$I/03-c.md"                             # no checkbox
+printf '# x\n\n**Blocked by:** None\n\n- [ ] y\n' > loose.md                        # valid shape, wrong place
+rc() { "$@" >/dev/null 2>&1; echo $?; }
+ok "valid ticket passes"                  '[ "$(rc "$S/ticket-check.sh" "$I/01-a.md")" = 0 ]'
+ok "missing Blocked by fails (6)"         '[ "$(rc "$S/ticket-check.sh" "$I/02-b.md")" = 6 ]'
+ok "missing checkbox fails (6)"           '[ "$(rc "$S/ticket-check.sh" "$I/03-c.md")" = 6 ]'
+ok "file outside .scratch fails (6)"      '[ "$(rc "$S/ticket-check.sh" loose.md)" = 6 ]'
+ok "missing file fails (6)"               '[ "$(rc "$S/ticket-check.sh" nope.md)" = 6 ]'
+out=$("$S/ticket-check.sh" "$I" 2>&1)
+ok "dir with bad tickets fails and names them" 'echo "$out" | grep -q "02-b.md: no .Blocked by"'
+rm "$I/02-b.md" "$I/03-c.md"
+ok "dir with only valid tickets passes"   '[ "$(rc "$S/ticket-check.sh" "$I")" = 0 ]'
+out=$(CLOZ_ANY_TICKET=1 "$S/ticket-check.sh" loose.md 2>&1)
+ok "CLOZ_ANY_TICKET=1 bypasses with warning" 'echo "$out" | grep -q "skipped"'
+ok "spawn rejects a loose ticket before any pane (6)" '[ "$(rc "$S/spawn.sh" implement tdd t1 loose.md)" = 6 ]'
+ok "spawn wrong arg count is usage (2)"   '[ "$(rc "$S/spawn.sh" implement tdd)" = 2 ]'
+ok "spawn with a valid ticket passes the gate (then stops: not in herdr, 1)" '[ "$(rc "$S/spawn.sh" implement tdd t1 "$I/01-a.md")" = 1 ]'
+exit $fail

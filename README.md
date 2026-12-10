@@ -4,6 +4,8 @@ Autonomous multi-agent development with herdr. One **orchestrator** agent is the
 
 ## Quickstart
 
+New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe sandbox practice), or run `/cloz-tutorial`.
+
 1. Install: `~/cloz-crew/install.sh`. It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
 2. Open a terminal **inside herdr**, in the git repo you want to work on.
 3. In your agent, run `/cloz-orchestrate <your idea>`.
@@ -70,6 +72,8 @@ flowchart LR
 | `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
+| `cloz-ticket-check <file\|dir>` | Gate: tickets must come from `/to-tickets` (`cloz-spawn` exit 6) |
+| `cloz-status [dir]` | 3-line human summary of a feature, built from existing state |
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
 | `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |

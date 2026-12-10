@@ -1,6 +1,6 @@
 # Cloz Crew guide
 
-Walkthrough from zero to a finished feature. Exact formats and error tables are in [REFERENCE.md](../skills/cloz-flow/REFERENCE.md).
+Walkthrough from zero to a finished feature. Exact formats and error tables are in [REFERENCE.md](../skills/cloz-flow/REFERENCE.md). New and want to practice first? [TUTORIAL.md](TUTORIAL.md) (Spanish, with a safe sandbox).
 
 ## 1. Mental model
 
@@ -37,7 +37,7 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 |---|---|---|---|
 | 1. Idea | you | `/cloz-orchestrate "add X"` | Orchestrator starts its loop |
 | 2. Grill | orchestrator + you | `/grill-with-docs` | Open questions arrive as one form |
-| 3. Spec and tickets | orchestrator | `/to-spec`, `/to-tickets` | Tickets with blocking edges |
+| 3. Spec and tickets | orchestrator | `/cloz-plan` (reads grill-with-docs, to-spec, to-tickets by path, then `cloz-ticket-check`) | Tickets with blocking edges, verified |
 | 4. Spawn | orchestrator | `cloz-spawn implement /tdd t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Await | orchestrator | `cloz-await t01 t02` | Prints each report, closes panes |
 | 6. Route | orchestrator | by STATUS (below) | Next ticket, fix hint, or form |
@@ -65,9 +65,19 @@ Routing by `STATUS` in the worker report:
 | 3 | Budget gate (only seen while draining, see below) | Wait for the window to reset |
 | 4 | Gate blocked: spawn **queued**, prints `QUEUED ...` | Later: `cloz-spawn --drain` |
 | 5 | Spawn quota (only seen while draining) | Wait, or raise `MAX_*` |
+| 6 | Ticket gate: the ticket is not a valid `.scratch/<feature>/issues/NN-*.md` (see below) | Create it with `/cloz-plan`; check with `cloz-ticket-check` |
 | 1 | Not in herdr, unknown profile, missing skill, worker not idle in 60 s | Fix and re-run |
 
 Details: a normal spawn that hits the budget (3) or quota (5) gate is queued and exits **4**; 3 and 5 are what the same gates return when queuing is off (`--drain` uses that internally). `--force` skips the gates.
+
+### The ticket gate (`cloz-ticket-check`)
+
+Why: Matt's `grill-with-docs`, `to-spec`, `to-tickets`, `implement-spec` and `ask-matt` carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
+
+1. `skills/cloz-plan` has no such flag. It tells the model to read those `SKILL.md` files by path and follow them.
+2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
+
+`cloz-ticket-check <file|dir>...` is the same check on its own (exit 0 or 6); run it right after `/to-tickets`. One deliberate exception: `CLOZ_ANY_TICKET=1` skips the check and prints a warning. `--force` does NOT skip it (it only skips budget and quota). Test: `tests/ticket-check.test.sh`.
 
 Queue commands:
 
@@ -143,6 +153,39 @@ Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.con
 - Override one spawn with `cloz-spawn --force ...`.
 - The plan % is account-wide; the weighted units are exact but only see this machine.
 
+### `cloz-status`: the summary the human reads
+
+`cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it stores nothing and only reads existing state (ROADMAP #3 `cloz-board`).
+
+```
+Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04)
+Necesito de ti: 1 decisión(es) abierta(s) (1 urgente); fallidos 02
+Siguiente: esperar 03
+```
+
+| Line | Meaning | Shown when |
+|---|---|---|
+| `Estado:` | Done/total, then a count and the ticket numbers per non-done state | always |
+| `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED | only if something needs the human |
+| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else "need your answer" | always |
+
+Ticket states:
+
+| State | How it is derived |
+|---|---|
+| `DONE` / `FAIL` / `BLOCKED` | `STATUS:` line of `$CLOZ_DIR/inbox/<id>.md` |
+| `RUNNING` | Pane recorded in `$CLOZ_DIR/panes/<id>` and no report yet (a report without a valid `STATUS:` also counts as running) |
+| `DEAD` | Pane recorded but `herdr agent get <id>` fails (only checked inside herdr) |
+| `QUEUED` | Waiting in `$S/queue/` for this project (budget or quota block) |
+| `READY` | No worker yet and every blocker is `DONE` |
+| `WAITING` | No worker yet and at least one blocker is not `DONE` |
+
+How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `/to-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md`, its number `NN`, or `tNN`. Use one of those three in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
+
+Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). With no argument it uses the only `.scratch/*/issues` in the repo; with several it lists them and exits 2.
+
+Limits: a re-spawned ticket keeps its old `inbox/<id>.md` until the new report overwrites it, so a retried FAIL shows as FAIL until then. Delete the old report to avoid it. Test: `tests/status.test.sh`.
+
 ## 6. After a reboot
 
 Run `cloz-start`. It prints budget and quota, queued spawns, open decisions, the last journal lines, live agents, timers and reports waiting per project. It changes nothing. Then `cloz-spawn --drain` if the queue is not empty.
@@ -171,6 +214,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 | Path | Written by | Holds | Lifetime |
 |---|---|---|---|
 | `$CLOZ_DIR/inbox/<id>.md` | worker | Its report | Kept; never deleted by the scripts. `cloz-await` only reads it. `cloz-start` counts these |
+| `$CLOZ_DIR/status.last` | `cloz-status --changed` | Checksum of the last summary printed | Overwritten |
 | `$CLOZ_DIR/meta/<id>.json` | `cloz-spawn` (via `usage-log start`) | Profile, skill, plan % at spawn | Kept |
 | `$S/decisions/<id>.md` | `cloz-decide new` | Open decision | Until answered, superseded or swept |
 | `$S/decisions/done/<id>.md` | `cloz-decide answer` / `sweep` / `--supersedes` | Answered or superseded decision | Kept |

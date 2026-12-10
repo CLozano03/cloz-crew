@@ -1,0 +1,16 @@
+---
+name: cloz-plan
+description: Turn an idea into a spec and valid tickets before any worker is spawned (grill, spec, tickets, check). Use at the start of cloz-orchestrate, or whenever tickets are missing.
+---
+
+# Cloz plan (idea → verified tickets)
+
+Matt's skills `grill-with-docs`, `to-spec`, `to-tickets` are marked `disable-model-invocation`: you cannot invoke them as slash commands and they are not in your skill list. **Read each `SKILL.md` by path and follow it as written.** Do not improvise tickets by hand.
+
+1. Read `~/.agents/skills/grill-with-docs/SKILL.md` and follow it. Every question to the human goes through `ask_user_question` (never prose).
+2. Read `~/.agents/skills/to-spec/SKILL.md` and follow it (synthesis, no new interview).
+3. Read `~/.agents/skills/to-tickets/SKILL.md` and follow it. Local tracker = files `.scratch/<feature>/issues/NN-<slug>.md`. If the tracker is not configured, ask the human to run `/setup-matt-pocock-skills` (use `ask_user_question`).
+4. Run `cloz-ticket-check .scratch/<feature>/issues`. It must exit 0 (every ticket has `Blocked by` and acceptance checkboxes). Fix and re-run until it does; `cloz-spawn` refuses anything else (exit 6).
+5. Run `cloz-status` and show its output to the human. Spawn only tickets it lists as READY.
+
+Skipping a step is not allowed even for small tasks: a one-ticket feature still goes through all five.

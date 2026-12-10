@@ -2,7 +2,7 @@
  * Vim prompt editor (@jadelclemens/pi-vim) with the cloz prompt chrome. pi has a single editor slot
  * (ctx.ui.setEditorComponent), so this extension owns it; pi-vim stays installed under ~/.cloz-pi/agent/npm but is NOT
  * listed in settings.json "packages" (install.sh handles that). Type-ahead uses pi's built-in queue (Enter steers,
- * Alt+Enter follow-up); pi-steer-queue was dropped once worker results became non-blocking (crew-inbox.ts).
+ * Ctrl+Q follow-up (Alt+Enter is taken by WezTerm fullscreen)); pi-steer-queue was dropped once worker results became non-blocking (crew-inbox.ts).
  */
 import { homedir } from "node:os";
 import { join } from "node:path";

@@ -13,7 +13,7 @@ import { VStack, type Component } from "@earendil-works/pi-tui";
 //   TuiAltScreen.layoutRoot (PRIVATE field, read-only here; there is no public getter).
 // Anything missing or an unaudited version => nothing is patched and the caller keeps ctx.ui.setHeader.
 
-export const AUDITED_PI_TUI_VERSIONS = Object.freeze(["1.8.0"] as const);
+export const AUDITED_PI_TUI_VERSIONS = Object.freeze(["1.8.0", "1.9.0"] as const);
 
 export function isAuditedPiTuiVersion(version: unknown): boolean {
 	return typeof version === "string" && (AUDITED_PI_TUI_VERSIONS as readonly string[]).includes(version);

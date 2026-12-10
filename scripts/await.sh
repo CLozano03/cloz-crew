@@ -27,6 +27,11 @@ for id in "$@"; do
     watch_budget "$@"; sleep 3; t=$((t+3))
   done
   cat "$f"
+  # Jira mirror (no-op unless CLOZ_JIRA_PROJECT): DONE -> review, FAIL/BLOCKED -> one-line comment. Humans close.
+  case $(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$f" | head -1) in
+    DONE) "$(dirname "$(readlink -f "$0")")/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true ;;
+    FAIL|BLOCKED) "$(dirname "$(readlink -f "$0")")/jira.sh" comment "$id" "cloz: worker $(sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;
+  esac
   "$(dirname "$(readlink -f "$0")")/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)
   pane=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p')
   [ -n "$pane" ] && herdr pane close "$pane" >/dev/null

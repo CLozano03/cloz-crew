@@ -76,4 +76,5 @@ herdr agent wait "$id" --until idle --timeout 60000 >/dev/null || { echo "worker
 herdr agent prompt "$id" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
 "$here/scripts/quota.sh" record "$id" "$role" 2>/dev/null || true
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
+"$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)
 echo "$id $pane"

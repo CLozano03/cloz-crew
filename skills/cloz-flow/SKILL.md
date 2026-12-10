@@ -15,7 +15,7 @@ Roles: **orchestrator** (you, one herdr tab, the only one who talks to the human
 ## Steps
 1. **Pick** profile (`cloz-profiles list`; cheapest that fits) and exactly one skill for the ticket. Done when profile, skill and ticket path are all named.
 2. **Spawn**: `cloz-spawn <profile> <skill> <task-id> <ticket-path>`. Independent tickets: spawn all in one command batch. Done when each prints `<id> <pane>`.
-3. **Await**: `cloz-await <id>...`. Done when every id printed a report (≤15 lines) or a BLOCKED/gone/timeout line.
+3. **Await**: in clozpi, end your turn: reports are pushed to you (`crew-inbox` extension, no polling). Elsewhere run `cloz-await <id>...`. Done when every id printed a report (≤15 lines) or a BLOCKED/gone/timeout line.
 4. **Route each report by STATUS**:
    - `DONE` → next ticket whose blockers are all done.
    - `FAIL` → read only the report's NOTES; `cloz-send <id> "<path or one line>"` with the fix hint, then step 3. Read the pane (`herdr agent read <id> --lines 30`) only here.

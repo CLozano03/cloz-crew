@@ -31,21 +31,12 @@ for id in "$@"; do
   fi
   while [ ! -s "$f" ]; do
     st=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"agent_status":"\([a-z]*\)".*/\1/p')
-    [ -z "$st" ] && { echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; continue 2; }
+    [ -z "$st" ] && { close_worker_pane "$id"; echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; continue 2; }
     [ "$st" = blocked ] && { echo "$id: BLOCKED (herdr agent read $id --lines 30)"; notify_human "Worker $id is BLOCKED" "Waiting on a dialog or a decision." "read: herdr agent read $id --lines 30, then answer" "direct: do the ticket directly"; continue 2; }
     [ $t -ge $timeout ] && { echo "$id: timeout"; continue 2; }
     watch_budget "$@"; sleep 3; t=$((t+3))
   done
-  cat "$f"
-  # Jira mirror (no-op unless CLOZ_JIRA_PROJECT): DONE -> review, FAIL/BLOCKED -> one-line comment. Humans close.
-  case $(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$f" | head -1) in
-    DONE) "$(dirname "$(readlink -f "$0")")/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true ;;
-    FAIL|BLOCKED) notify_human "Worker $id reported $(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$f" | head -1)" "See the report above." "retry: respawn with the fix" "direct: do it directly" "drop: abandon"
-      "$(dirname "$(readlink -f "$0")")/jira.sh" comment "$id" "cloz: worker $(sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;
-  esac
-  "$(dirname "$(readlink -f "$0")")/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)
-  pane=$(herdr agent get "$id" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p')
-  [ -n "$pane" ] && herdr pane close "$pane" >/dev/null
+  "$here/finish.sh" "$id"
 done
 # Pending worker decisions: always surfaced, so none waits unseen.
 if [ "$("$here/decide.sh" list --no-sweep | head -1)" != none ]; then

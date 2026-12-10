@@ -34,3 +34,6 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 - Reports ≤15 lines (see `/cloz-worker-report`). Long data goes to state-dir files (`$CLOZ_DIR`), only paths travel in messages.
 - Deterministic work (list, wait, collect, install) is a script, not a model turn.
 - Use the cheapest profile that works (`cloz-profiles list`).
+
+## Inbox triage
+Do not read the global inbox or worker reports yourself: spawn the `triage` profile (cheap, never closes or approves). `cloz-decide list|pending` only shows this project (`--project P` to change).

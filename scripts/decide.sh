@@ -4,8 +4,9 @@
 #       --opt "A: ..." --opt "B: ..." [--rec A] [--default TEXT] [--worker NAME] [--expires HOURS] [--supersedes ID] [--preview FILE]
 #       type decision = pick an option (>=2 --opt); approval = yes/no on an artifact (--preview FILE = exact text/diff to show);
 #       info = FYI the human acks (no options). --expires defaults to now:none, today:24h, whenever:72h.
-#   list [--all] [--no-sweep]   open decisions, most urgent first; runs `sweep` first
-#   pending [--json]            open decisions as an ask_user_question payload (what cloz-await prints)
+#   list [--all] [--no-sweep] [--project P]   open decisions, most urgent first; runs `sweep` first
+#   pending [--json] [--project P]  open decisions as an ask_user_question payload (what cloz-await prints)
+#   (list/pending show only decisions of --project P, default = current repo's name; unscoped ones always; P=all shows everything)
 #   show <id>                   whole file
 #   answer <id> TEXT            records the answer, moves it to done/, and messages the asking worker (cloz-send) if it is alive
 #   sweep                       past expiry: urgency whenever + a default -> answered with the default; anything else -> marked STALE.
@@ -14,6 +15,9 @@ set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 . "$here/lib/names.sh"
 D="${CLOZ_HOME:-$HOME/.local/state/cloz}/decisions"; mkdir -p "$D/done"
+cur_project() { basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; }
+scope() { # PROJECT file...: keep decisions of PROJECT (or unscoped "none"); PROJECT=all keeps everything
+  local p=$1 f q; shift; for f in "$@"; do q=$(get "$f" project); { [ "$p" = all ] || [ -z "$q" ] || [ "$q" = none ] || [ "$q" = "$p" ]; } && echo "$f"; done; true; }
 get() { sed -n "s/^$2: //p" "$1" | head -1; }
 notify() { # id worker: tell the asker its answer is ready (best effort; the answer file is the source of truth)
   [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$(agent_name "$2")" >/dev/null 2>&1 \
@@ -38,6 +42,7 @@ new)
     --from) from=$2;; --title) title=$2;; --urgency) urg=$2;; --project) proj=$2;; --type) type=$2;; --worker) worker=$2;;
     --ctx) ctx=$2;; --opt) opts+=("$2");; --rec) rec=$2;; --default) def=$2;; --expires) hrs=$2;; --supersedes) sup=$2;; --preview) prev=$2;;
     *) echo "unknown flag $1" >&2; exit 2;; esac; shift 2; done
+  [ -n "$proj" ] || proj=$(cur_project)
   [ -n "$from" ] && [ -n "$title" ] || { echo "need --from and --title" >&2; exit 2; }
   case $urg in now|today|whenever) ;; *) echo "urgency must be now|today|whenever" >&2; exit 2;; esac
   case $type in
@@ -58,9 +63,10 @@ new)
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
   echo "$id";;
 list)
-  all=0; sw=1; for a in "$@"; do case $a in --all) all=1;; --no-sweep) sw=0;; esac; done
+  all=0; sw=1; proj=$(cur_project); while [ $# -gt 0 ]; do case $1 in --all) all=1;; --no-sweep) sw=0;; --project) proj=${2:?project}; shift;; esac; shift; done
   [ "$sw" = 1 ] && sweep
   shopt -s nullglob; files=("$D"/*.md); [ "$all" = 1 ] && files+=("$D"/done/*.md)
+  mapfile -t files < <(scope "$proj" "${files[@]}")
   [ ${#files[@]} = 0 ] && { echo none; exit 0; }
   for f in "${files[@]}"; do
     u=$(get "$f" urgency); r=3; case $u in now) r=1;; today) r=2;; esac
@@ -68,8 +74,9 @@ list)
     echo "$r $(basename "$f" .md) [$u/$(get "$f" type || true)$st] $(get "$f" from): $(get "$f" title)"
   done | sort | cut -d' ' -f2- | sed 's#/]#/decision]#';;
 pending) # open decisions as ONE ready-to-use ask_user_question payload (--json), else a one-line-per-decision text. Prints nothing when none.
-  sweep; shopt -s nullglob; fs=("$D"/*.md); [ ${#fs[@]} = 0 ] && exit 0
-  if [ "${1:-}" = --json ]; then
+  json=0; proj=$(cur_project); while [ $# -gt 0 ]; do case $1 in --json) json=1;; --project) proj=${2:?project}; shift;; esac; shift; done
+  sweep; shopt -s nullglob; fs=("$D"/*.md); mapfile -t fs < <(scope "$proj" "${fs[@]}"); [ ${#fs[@]} = 0 ] && exit 0
+  if [ "$json" = 1 ]; then
     echo "NOTIFY HUMAN: ${#fs[@]} pending worker decision(s) -- ask_user_question NOW, then cloz-decide answer <id> \"<choice>\""
     for f in "${fs[@]}"; do
       jq -Rn --arg id "$(basename "$f" .md)" --arg title "$(get "$f" title)" --arg rec "$(get "$f" recommended)" --arg prev "$(get "$f" preview)" \

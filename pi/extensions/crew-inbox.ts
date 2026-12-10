@@ -1,0 +1,101 @@
+/**
+ * Non-blocking worker results for the ORCHESTRATOR (idea from @melihmucuk/pi-crew, MIT: results return on their own,
+ * no await/poll loop). Workers stay separate herdr panes; this extension only delivers what they report.
+ *
+ * Every few seconds it looks at the project's cloz state dir:
+ *   - inbox/<id>.md that is new or changed  -> `finish.sh <id>` (prints report, Jira, usage, closes pane) -> pushed to the agent
+ *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
+ *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
+ *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
+ * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
+ * Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
+ */
+import { readdirSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
+const TICK_MS = 4000;
+const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
+const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
+
+const mtime = (f: string): number => {
+	try {
+		return statSync(f).mtimeMs;
+	} catch {
+		return 0;
+	}
+};
+const ls = (dir: string): string[] => {
+	try {
+		return readdirSync(dir);
+	} catch {
+		return [];
+	}
+};
+
+export default function crewInbox(pi: ExtensionAPI): void {
+	if (process.env.CLOZ_WORKER === "1" || process.env.HERDR_ENV !== "1") return;
+	let timer: ReturnType<typeof setInterval> | undefined;
+
+	pi.on("session_start", async (_event, ctx) => {
+		if (timer) return;
+		const probe = await pi.exec("bash", ["-c", `cd "$1" && . "$2/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR"`, "_", ctx.cwd, SCRIPTS]);
+		const dir = probe.code === 0 ? probe.stdout.trim() : "";
+		if (!dir) return; // not a git repo: nothing to watch
+		const blocked = new Set<string>();
+		// Reports already on disk at startup are history, except those of workers still running (they have a pane).
+		const seen = new Map<string, number>();
+		const live = new Set(ls(join(dir, "panes")));
+		for (const f of ls(join(dir, "inbox"))) if (f.endsWith(".md") && !live.has(f.slice(0, -3))) seen.set(f.slice(0, -3), mtime(join(dir, "inbox", f)));
+		let busy = false;
+		let tick = 0;
+		let lastBudget = Date.now();
+
+		const push = (customType: string, text: string) =>
+			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "steer" });
+		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 30_000 });
+
+		const scan = async () => {
+			if (busy) return;
+			busy = true;
+			try {
+				const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
+				for (const id of inbox) {
+					const m = mtime(join(dir, "inbox", `${id}.md`));
+					if (seen.get(id) === m) continue;
+					seen.set(id, m);
+					const r = await finish(id);
+					if (r.code === 0 && r.stdout.trim()) push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}`);
+				}
+				if (tick++ % LIVENESS_EVERY !== 0) return;
+				if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
+					lastBudget = Date.now();
+					const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
+					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
+				}
+				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p))) {
+					const g = await pi.exec("herdr", ["agent", "get", id], { timeout: 5000 });
+					const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;
+					if (!status) {
+						const r = await finish("--dead", id);
+						if (r.stdout.trim()) push("cloz-dead", r.stdout.trim());
+					} else if (status === "blocked" && !blocked.has(id)) {
+						blocked.add(id);
+						push("cloz-blocked", `Worker ${id} is BLOCKED (dialog or decision). Run cloz-decide list; if empty, herdr agent read ${id} --lines 30.`);
+					} else if (status !== "blocked") blocked.delete(id);
+				}
+			} finally {
+				busy = false;
+			}
+		};
+		timer = setInterval(() => void scan().catch(() => undefined), TICK_MS);
+		timer.unref?.();
+	});
+
+	pi.on("session_shutdown", async () => {
+		if (timer) clearInterval(timer);
+		timer = undefined;
+	});
+}

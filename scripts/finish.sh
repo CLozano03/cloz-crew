@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# finish.sh <task-id> -> post-report handling for one worker whose inbox report exists: prints the report, mirrors it to
+# Jira, records usage, closes the pane. Shared by cloz-await (blocking) and the clozpi crew-inbox extension (push).
+# Idempotent per report version: a second call for an unchanged report prints nothing (mtime marker in $CLOZ_DIR/done).
+set -euo pipefail
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+here=$(dirname "$(readlink -f "$0")")
+# finish.sh --dead <id>: the worker vanished with no report: close its pane and print the NOTIFY HUMAN payload.
+if [ "${1:-}" = --dead ]; then id=$2; close_worker_pane "$id"
+  echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; exit 0; fi
+id=$1; f="$CLOZ_DIR/inbox/$id.md"
+[ -s "$f" ] || { echo "$id: no report" >&2; exit 1; }
+mkdir -p "$CLOZ_DIR/done"; ver=$(stat -c %Y "$f"); [ "$(cat "$CLOZ_DIR/done/$id" 2>/dev/null)" = "$ver" ] && exit 0
+cat "$f"
+st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$f" | head -1)
+# Jira mirror (no-op unless CLOZ_JIRA_PROJECT): DONE -> review, FAIL/BLOCKED -> one-line comment. Humans close.
+case $st in
+  DONE) "$here/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true ;;
+  FAIL|BLOCKED) notify_human "Worker $id reported $st" "See the report above." "retry: respawn with the fix" "direct: do it directly" "drop: abandon"
+    "$here/jira.sh" comment "$id" "cloz: worker $(sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;
+esac
+"$here/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)
+close_worker_pane "$id"
+echo "$ver" > "$CLOZ_DIR/done/$id"

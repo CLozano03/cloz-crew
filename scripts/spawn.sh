@@ -68,6 +68,10 @@ else
     pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
   fi
 fi
+# Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
+mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"
+spawn_ok=0
+trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$id"; }' EXIT
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
 slash="/$skill" report="/cloz-worker-report"
@@ -83,4 +87,5 @@ herdr agent prompt "$id" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/
 "$here/scripts/quota.sh" record "$id" "$role" 2>/dev/null || true
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 "$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)
+spawn_ok=1
 echo "$id $pane"

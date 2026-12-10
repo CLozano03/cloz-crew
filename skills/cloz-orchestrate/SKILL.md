@@ -14,7 +14,7 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 2. Spec/tickets: `/grill-with-docs` → `/to-spec` → `/to-tickets` (files under `.scratch/<feature>/issues/`).
 2b. Jira (only if `CLOZ_JIRA_PROJECT` is set): `cloz-jira sync <feature> <ticket-file>...` creates the epic plus one Task per ticket, assigned to the human. Use the ticket file's basename (no `.md`) as `<task-id>` in spawn so statuses follow automatically (spawn → In Progress, DONE → In Review, FAIL/BLOCKED → comment). Workers never touch Jira.
 3. Per ticket with no open blockers: `cloz-spawn <profile> <skill> <task-id> <ticket-file>` (profiles: `cloz-profiles list`). Independent tickets spawn together (parallel panes).
-4. `cloz-await <id>...` returns only each worker's short report. It returns QUEUED at once for queued workers and appends pending decisions. After EVERY await run `cloz-decide list` (`cloz-decide pending --json` = ready form). Do not read panes or diffs unless a report says FAIL.
+4. **In clozpi (non-blocking, default):** after spawning, end your turn with one line ("workers running"). The `crew-inbox` extension pushes each report, death or BLOCKED as a message that wakes you; handle it as below. Keep working on other tickets or answer the human meanwhile; do NOT call `cloz-await`. **Any other harness:** `cloz-await <id>...` blocks and returns only each worker's short report. It returns QUEUED at once for queued workers and appends pending decisions. After EVERY await run `cloz-decide list` (`cloz-decide pending --json` = ready form). Do not read panes or diffs unless a report says FAIL.
 5. Follow-ups to a live worker: `cloz-send <id> "<path or one line>"`.
 6. When all tickets are done: `/code-review`, then report in ≤10 lines.
 

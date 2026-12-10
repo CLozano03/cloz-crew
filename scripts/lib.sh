@@ -11,3 +11,8 @@ notify_human() {
   printf '%s\n' "$@" | jq -Rsc --arg q "$title" --arg ctx "$ctx" \
     '{questions:[{question:($q+" — "+$ctx),header:"Blocked",multiSelect:false,options:(split("\n")|map(select(length>0))|map({label:(split(": ")[0]),description:.}))}]}'
 }
+
+close_worker_pane() { # id -> close its pane: from the live agent, else from the pane recorded at spawn
+  local p; p=$(herdr agent get "$1" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p') || true
+  [ -n "$p" ] || p=$(cat "$CLOZ_DIR/panes/$1" 2>/dev/null || true)
+  [ -n "$p" ] && herdr pane close "$p" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$1"; return 0; }

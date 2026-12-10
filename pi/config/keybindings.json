@@ -69,6 +69,8 @@
     "ctrl+d"
   ],
   "app.exit": [],
+  "app.message.followUp": "ctrl+q",
+  "app.message.dequeue": "alt+q",
   "app.tree.foldOrUp": [
     "ctrl+left",
     "alt+left",

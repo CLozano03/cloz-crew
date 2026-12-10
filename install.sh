@@ -18,6 +18,9 @@ jq --slurpfile a "$here/config/claude-dirs.json" '.permissions.additionalDirecto
 ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
 npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
+# ponytail (lightweight pi package) in clozpi's settings.json: workers inherit it via PI_CODING_AGENT_DIR.
+s_pi=~/.cloz-pi/agent/settings.json
+[ -f "$s_pi" ] && jq '.packages=((.packages//[])+["git:github.com/DietrichGebert/ponytail"]|unique)' "$s_pi" > "$s_pi.tmp" && mv "$s_pi.tmp" "$s_pi"
 # Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
 # Installed on disk only; pi/extensions/vim.ts loads it (a package would fight over the single editor slot).
 npm install --silent --prefix ~/.cloz-pi/agent/npm @jadelclemens/pi-vim

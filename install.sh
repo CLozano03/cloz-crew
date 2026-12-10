@@ -19,6 +19,13 @@ ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
 npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
 # Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
-PI_CODING_AGENT_DIR=~/.cloz-pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install npm:@jadelclemens/pi-vim
+# Installed on disk only; pi/extensions/vim-steer.ts loads both (they fight over the single editor slot as packages).
+npm install --silent --prefix ~/.cloz-pi/agent/npm @jadelclemens/pi-vim pi-steer-queue@0.1.1
+# Type-ahead while the agent works: Enter queues, Enter again steers, once more interrupts (audited 0.1.1, pinned).
+# Herdr sidebar status (working/blocked/idle) for clozpi: herdr's pi bridge only lives in ~/.pi/agent, copy it here.
+if [ -f ~/.pi/agent/extensions/herdr-agent-state.ts ]; then
+  mkdir -p ~/.cloz-pi/agent/extensions
+  cp ~/.pi/agent/extensions/herdr-agent-state.ts ~/.cloz-pi/agent/extensions/herdr-agent-state.ts
+fi
 # Local decision model (jevos): free, no provider. Downloads ~650 MB once; set CLOZ_SKIP_JEVOS=1 to skip.
 "$here/scripts/jevos.sh" install

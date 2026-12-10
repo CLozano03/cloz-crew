@@ -10,8 +10,6 @@
     "pageUp",
     "ctrl+b"
   ],
-  "tui.altScreen.lineDown": "ctrl+e",
-  "tui.altScreen.lineUp": "ctrl+y",
   "tui.altScreen.top": [
     "ctrl+home"
   ],
@@ -41,43 +39,6 @@
     "ctrl+shift+g",
     "alt+shift+n"
   ],
-  "tui.editor.cursorLeft": [
-    "left",
-    "alt+h"
-  ],
-  "tui.editor.cursorRight": [
-    "right"
-  ],
-  "tui.editor.cursorUp": [
-    "up"
-  ],
-  "tui.editor.cursorDown": [
-    "down",
-    "alt+j"
-  ],
-  "tui.editor.cursorWordLeft": [
-    "alt+left",
-    "ctrl+left",
-    "alt+b"
-  ],
-  "tui.editor.cursorWordRight": [
-    "alt+right",
-    "ctrl+right"
-  ],
-  "tui.editor.cursorLineStart": [
-    "home",
-    "alt+0",
-    "alt+^"
-  ],
-  "tui.editor.cursorLineEnd": [
-    "end",
-    "alt+4",
-    "alt+$"
-  ],
-  "tui.editor.deleteCharForward": [
-    "delete",
-    "alt+x"
-  ],
   "tui.editor.deleteToLineStart": [],
   "tui.editor.deleteToLineEnd": [
     "ctrl+k"
@@ -87,11 +48,6 @@
   ],
   "tui.editor.historyNext": [
     "ctrl+n"
-  ],
-  "tui.editor.yank": "alt+p",
-  "tui.editor.yankPop": "alt+y",
-  "tui.editor.undo": [
-    "ctrl+-"
   ],
   "tui.select.up": [
     "up",

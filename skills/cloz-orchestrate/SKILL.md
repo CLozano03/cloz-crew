@@ -8,11 +8,13 @@ description: Run Cloz autonomously. Orchestrator that plans tickets and launches
 You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 
 ## Loop
-1. Human decisions: batch ALL open questions into ONE `ask_user_question` form (also run `cloz-decide list` to drain worker decisions; answering notifies the worker by itself). If `cloz-spawn` exits 4 the worker is QUEUED, not failed: keep going and `cloz-spawn --drain` later. Never ask in prose.
+1. Human decisions: batch ALL open questions into ONE `ask_user_question` form (also run `cloz-decide list` to drain worker decisions; answering notifies the worker by itself). Never ask in prose.
+   - Any output with `NOTIFY HUMAN` (QUEUED/quota, FAIL, BLOCKED, pending decisions): in the SAME turn call `ask_user_question` with the payload printed under it. Never wait silently, never sleep-loop on quota.
+   - `cloz-spawn` exit 4 = QUEUED, not failed: ask (wait / raise quota / do directly); if waiting, do other work and `cloz-spawn --drain` later.
 2. Spec/tickets: `/grill-with-docs` → `/to-spec` → `/to-tickets` (files under `.scratch/<feature>/issues/`).
 2b. Jira (only if `CLOZ_JIRA_PROJECT` is set): `cloz-jira sync <feature> <ticket-file>...` creates the epic plus one Task per ticket, assigned to the human. Use the ticket file's basename (no `.md`) as `<task-id>` in spawn so statuses follow automatically (spawn → In Progress, DONE → In Review, FAIL/BLOCKED → comment). Workers never touch Jira.
 3. Per ticket with no open blockers: `cloz-spawn <profile> <skill> <task-id> <ticket-file>` (profiles: `cloz-profiles list`). Independent tickets spawn together (parallel panes).
-4. `cloz-await <id>...` returns only each worker's short report. Do not read panes or diffs unless a report says FAIL.
+4. `cloz-await <id>...` returns only each worker's short report. It returns QUEUED at once for queued workers and appends pending decisions. After EVERY await run `cloz-decide list` (`cloz-decide pending --json` = ready form). Do not read panes or diffs unless a report says FAIL.
 5. Follow-ups to a live worker: `cloz-send <id> "<path or one line>"`.
 6. When all tickets are done: `/code-review`, then report in ≤10 lines.
 

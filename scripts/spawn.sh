@@ -18,7 +18,13 @@ if [ "$force" = 0 ]; then
   if [ $rc != 0 ]; then
     why=$(echo "$why" | tail -1)
     if [ "${CLOZ_NO_QUEUE:-0}" = 1 ]; then echo "$why" >&2; exit $rc; fi
-    "$here/scripts/queue.sh" add "$root" "$role" "$skill" "$id" "$ticket" "$why"; exit 4
+    "$here/scripts/queue.sh" add "$root" "$role" "$skill" "$id" "$ticket" "$why"
+    case $rc in 3) key="BLOCK_AT / BLOCK_PCT / BLOCK_PCT_7D";; *) key="MAX_SPAWN_HOUR / MAX_SPAWN_DAY / MAX_CONCURRENT";; esac
+    notify_human "Worker $id is QUEUED: $why" "Spawn blocked by the $([ $rc = 3 ] && echo budget || echo quota) gate; it will not start by itself." \
+      "wait: do other work, then cloz-spawn --drain after a worker ends or the window resets" \
+      "raise: raise $key in ~/.config/cloz/budget.conf, then cloz-spawn --drain" \
+      "direct: skip the worker and do the ticket directly"
+    exit 4
   fi
 fi
 # Profile = model + tools + skills + flags. profiles/*.conf, overridden by ~/.config/cloz/profiles (edit with /profiles in clozpi).

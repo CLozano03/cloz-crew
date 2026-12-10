@@ -5,6 +5,7 @@
 #       type decision = pick an option (>=2 --opt); approval = yes/no on an artifact (--preview FILE = exact text/diff to show);
 #       info = FYI the human acks (no options). --expires defaults to now:none, today:24h, whenever:72h.
 #   list [--all] [--no-sweep]   open decisions, most urgent first; runs `sweep` first
+#   pending [--json]            open decisions as an ask_user_question payload (what cloz-await prints)
 #   show <id>                   whole file
 #   answer <id> TEXT            records the answer, moves it to done/, and messages the asking worker (cloz-send) if it is alive
 #   sweep                       past expiry: urgency whenever + a default -> answered with the default; anything else -> marked STALE.
@@ -65,10 +66,22 @@ list)
     st=""; grep -q "^stale: " "$f" && st=" STALE"; s=$(get "$f" status); [ "$s" = open ] || st="$st $s"
     echo "$r $(basename "$f" .md) [$u/$(get "$f" type || true)$st] $(get "$f" from): $(get "$f" title)"
   done | sort | cut -d' ' -f2- | sed 's#/]#/decision]#';;
+pending) # open decisions as ONE ready-to-use ask_user_question payload (--json), else a one-line-per-decision text. Prints nothing when none.
+  sweep; shopt -s nullglob; fs=("$D"/*.md); [ ${#fs[@]} = 0 ] && exit 0
+  if [ "${1:-}" = --json ]; then
+    echo "NOTIFY HUMAN: ${#fs[@]} pending worker decision(s) -- ask_user_question NOW, then cloz-decide answer <id> \"<choice>\""
+    for f in "${fs[@]}"; do
+      jq -Rn --arg id "$(basename "$f" .md)" --arg title "$(get "$f" title)" --arg rec "$(get "$f" recommended)" --arg prev "$(get "$f" preview)" \
+        --rawfile body <(sed -n '/^options:/,/^recommended:/p' "$f") \
+        '{id:$id,question:$title,header:"Decision",multiSelect:false,preview:$prev,
+          options:([$body|split("\n")[]|select(startswith("- "))|ltrimstr("- ")]|map({label:(split(": ")[0]),description:.}))}
+         | .options|=map(if .label==$rec then .label+=" (Recommended)" else . end)'
+    done | jq -sc '{questions:.}'
+  else for f in "${fs[@]}"; do echo "$(basename "$f" .md): $(get "$f" title)"; done; fi;;
 show) f="$D/${1:?id}.md"; [ -f "$f" ] || f="$D/done/$1.md"; [ -f "$f" ] || { echo "no decision $1" >&2; exit 1; }; cat "$f";;
 answer)
   [ -f "$D/${1:?id}.md" ] || { echo "no open decision $1" >&2; exit 1; }
   close "$1" "${2:?text}" human; echo "ok";;
 sweep) sweep;;
-*) sed -n '2,13p' "$0"; exit 2;;
+*) sed -n '2,14p' "$0"; exit 2;;
 esac

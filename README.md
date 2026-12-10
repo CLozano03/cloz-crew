@@ -32,7 +32,7 @@ flowchart LR
 - **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
 - **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools and context per role, so workers start small.
 - **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE. Never decides `now`/`today` by itself.
-- **clozpi.** The pi harness workers run on: Vim prompt, topbar, usage panel, destructive-command guard.
+- **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
 - **Borrowed ideas.** [Research notes](docs/research/rgpb-vs-cloz.md) compare Cloz Crew with the rgpb system.
 

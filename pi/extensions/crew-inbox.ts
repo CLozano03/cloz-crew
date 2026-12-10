@@ -7,7 +7,7 @@
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
- * The push is a follow-up message with triggerTurn, so an idle orchestrator wakes up and a busy one gets it after its turn.
+ * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
  * Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
 import { readdirSync, statSync } from "node:fs";
@@ -54,7 +54,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let lastBudget = Date.now();
 
 		const push = (customType: string, text: string) =>
-			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "followUp" });
+			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "steer" });
 		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 30_000 });
 
 		const scan = async () => {

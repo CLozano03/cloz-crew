@@ -5,7 +5,7 @@ description: Operate the herdr-based autonomous Cloz flow (cloz-spawn/await/send
 
 # Cloz flow: operator guide
 
-Roles: **orchestrator** (you, one herdr tab, the only one who talks to the human) and **workers** (one skill + one ticket each, in tab `cloz-workers-<project>`). Full diagrams and formats: [REFERENCE.md](REFERENCE.md). Loop for the orchestrator: `/cloz-orchestrate`. Unsure which skill fits: `/ask-matt`.
+Roles: **orchestrator** (you, one herdr tab, the only one who talks to the human) and **workers** (one skill + one ticket each, in tab `cloz-workers` of the project's own herdr workspace). Full diagrams and formats: [REFERENCE.md](REFERENCE.md). Loop for the orchestrator: `/cloz-orchestrate`. Unsure which skill fits: `/ask-matt`.
 
 ## Preconditions (stop and say so if any fails)
 1. `test "$HERDR_ENV" = 1` (inside herdr) and you are in a git repo.

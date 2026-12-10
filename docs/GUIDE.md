@@ -6,7 +6,7 @@ Walkthrough from zero to a finished feature. Exact formats and error tables are 
 
 - **Orchestrator**: the one agent you talk to (one herdr tab). It never implements.
 - **Worker**: a fresh agent in its own herdr pane, started with **one skill and one ticket path**. It writes a short report and stops.
-- **Workers tab**: `cloz-spawn` puts every worker of a project in one tab, `cloz-workers-<project>` (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-await` closes a pane once its report is read.
+- **Workers tab**: each project has its own herdr workspace (label = project dir name; reused if it exists, created otherwise). `cloz-spawn` puts every worker of a project in that workspace's `cloz-workers` tab (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-await` closes a pane once its report is read.
 - **Ticket**: a file a stranger could execute alone (made by `/to-tickets`, stored in `.scratch/<feature>/issues/`).
 - **State** lives outside your repo (see [section 10](#10-where-state-lives)) so project trees stay clean.
 

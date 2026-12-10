@@ -8,7 +8,7 @@ Autonomous multi-agent development with herdr. One **orchestrator** agent is the
 2. Open a terminal **inside herdr**, in the git repo you want to work on.
 3. In your agent, run `/cloz-orchestrate <your idea>`.
 4. Answer the single form it shows (it batches every open question).
-5. Read the final report (10 lines or fewer). Workers ran in the `cloz-workers-<project>` tab.
+5. Read the final report (10 lines or fewer). Workers ran in the project's own herdr workspace (label = project dir name, created if missing), tab `cloz-workers`.
 
 New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 

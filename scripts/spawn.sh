@@ -41,15 +41,26 @@ if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
   done
   skill_flags=" -ns$skill_flags"
 fi
-# Workers live in their own tab ("cloz-workers"), never in the orchestrator's tab.
-label="cloz-workers-$(basename "$root")"
-tab=$(herdr tab list | jq -r --arg l "$label" '.result.tabs[]|select(.label==$l)|.tab_id' | head -1)
-if [ -z "$tab" ]; then
-  tab=$(herdr tab create --cwd "$root" --label "$label" --no-focus | jq -r '.result.tab.tab_id')
-  pane=$(herdr pane list | jq -r --arg t "$tab" '.result.panes[]|select(.tab_id==$t)|.pane_id' | head -1)
+# One herdr workspace per project (label = project dir name): reuse it if it exists, else create it.
+# Inside it, workers live in their own "cloz-workers" tab, never in the orchestrator's tab.
+wlabel=$(basename "$root")
+ws=$(herdr workspace list | jq -r --arg l "$wlabel" '.result.workspaces[]|select(.label==$l)|.workspace_id' | head -1)
+tab="" pane=""
+if [ -z "$ws" ]; then
+  created=$(herdr workspace create --cwd "$root" --label "$wlabel" --no-focus)
+  ws=$(echo "$created" | jq -r '.result.workspace.workspace_id')
+  tab=$(echo "$created" | jq -r '.result.root_pane.tab_id')
+  pane=$(echo "$created" | jq -r '.result.root_pane.pane_id')
+  herdr tab rename "$tab" cloz-workers >/dev/null 2>&1 || true
 else
-  last=$(herdr pane list | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)]|last|.pane_id')
-  pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
+  tab=$(herdr tab list | jq -r --arg w "$ws" '.result.tabs[]|select(.workspace_id==$w and .label=="cloz-workers")|.tab_id' | head -1)
+  if [ -z "$tab" ]; then
+    tab=$(herdr tab create --workspace "$ws" --cwd "$root" --label cloz-workers --no-focus | jq -r '.result.tab.tab_id')
+    pane=$(herdr pane list | jq -r --arg t "$tab" '.result.panes[]|select(.tab_id==$t)|.pane_id' | head -1)
+  else
+    last=$(herdr pane list | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)]|last|.pane_id')
+    pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
+  fi
 fi
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"

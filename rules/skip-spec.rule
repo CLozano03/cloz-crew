@@ -1,0 +1,10 @@
+description: worker bypassed the SDD flow (spec, grill, tickets)
+pattern: CLOZ_ANY_TICKET=1
+pattern: (skipp?(ed|ing)|bypass(ed|ing)?) (the )?(spec|grill|tickets?)
+pattern: without (a |the )?(spec|grill|tickets?)
++ CLOZ_ANY_TICKET=1 cloz-spawn quick-fix
++ I skipped the spec and went straight to code
++ implemented without a ticket
+- spec written at .scratch/f/spec.md
+- followed ticket 02 and its acceptance criteria
+- grill done before the spec

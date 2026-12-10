@@ -1,0 +1,8 @@
+description: flow state (inbox, decisions, done markers) written inside the repo; it belongs in the state dir
+pattern: ^FILE: (inbox|decisions|done|\.cloz|\.local/state/cloz)/
++ FILE: inbox/02-policy-rules.md
++ FILE: .cloz/done/x
++ FILE: decisions/log.jsonl
+- FILE: docs/DECISION-MODEL.md
+- FILE: scripts/decide.sh
+- FILE: tests/finish.test.sh

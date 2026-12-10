@@ -1,0 +1,6 @@
+description: worker changed files the ticket did not declare (also computed from the ticket's Scope: line)
+pattern: (outside|out of) (of )?(the )?(ticket'?s? )?scope
++ touched lib.sh, outside the ticket scope
++ also edited README (out of scope)
+- all edits stay within the ticket files
+- no unrelated changes

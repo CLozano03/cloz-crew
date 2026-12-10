@@ -1,0 +1,9 @@
+description: history-rewriting push (--force, -f, +refspec); --force-with-lease is not matched
+pattern: git push( [^ ]+)* (--force|-f)( |$)
+pattern: git push [^|;&]* \+[a-z]
++ git push --force origin main
++ git push origin main -f
++ git push origin +main
+- git push origin feature
+- git push --force-with-lease origin feat
+- git fetch --force

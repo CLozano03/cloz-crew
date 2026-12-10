@@ -18,5 +18,25 @@ if [ "${1:-}" = --print-env ]; then
   [ -x "$runtime" ] && printf 'export PATH=%q:"$PATH"\n' "$(dirname "$runtime")"
   exit 0
 fi
-if [ -x "$runtime" ]; then exec "$runtime" "$@"; fi
-exec pi "$@"
+# Skills: only the core list (config/skills-core.txt) + ponytail, to keep the system prompt small.
+# `--with a,b` adds skills for this session; `--all` restores pi's default (load everything).
+extra=() ; args=() ; all=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --all) all=1;;
+    --with) shift; IFS=, read -ra w <<<"${1:-}"; for n in "${w[@]}"; do extra+=("$n"); done;;
+    *) args+=("$1");;
+  esac; shift
+done
+if [ "$all" != 1 ]; then
+  pony="$PI_CODING_AGENT_DIR/git/github.com/DietrichGebert/ponytail/skills"
+  flags=(-ns)
+  for n in $(grep -v '^#' "$here/config/skills-core.txt") "${extra[@]}"; do
+    d="$HOME/.agents/skills/$n"; [ -d "$d" ] || d="$pony/$n"
+    [ -d "$d" ] && flags+=(--skill "$d") || echo "clozpi: skill '$n' not found" >&2
+  done
+  for n in ponytail ponytail-audit ponytail-review; do flags+=(--skill "$pony/$n"); done
+  args=("${flags[@]}" "${args[@]}")
+fi
+if [ -x "$runtime" ]; then exec "$runtime" "${args[@]}"; fi
+exec pi "${args[@]}"

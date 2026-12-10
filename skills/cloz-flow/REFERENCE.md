@@ -25,6 +25,7 @@ NOTES: <only what the orchestrator must know; decision id if BLOCKED>
 | `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); every `CLOZ_USAGE_EVERY` s (150) re-checks the budget and, if over, warns and files one urgent decision (never kills a worker); prints it; closes the pane; reports BLOCKED / gone / timeout |
 | `cloz-send <name> <msg>` | Agent-to-agent message via `herdr agent prompt`, prefixed `[from <agent>]` |
 | `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
+| `cloz-decide pending [--json]` | Open decisions as a ready `ask_user_question` payload after a `NOTIFY HUMAN` line (`cloz-await` prints it too) |
 | `cloz-decide list [--all]` | Runs `sweep` first, then open decisions most urgent first (`STALE` = past expiry); `--all` adds answered/superseded |
 | `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default, mark the rest STALE (never decides `today`/`now`) |
 | `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
@@ -80,7 +81,7 @@ flowchart LR
 | Symptom | Cause / fix |
 |---|---|
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
-| `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED` and exits 4; `cloz-spawn --drain` later, or `--force` to override |
+| `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED`, a `NOTIFY HUMAN` line with an `ask_user_question` payload, and exits 4; `cloz-spawn --drain` later, or `--force` to override |
 | `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |
 | `agent_not_ready` on start | Agent still booting; `cloz-spawn` already tolerates it. If the pane shows a trust/login dialog, answer it once manually |
 | `cloz-await`: "agent gone, no report" | Worker exited without reporting; `herdr agent list`, close its pane, re-spawn with the same id |

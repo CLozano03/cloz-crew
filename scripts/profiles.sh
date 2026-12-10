@@ -27,7 +27,7 @@ case "$cmd" in
     [ -n "$MODEL" ] && a="$a --model $MODEL"
     [ -n "$TOOLS" ] && a="$a --tools $TOOLS"
     if [ "$KIND" = pi ]; then
-      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; [ "$CONTEXT" = 0 ] && a="$a -nc"
+      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; a="$a -e $(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions/worker-mailbox.ts"; [ "$CONTEXT" = 0 ] && a="$a -nc"
     else
       [ "$MCP" = 0 ] && a="$a --strict-mcp-config"
     fi

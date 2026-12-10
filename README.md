@@ -66,7 +66,7 @@ flowchart LR
 |---|---|
 | `cloz-spawn <role> <skill> <id> <ticket>` | Start a worker in the workers tab (budget and quota gates; `--drain` launches queued spawns) |
 | `cloz-await <id>...` | Wait for each worker's report, print it, close the pane |
-| `cloz-send <agent> <msg>` | Agent-to-agent message (one line or a path) |
+| `cloz-send [--now\|--after] <agent> <msg>` | Agent-to-agent message (one line or a path). Live pi workers get it through a mailbox; `--now` interrupts. See [docs/STEERING.md](docs/STEERING.md). In clozpi: `/steer <id> [--now\|--after] <text>` |
 | `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |

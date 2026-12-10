@@ -1,0 +1,61 @@
+/**
+ * `/steer <id> [--now|--after] <text>` for the human in the ORCHESTRATOR (skipped in workers). Calls send.sh and reports
+ * queue/ack through ctx.ui.notify only: local lines, never part of the model context (zero tokens). See docs/STEERING.md.
+ */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
+const ACK_TIMEOUT_MS = 30_000;
+
+export default function steerCommand(pi: ExtensionAPI): void {
+	if (process.env.CLOZ_WORKER === "1") return;
+	let dir = "";
+	const resolve = async (cwd: string) => {
+		if (dir) return dir;
+		const p = await pi.exec("bash", ["-c", `cd "$1" && . "$2/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR"`, "_", cwd, SCRIPTS]);
+		return (dir = p.code === 0 ? p.stdout.trim() : "");
+	};
+	pi.on("session_start", async (_e, ctx) => void (await resolve(ctx.cwd)));
+
+	pi.registerCommand("steer", {
+		description: "Message a live worker: /steer <id> [--now|--after] <text>",
+		getArgumentCompletions: (prefix: string) => {
+			if (/\s/.test(prefix.trimStart())) return null;
+			try {
+				const ids = readdirSync(join(dir, "panes")).filter((i) => i.startsWith(prefix));
+				return ids.length ? ids.map((i) => ({ value: i, label: i })) : null;
+			} catch {
+				return null;
+			}
+		},
+		handler: async (args, ctx) => {
+			const words = args.trim().split(/\s+/);
+			const id = words.shift() ?? "";
+			const flag = words[0] === "--now" || words[0] === "--after" ? [words.shift()!] : [];
+			const text = words.join(" ");
+			if (!id || !text) return void ctx.ui.notify("usage: /steer <id> [--now|--after] <text>", "warning");
+			const base = await resolve(ctx.cwd);
+			const r = await pi.exec("bash", [join(SCRIPTS, "send.sh"), ...flag, id, text], { cwd: ctx.cwd, timeout: 15_000 });
+			if (r.code !== 0) return void ctx.ui.notify(`✗ ${id}: ${(r.stderr || r.stdout).trim()}`, "error");
+			const queued = /^queued (\S+)/m.exec(r.stdout)?.[1];
+			ctx.ui.notify(`→ ${id}: "${text}" (${queued ? "queued" : "sent via pane"})`, "info");
+			if (!queued || !base) return;
+			const ack = join(base, "steer", id, "done", queued.replace(/\.md$/, ".ack"));
+			const t0 = Date.now();
+			const iv = setInterval(() => {
+				if (existsSync(ack)) {
+					clearInterval(iv);
+					const s = Math.max(0, Math.round((Number(readFileSync(ack, "utf8")) - Number(queued.split("-")[0])) / 1000));
+					ctx.ui.notify(`✓ ${id} received in ${s}s`, "info");
+				} else if (Date.now() - t0 > ACK_TIMEOUT_MS) {
+					clearInterval(iv);
+					ctx.ui.notify(`⚠ ${id} did not ack (worker busy in a long tool or dead)`, "warning");
+				}
+			}, 1000);
+			iv.unref?.();
+		},
+	});
+}

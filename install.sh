@@ -18,5 +18,7 @@ jq --slurpfile a "$here/config/claude-dirs.json" '.permissions.additionalDirecto
 ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
 npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
+# Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
+PI_CODING_AGENT_DIR=~/.cloz-pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install npm:@jadelclemens/pi-vim
 # Local decision model (jevos): free, no provider. Downloads ~650 MB once; set CLOZ_SKIP_JEVOS=1 to skip.
 "$here/scripts/jevos.sh" install

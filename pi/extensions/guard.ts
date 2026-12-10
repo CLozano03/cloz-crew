@@ -18,6 +18,11 @@ export default function guard(pi: ExtensionAPI): void {
 		}
 		if (!what) return undefined;
 		if (!ctx.hasUI) return { block: true, reason: `Blocked without a human to confirm. ${what}` };
-		return (await ctx.ui.confirm("Confirm", what)) ? undefined : { block: true, reason: "Blocked by the user." };
+		pi.events.emit("cloz:confirm:blocked", { active: true, label: "Confirm destructive action" }); // herdr sidebar icon
+		try {
+			return (await ctx.ui.confirm("Confirm", what)) ? undefined : { block: true, reason: "Blocked by the user." };
+		} finally {
+			pi.events.emit("cloz:confirm:blocked", { active: false });
+		}
 	});
 }

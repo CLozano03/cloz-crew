@@ -21,8 +21,7 @@ clozpi
 
 | Feature | Files |
 |---|---|
-| Vim modal prompt (NORMAL / INSERT / VISUAL) | `extensions/vim-editor.ts`, `lib/vim-prompt-editor.ts`, engines in `lib/vendor/gentle-pi/` |
-| Prompt arrow and top rule: `waiting for input` / `working`, Vim mode on the right | `lib/prompt-chrome.ts`, `lib/agent-state.ts` |
+| Vim modal prompt (NORMAL / INSERT / VISUAL, text objects, search, dot repeat) | npm package [`@jadelclemens/pi-vim`](https://www.npmjs.com/package/@jadelclemens/pi-vim), installed by `install.sh` (not in this repo) |
 | Topbar pinned to row 0: `~path branch ±N`, model and thinking level, context gauge, cost, usage gauge | `extensions/footer.ts`, `lib/header-row.ts`, `lib/pinned-header.ts` |
 | `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel. Shows the last reading at once; `r` refreshes live (same endpoint and cache as `cloz-budget`), and it refreshes by itself on open if the reading is over 5 min old | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
 | Asks before destructive commands and writes to sensitive paths | `extensions/guard.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
@@ -50,13 +49,12 @@ pi/
 cd pi && npm test      # symlinks the runtime's node_modules, runs node --test, always removes the link
 ```
 
-They cover pure rendering (header row, prompt chrome, usage panel) and the topbar pin against a fake TUI.
-They do **not** run pi: Vim input handling, the guard and the extensions' wiring are checked by loading and by using `clozpi`.
+They cover pure rendering (header row, usage panel) and the topbar pin against a fake TUI.
+They do **not** run pi: the Vim editor, the guard and the extensions' wiring are checked by loading and by using `clozpi`.
 
 ## Updating pi
 
-The Vim editor and the topbar pin depend on pi internals and only activate on audited versions. Other versions fall back to a plain
-editor and a scrolling header. See [VENDORED.md](VENDORED.md#updating) for the procedure and the two lists to extend.
+The topbar pin depends on pi internals and only activates on audited versions. Other versions fall back to a scrolling header. See [VENDORED.md](VENDORED.md#updating) for the procedure and the two lists to extend.
 
 ## Not verified live
 

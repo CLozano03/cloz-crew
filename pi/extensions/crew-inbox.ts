@@ -5,6 +5,7 @@
  * Every few seconds it looks at the project's cloz state dir:
  *   - inbox/<id>.md that is new or changed  -> `finish.sh <id>` (prints report, Jira, usage, closes pane) -> pushed to the agent
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
+ *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a follow-up message with triggerTurn, so an idle orchestrator wakes up and a busy one gets it after its turn.
  * Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
@@ -16,6 +17,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
 const TICK_MS = 4000;
+const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
 const mtime = (f: string): number => {
@@ -49,6 +51,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		for (const f of ls(join(dir, "inbox"))) if (f.endsWith(".md") && !live.has(f.slice(0, -3))) seen.set(f.slice(0, -3), mtime(join(dir, "inbox", f)));
 		let busy = false;
 		let tick = 0;
+		let lastBudget = Date.now();
 
 		const push = (customType: string, text: string) =>
 			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "followUp" });
@@ -67,6 +70,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					if (r.code === 0 && r.stdout.trim()) push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}`);
 				}
 				if (tick++ % LIVENESS_EVERY !== 0) return;
+				if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
+					lastBudget = Date.now();
+					const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
+					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
+				}
 				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p))) {
 					const g = await pi.exec("herdr", ["agent", "get", id], { timeout: 5000 });
 					const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;

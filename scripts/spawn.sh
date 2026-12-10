@@ -67,7 +67,7 @@ args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI arg
 slash="/$skill" report="/cloz-worker-report"
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
-  herdr pane run "$pane" 'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
+  herdr pane run "$pane" 'export CLOZ_WORKER=1; eval "$(clozpi --print-env)"' >/dev/null; sleep 1
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
 # shellcheck disable=SC2086

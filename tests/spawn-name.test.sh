@@ -22,7 +22,7 @@ S
 chmod +x "$T/bin/herdr"; export PATH="$T/bin:$PATH"
 cd "$T" && git init -q repo && cd repo
 id=01-adapter-multi-app-con-un-nombre-largo
-mkdir -p .scratch/f/issues; printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n' > .scratch/f/issues/$id.md
+mkdir -p .scratch/f/issues; echo s > .scratch/f/spec.md; printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n' > .scratch/f/issues/$id.md
 out=$("$S/spawn.sh" --force implement tdd "$id" ".scratch/f/issues/$id.md" 2>&1); rc=$?
 ok "spawn accepts the full ticket basename (rc 0)"   '[ $rc = 0 ]'
 ok "prints the full task-id, not the agent name"     'echo "$out" | grep -q "^$id p1$"'

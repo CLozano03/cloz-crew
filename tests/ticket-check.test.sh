@@ -5,7 +5,7 @@ S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' 
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV CLOZ_ANY_TICKET; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cd "$T" && git init -q repo && cd repo
-I=.scratch/feat/issues; mkdir -p "$I"
+I=.scratch/feat/issues; mkdir -p "$I"; echo spec > .scratch/feat/spec.md
 printf '# 01: a\n\n**Blocked by:** None (can start immediately)\n\n- [ ] works\n' > "$I/01-a.md"
 printf '# 02: b\n\n- [ ] works\n' > "$I/02-b.md"                                   # no Blocked by
 printf '# 03: c\n\n**Blocked by:** 01\n' > "$I/03-c.md"                             # no checkbox
@@ -18,6 +18,11 @@ ok "file outside .scratch fails (6)"      '[ "$(rc "$S/ticket-check.sh" loose.md
 ok "missing file fails (6)"               '[ "$(rc "$S/ticket-check.sh" nope.md)" = 6 ]'
 out=$("$S/ticket-check.sh" "$I" 2>&1)
 ok "dir with bad tickets fails and names them" 'echo "$out" | grep -q "02-b.md: no .Blocked by"'
+mkdir -p .scratch/ns/issues; cp "$I/01-a.md" .scratch/ns/issues/
+ok "missing spec.md fails (6) with reason" '[ "$(rc "$S/ticket-check.sh" .scratch/ns/issues/01-a.md)" = 6 ] ; o=$("$S/ticket-check.sh" .scratch/ns/issues 2>&1); echo "$o" | grep -q "no spec.md"'
+ok "spawn without spec.md exits 6" '[ "$(rc "$S/spawn.sh" implement tdd t1 .scratch/ns/issues/01-a.md)" = 6 ]'
+echo s > .scratch/ns/spec.md
+ok "spec.md present passes (0)" '[ "$(rc "$S/ticket-check.sh" .scratch/ns/issues/01-a.md)" = 0 ]'
 rm "$I/02-b.md" "$I/03-c.md"
 ok "dir with only valid tickets passes"   '[ "$(rc "$S/ticket-check.sh" "$I")" = 0 ]'
 out=$(CLOZ_ANY_TICKET=1 "$S/ticket-check.sh" loose.md 2>&1)

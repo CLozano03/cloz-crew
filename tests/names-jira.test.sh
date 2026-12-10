@@ -17,7 +17,7 @@ ok "idempotent on long and short"               'for i in $long 01-x t01 "A b"; 
 ok "different long ids do not collide"          '[ "$(agent_name ${long}a)" != "$(agent_name ${long}b)" ]'
 # --- repo with two features
 cd "$T" && git init -q repo && cd repo
-mk() { mkdir -p .scratch/$1/issues; printf '# %s: x\n\n**Blocked by:** None\n\n- [ ] ok\n' "$2" > .scratch/$1/issues/$2-x.md; }
+mk() { mkdir -p .scratch/$1/issues; echo s > .scratch/$1/spec.md; printf '# %s: x\n\n**Blocked by:** None\n\n- [ ] ok\n' "$2" > .scratch/$1/issues/$2-x.md; }
 mk old 01; sleep 1.1; mk new 01
 out=$("$S/status.sh" 2>"$T/err")
 ok "several features: no error, picks the newest"  'echo "$out" | grep -q "0/1 listos" && grep -q "feature: new" "$T/err"'

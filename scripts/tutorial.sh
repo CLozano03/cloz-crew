@@ -25,7 +25,7 @@ case $cmd in
 setup)
   case $T in /|"$HOME"|"") echo "refusing sandbox at $T" >&2; exit 2;; esac
   [ -d "$T" ] && [ ! -f "$T/.cloz-tutorial" ] && { echo "$T exists and is not a tutorial sandbox" >&2; exit 2; }
-  rm -rf "$T"; mkdir -p "$T/home" "$T/repo/.scratch/demo/issues"; touch "$T/.cloz-tutorial"
+  rm -rf "$T"; mkdir -p "$T/home" "$T/repo/.scratch/demo/issues"; touch "$T/.cloz-tutorial" "$T/repo/.scratch/demo/spec.md"
   ( cd "$T/repo" && git init -q
     i=.scratch/demo/issues
     printf '# 01: login\n\n**Blocked by:** None (can start immediately)\n\n- [ ] el usuario entra\n' > $i/01-login.md

@@ -7,9 +7,10 @@ description: Turn an idea into a spec and valid tickets before any worker is spa
 
 Matt's skills `grill-with-docs`, `to-spec`, `to-tickets` are marked `disable-model-invocation`: you cannot invoke them as slash commands and they are not in your skill list. **Read each `SKILL.md` by path and follow it as written.** Do not improvise tickets by hand.
 
-1. Read `~/.agents/skills/grill-with-docs/SKILL.md` and follow it. Every question to the human goes through `ask_user_question` (never prose).
+1. Read `~/.agents/skills/grill-with-docs/SKILL.md` and follow it. Every question to the human goes through `ask_user_question` (never prose), following the "Forms" rules of `/cloz-orchestrate`: content to read as message text first, then a short form; if the human cannot see the form, fall back to plain text.
 2. Read `~/.agents/skills/to-spec/SKILL.md` and follow it (synthesis, no new interview).
 3. Read `~/.agents/skills/to-tickets/SKILL.md` and follow it. Local tracker = files `.scratch/<feature>/issues/NN-<slug>.md`. If the tracker is not configured, ask the human to run `/setup-matt-pocock-skills` (use `ask_user_question`).
+3b. Before asking the human to approve the breakdown, PRINT the ticket list (number, title, blockers) as plain text in your message; the approval form then has only short options (approve / merge / adjust).
 4. Run `cloz-ticket-check .scratch/<feature>/issues`. It must exit 0 (every ticket has `Blocked by` and acceptance checkboxes). Fix and re-run until it does; `cloz-spawn` refuses anything else (exit 6).
 5. Run `cloz-status` and show its output to the human. Spawn only tickets it lists as READY.
 

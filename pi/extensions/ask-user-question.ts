@@ -10,6 +10,7 @@ import {
 } from "../lib/vendor/gentle-pi/questionnaire/questionnaire-view.ts";
 import { validateQuestionnaire, type QuestionnaireError } from "../lib/vendor/gentle-pi/questionnaire/validate.ts";
 import { isInteractiveRpcHost } from "../lib/vendor/gentle-pi/rpc-host.ts";
+import { readabilityError } from "../lib/questionnaire-limits.ts"; // cloz addition, not in gentle-pi
 
 const QUESTION_TOOL_NAME = "ask_user_question";
 const ASK_USER_QUESTION_BLOCKED_EVENT = "gentle-pi:ask-user-question:blocked";
@@ -281,6 +282,7 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 			"When ask_user_question is available for a genuine human decision it represents, use it instead of asking in text.",
 			"Batch independent ordinary decisions as separate questions in one ask_user_question call, never one ask per decision.",
 			"Ordinary contextual approval of an action the human already understands needs no ask_user_question call and stays valid as text, never as a provider-owned consent answer.",
+			"Print any breakdown, list or reasoning the human must read as plain text in your message BEFORE the call: the human sees your text, not always a long form. Keep each question to one sentence and each option description to one line (at most 160 characters); detail goes in `preview`. Calls that break this are rejected.",
 			"Keep each header a short chip of at most 16 characters and each option label at most 60 characters.",
 			"Add a preview to an option when the user needs to compare rich detail side-by-side with the options.",
 			"Set multiSelect when the choices are not mutually exclusive.",
@@ -298,6 +300,8 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 		): Promise<QuestionnaireToolResult> {
 			const error = validateQuestionnaire(params);
 			if (error) return invalidQuestionnaireResult(error);
+			const unreadable = readabilityError(params); // cloz addition: refuse forms the human cannot read
+			if (unreadable) return { content: [{ type: "text", text: `Invalid questionnaire: ${unreadable}` }], details: { errorKind: "unreadable_form" } };
 			if (ctx.mode !== "tui") {
 				if (!isInteractiveRpcHost(ctx.mode, process.env)) return unavailableResult();
 				try {

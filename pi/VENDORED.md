@@ -16,7 +16,7 @@ Some of `pi/` is copied from gentle-pi (MIT, see `LICENSE-gentle-pi`; published 
 | `lib/vendor/gentle-pi/questionnaire/schema.ts` | identical | |
 | `lib/vendor/gentle-pi/questionnaire/validate.ts` | identical | |
 | `lib/vendor/gentle-pi/questionnaire/questionnaire-view.ts` | 20 lines | Vim keys: `j`/`k` move, `/` jumps to the free-text row, `Ctrl+D`/`Ctrl+U` page |
-| `extensions/ask-user-question.ts` | 17 lines | Import paths re-pointed to `lib/vendor/gentle-pi/`; removed the two gentle-only imports (`auto-permission-answers`, `desktop-feed-answers`) and their calls |
+| `extensions/ask-user-question.ts` | 21 lines | Import paths re-pointed to `lib/vendor/gentle-pi/`; removed the two gentle-only imports (`auto-permission-answers`, `desktop-feed-answers`) and their calls. Plus a cloz-only readability check (`lib/questionnaire-limits.ts`): rejects descriptions >160 chars and questions >240, and one extra prompt guideline. Not in gentle-pi |
 
 Adapted but **not** copied verbatim (no same-name file upstream, so they count as ours): `lib/usage-panel.ts` / `lib/header-row.ts`
 (visual language and gauge tones from gentle-pi's `shell-usage-view` and `shell-gauge`, without branding).

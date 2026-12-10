@@ -2,7 +2,7 @@
 
 Para quien no sabe todavía cómo se usa. Se hace en ~30 minutos, y la parte 3 es una práctica **segura**: no arranca agentes reales ni toca tus proyectos. Referencias: [GUIDE.md](GUIDE.md) (el detalle) y [REFERENCE.md](../skills/cloz-flow/REFERENCE.md) (formatos y errores).
 
-Hay una versión interactiva: dile a clozpi `/cloz-tutorial`.
+Hay una versión guiada: dile a clozpi `/cloz-tutorial`. Es un tour: el tutor ejecuta cada comando en un sandbox, te explica la salida línea a línea, y al final de cada lección te deja elegir el ritmo (siguiente / explica más / otro ejemplo / probar algo tuyo). No te hace preguntas salvo que pidas "ponme a prueba". Guarda tu progreso (`cloz-tutorial progress`) y puedes decir `estado`, `repite`, `salta a N` o `salir`. Todo corre en un sandbox propio (`cloz-tutorial setup|run|scenario|clean`): no lanza agentes reales ni toca tus proyectos.
 
 ## 1. La idea en un minuto
 
@@ -178,6 +178,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 
 | Síntoma | Causa probable | Qué haces |
 |---|---|---|
+| No ves el formulario o ves un formulario ilegible | Contenido largo dentro del formulario | Dile "no veo el formulario": preguntará en texto plano. La herramienta ya rechaza descripciones largas ([incidente](incidents/2026-12-10-askuser-ilegible.md)) |
 | El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question"; es un incidente conocido ([incidents](incidents/)) |
 | `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `/to-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/cloz-plan` |
 | El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre del ticket, `NN` o `tNN` como id |

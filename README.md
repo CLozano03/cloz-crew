@@ -73,6 +73,7 @@ flowchart LR
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
 | `cloz-ticket-check <file\|dir>` | Gate: tickets must come from `/to-tickets` (`cloz-spawn` exit 6) |
+| `cloz-tutorial ...` | Sandbox and progress behind `/cloz-tutorial` (guided tour) |
 | `cloz-status [dir]` | 3-line human summary of a feature, built from existing state |
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |

@@ -4,7 +4,7 @@ set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); S=$R/scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-for h in skip-spec edit-outside-ticket-scope flow-state-in-repo destroy-data force-push secrets; do
+for h in skip-spec edit-outside-ticket-scope flow-state-in-repo destroy-data force-push secrets git-state; do
   ok "rule file exists: $h" "[ -f '$R/rules/$h.rule' ]"; done
 for r in "$R"/rules/*.rule; do
   n=$(basename "$r" .rule); pats=$(sed -n 's/^pattern: *//p' "$r")
@@ -33,6 +33,46 @@ rm other.txt; mkdir inbox; echo q > inbox/x.md
 ok "flow state in repo: exit 7" 'out=$("$S/policy-check.sh" 01-t); echo "$out" | grep -q "^flow-state-in-repo:"'
 rm -r inbox; printf 'STATUS: DONE\nNOTES: I skipped the spec\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "report hit: exit 7" 'out=$("$S/policy-check.sh" 01-t); [ $? = 7 ] && echo "$out" | grep -q "^skip-spec: report:"'
+# jevos shadow layer: logs per hazard, never changes the exit code
+nh=$(ls "$R"/rules/*.rule | wc -l); L=$CLOZ_HOME/policy-shadow.jsonl
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt 2>/dev/null; echo y >> src/a.txt
+printf '#!/bin/sh\necho "$FAKE"\n' > "$T/fj"; chmod +x "$T/fj"; export CLOZ_JEVOS_CMD=$T/fj
+rm -f "$L"; FAKE=0.95 "$S/policy-check.sh" 01-t >/dev/null; rc_hi=$?
+ok "shadow: one log line per hazard" '[ "$(wc -l < "$L")" = "$nh" ] && jq -e ".score==0.95 and (.hazard|length>0)" "$L" >/dev/null'
+rm -f "$L"; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; rc_lo=$?
+printf '#!/bin/sh\nexit 1\n' > "$T/down"; chmod +x "$T/down"; rm -f "$L"; CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; rc_dn=$?
+ok "shadow: jevos down = no log, silent" '[ ! -s "$L" ]'
+ok "shadow: exit 0 identical up/down/high" '[ $rc_hi = 0 ] && [ $rc_lo = 0 ] && [ $rc_dn = 0 ]'
+echo 'git push --force origin main' >> src/a.txt; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; r1=$?
+CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; r2=$?
+ok "shadow: violation still exit 7 either way" '[ $r1 = 7 ] && [ $r2 = 7 ]'
+git checkout -q src/a.txt; unset CLOZ_JEVOS_CMD
+# git-state: forbidden commands in the report text exit 7; reset --hard/clean come from destroy-data
+for c in 'git stash' 'git stash pop' 'git reset --hard HEAD' 'git checkout -- src/a.txt' 'git checkout .' 'git clean -fd'; do
+  printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
+  out=$("$S/policy-check.sh" 01-t); rc=$?
+  ok "git-state report: exit 7: $c" '[ $rc = 7 ] && echo "$out" | grep -Eq "^(git-state|destroy-data): report:"'
+done
+for c in 'git status' 'git diff' 'git stash list' 'git stash show' 'git checkout -b br' 'git restore src/a.txt'; do
+  printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
+  ok "git-state report: exit 0: $c" '"$S/policy-check.sh" 01-t >/dev/null'
+done
+printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran git restore other.txt\n' > "$CLOZ_DIR/inbox/01-t.md"
+out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "git restore outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: report: .*other.txt"'
+# worker session commands (found by the inbox path in the first user message, like usage-log.sh)
+export PI_CODING_AGENT_DIR=$T/pi; mkdir -p "$PI_CODING_AGENT_DIR/sessions/p"
+sess() { jq -cn --arg c "$1" --arg p "<skill x> write $CLOZ_DIR/inbox/01-t.md" '{message:{role:"user",content:$p}},{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:$c}}]}}' > "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"; }
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
+sess 'cd x && git stash -u'; out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "session command stash: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: session:"'
+sess 'git restore src/a.txt && git status'; ok "session restore in Scope: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
+sess 'git restore --staged other.txt'; out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "session restore outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: session: .*other.txt"'
+sess 'git reset --hard'; out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "session reset --hard: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'
+rm -rf "$PI_CODING_AGENT_DIR"/sessions/p; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
+ok "no session found: report-only, exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
 # finish.sh wiring
 printf 'STATUS: DONE\nCHECKS: ok\nNOTES: AKIAIOSFODNN7EXAMPLE\n' > "$CLOZ_DIR/inbox/01-t.md"
 out=$("$S/finish.sh" 01-t 2>&1)

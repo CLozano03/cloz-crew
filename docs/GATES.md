@@ -15,7 +15,7 @@ Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7
 
 ## Rule files (`rules/<hazard>.rule`)
 
-One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`. Line format (see `rules/README.md`):
+One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`, `git-state` (stash, checkout that discards files, restore outside Scope; reset --hard and clean -f stay in `destroy-data`; restore and the worker session commands are checked in code, see `policy-check.sh`). Line format (see `rules/README.md`):
 
 ```
 description: history-rewriting push
@@ -33,7 +33,7 @@ When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (
 ## Jevos
 
 - **Decision log:** every `cloz-decide score` appends input, score and outcome as a JSON line to `$CLOZ_HOME/decisions/log.jsonl` (state dir, never the repo). Score >=0.9 adds `escalation: act`, <=0.1 `escalation: ignore`, otherwise the human form is unchanged. Jevos down = outcome `skipped`.
-- **Shadow log for the policy gate** (`$CLOZ_HOME/policy-shadow.jsonl`): ticket 04, **not wired yet**. When it is, it only logs and never changes exit 7.
+- **Shadow log for the policy gate** (`$CLOZ_HOME/policy-shadow.jsonl`): ticket 04, wired in `policy-check.sh` (one jevos score per hazard per check, via `scripts/lib/jevos-score.sh`). It only logs and never changes exit 7; jevos down = no line.
 - **Triage profile:** `profiles/triage.conf` (cheap, no write/edit). Reads only its project's decisions (`cloz-decide list|pending --project P`) and may `cloz-decide mark <id> act|ignore`; it never answers.
 
 ## Bypass: `CLOZ_ANY_TICKET=1`

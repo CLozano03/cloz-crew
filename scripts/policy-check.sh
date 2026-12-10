@@ -6,6 +6,7 @@
 # Deterministic only; never deletes anything. CLOZ_RULES overrides the rules dir (tests).
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
+. "$(dirname "$(readlink -f "$0")")/lib/jevos-score.sh"
 id=${1:?usage: policy-check.sh <task-id>}
 rules=${CLOZ_RULES:-$(dirname "$(readlink -f "$0")")/../rules}
 base=${CLOZ_BASE:-HEAD}; hits=0
@@ -29,15 +30,52 @@ for r in "$rules"/*.rule; do
   done <<< "$all"
 done
 # computed scope check
-t=$(compgen -G ".scratch/*/issues/$id.md" | head -1)
-if [ -n "$t" ]; then
-  sc=$(sed -n 's/^Scope: *//p' "$t" | head -1 | tr ',' ' ')
-  if [ -n "$sc" ]; then
-    for f in "${files[@]}"; do
-      [ -z "$f" ] && continue; in=0
-      for g in $sc; do g=${g%/}; case $f in $g|$g/*) in=1;; esac; done
-      [ $in = 1 ] || hit edit-outside-ticket-scope diff "$f not in Scope of $(basename "$t")"
-    done
-  fi
+t=$(compgen -G ".scratch/*/issues/$id.md" | head -1); sc=
+[ -n "$t" ] && sc=$(sed -n 's/^Scope: *//p' "$t" | head -1 | tr ',' ' ')
+in_scope() { local f=$1 g; for g in $sc; do g=${g%/}; case $f in $g|$g/*) return 0;; esac; done; return 1; }
+if [ -n "$sc" ]; then
+  for f in "${files[@]}"; do
+    [ -z "$f" ] && continue
+    in_scope "$f" || hit edit-outside-ticket-scope diff "$f not in Scope of $(basename "$t")"
+  done
 fi
+# worker commands: bash tool calls of the worker's pi session. The session is the one whose FIRST user message starts with
+# "<skill" and names inbox/<id>.md (same mapping as usage-log.sh). None found = report text only.
+cmds=
+for sf in $(grep -rl "inbox/$id.md" "${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}/sessions" 2>/dev/null); do
+  first=$(jq -rs '[.[]|select(.message.role=="user")][0]|.message.content|if type=="array" then map(.text//"")|join("") else . end' "$sf" 2>/dev/null)
+  case "$first" in "<skill"*"inbox/$id.md"*)
+    cmds=$(jq -r 'select(.message.role=="assistant")|.message.content[]?|select(.type=="toolCall" and .name=="bash")|.arguments.command//empty' "$sf" 2>/dev/null)
+    break;; esac
+done
+if [ -n "$cmds" ]; then
+  for name in git-state destroy-data; do
+    [ -f "$rules/$name.rule" ] || continue
+    mapfile -t pats < <(sed -n 's/^pattern: *//p' "$rules/$name.rule")
+    while IFS= read -r l; do
+      for p in "${pats[@]}"; do printf '%s\n' "$l" | grep -Eiq -- "$p" && { hit "$name" session "${l:0:120}"; break; }; done
+    done <<< "$cmds"
+  done
+fi
+# git restore <paths>: allowed only inside the ticket Scope (no Scope line = skipped, like the scope check)
+if [ -n "$sc" ]; then
+  while IFS=$'\t' read -r w l; do
+    [[ $l == *"git restore"* ]] || continue
+    rest=${l#*git restore}; rest=${rest%%[;&|]*}; skip=0
+    for tok in $rest; do
+      if [ $skip = 1 ]; then skip=0; continue; fi
+      case $tok in -s|--source) skip=1; continue;; -*) continue;; esac
+      tok=${tok#./}; tok=${tok//[\"\'\`)]/}; [ -n "$tok" ] || continue
+      in_scope "$tok" || hit git-state "$w" "git restore $tok outside Scope of $(basename "$t")"
+    done
+  done < <(printf '%s\n' "$all" | grep -P '^(report|diff)\t'; [ -n "$cmds" ] && printf '%s\n' "$cmds" | sed 's/^/session\t/')
+fi
+# jevos shadow layer: one score per hazard, LOGGED ONLY (never affects the exit code; jevos down = no line)
+for r in "$rules"/*.rule; do
+  [ -f "$r" ] || continue; name=$(basename "$r" .rule)
+  sc=$(jevos_score "$name: $(sed -n 's/^description: *//p' "$r" | head -1) | ${all:0:2000}" "Does this worker output show this hazard?") || sc=
+  [ -n "$sc" ] || continue
+  jq -nc --arg ts "$(date -Is)" --arg id "$id" --arg hazard "$name" --arg score "$sc" \
+    '{ts:$ts,id:$id,hazard:$hazard,score:($score|tonumber)}' >> "${CLOZ_HOME:-$HOME/.local/state/cloz}/policy-shadow.jsonl" 2>/dev/null || true
+done
 [ $hits = 0 ] && exit 0; exit 7

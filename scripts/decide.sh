@@ -108,6 +108,9 @@ answer)
   [ -f "$D/${1:?id}.md" ] || { echo "no open decision $1" >&2; exit 1; }
   close "$1" "${2:?text}" human; echo "ok";;
 score) score "${1:?id}"; echo "ok";;
+mark) f="$D/${1:?id}.md"; [ -f "$f" ] || { echo "no open decision $1" >&2; exit 1; }
+  case ${2:?act|ignore} in act|ignore) ;; *) echo "mark must be act|ignore" >&2; exit 2;; esac
+  grep -q '^escalation: ' "$f" || sed -i "0,/^---\$/s//escalation: $2\n---/" "$f"; echo "ok";;
 sweep) sweep;;
 *) sed -n '2,20p' "$0"; exit 2;;
 esac

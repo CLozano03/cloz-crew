@@ -36,4 +36,4 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 - Use the cheapest profile that works (`cloz-profiles list`).
 
 ## Inbox triage
-Do not read the global inbox or worker reports yourself: spawn the `triage` profile (cheap, never closes or approves). `cloz-decide list|pending` only shows this project (`--project P` to change).
+Do not read the global inbox or worker reports yourself: spawn the `triage` profile (cheap, never closes or approves). `cloz-decide list|pending` only shows this project (`--project P` to change). It marks `cloz-decide mark <id> act|ignore` only when the score is >=0.9 or <=0.1; the rest stays for the human form.

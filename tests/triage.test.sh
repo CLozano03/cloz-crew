@@ -19,5 +19,12 @@ ok "--project all shows both" 'o=$("$S/decide.sh" list --project all); echo "$o"
 # triage never closes/approves: reading + listing leaves decisions open
 "$S/decide.sh" list >/dev/null; "$S/decide.sh" pending --json >/dev/null
 ok "triage commands leave decisions open" '[ -f "$CLOZ_HOME/decisions/$a.md" ] && grep -q "^status: open" "$CLOZ_HOME/decisions/$a.md"'
+# triage act/ignore step: score + mark, never close
+m=$(CLOZ_JEVOS_CMD=/bin/true "$S/decide.sh" new --from w --title "mark-q" --opt "A: x" --opt "B: y")
+"$S/decide.sh" mark "$m" ignore >/dev/null
+ok "mark ignore tags, stays open" 'grep -q "^escalation: ignore" "$CLOZ_HOME/decisions/$m.md" && grep -q "^status: open" "$CLOZ_HOME/decisions/$m.md"'
+"$S/decide.sh" mark "$m" act >/dev/null
+ok "mark keeps first escalation" '[ "$(grep -c "^escalation:" "$CLOZ_HOME/decisions/$m.md")" = 1 ]'
+ok "mark rejects other values (no approve/close)" '! "$S/decide.sh" mark "$m" approve 2>/dev/null; [ -f "$CLOZ_HOME/decisions/$m.md" ]'
 ok "triage profile/docs forbid answer" 'grep -qi "never closes or approves" "$R/profiles/triage.conf"'
 exit $fail

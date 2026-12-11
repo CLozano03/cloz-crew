@@ -17,6 +17,7 @@
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 . "$here/lib/names.sh"
+. "$here/lib/jevos-score.sh"
 D="${CLOZ_HOME:-$HOME/.local/state/cloz}/decisions"; mkdir -p "$D/done"
 cur_project() { basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; }
 scope() { # PROJECT file...: keep decisions of PROJECT (or unscoped "none"); PROJECT=all keeps everything
@@ -41,8 +42,7 @@ score() { # id: shadow-score an open decision; mark or leave, never close. Alway
   local f="$D/$1.md" input sc out=human
   [ -f "$f" ] || { echo "no open decision $1" >&2; return 1; }
   input="$(get "$f" title) | $(sed -n '/^---$/,/^options:/p' "$f" | sed '1d;$d' | tr '\n' ' ')"
-  sc=$("${CLOZ_JEVOS_CMD:-$here/jevos.sh}" ask "$input" "Does this decision need a human to decide?" 2>/dev/null) || sc=
-  case $sc in ''|*[!0-9.]*|*.*.*) sc=; out=skipped;; esac
+  sc=$(jevos_score "$input" "Does this decision need a human to decide?"); [ -n "$sc" ] || out=skipped
   if [ -n "$sc" ]; then
     if awk "BEGIN{exit !($sc>=0.9)}"; then out=act; elif awk "BEGIN{exit !($sc<=0.1)}"; then out=ignore; fi
     if [ "$out" != human ] && ! grep -q '^escalation: ' "$f"; then sed -i "0,/^---\$/s//escalation: $out\n---/" "$f"; fi

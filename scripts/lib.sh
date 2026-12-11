@@ -1,6 +1,7 @@
 # Shared: per-project state lives OUTSIDE the repo (no .cloz/ in project trees).
 root=$(git rev-parse --show-toplevel)
-CLOZ_DIR="${CLOZ_HOME:-$HOME/.local/state/cloz}/$(basename "$root")-$(printf %s "$root" | cksum | cut -d' ' -f1)"
+# CLOZ_ORCH_DIR (exported by the orchestrator's crew-inbox) wins: a cross-project spawn keeps ALL state under the spawner's dir.
+CLOZ_DIR="${CLOZ_ORCH_DIR:-${CLOZ_HOME:-$HOME/.local/state/cloz}/$(basename "$root")-$(printf %s "$root" | cksum | cut -d' ' -f1)}"
 mkdir -p "$CLOZ_DIR/inbox"
 . "$(dirname "${BASH_SOURCE[0]}")/lib/names.sh" # agent_name: task-id -> valid herdr agent name
 

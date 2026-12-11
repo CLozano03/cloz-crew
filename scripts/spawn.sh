@@ -18,6 +18,12 @@ role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
 # Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
 agent=$(agent_name "$id")
 [ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
+# Ids are unique per spawner dir (cross-project spawns share it): a record of another project's run must not be mixed with this one.
+if [ -e "$CLOZ_DIR/inbox/$id.md" ] || [ -e "$CLOZ_DIR/panes/$id" ]; then
+  owner=$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || true)
+  if [ "$owner" != "$root" ] && { [ -n "$owner" ] || [ -n "${CLOZ_ORCH_DIR:-}" ]; }; then
+    echo "task id '$id' already used in $CLOZ_DIR by ${owner:-an unknown project} (id collision): pick another id" >&2; exit 1; fi
+fi
 role=$1 skill=$2 id=$3 ticket=$4
 # Gates: budget (exit 3) and spawn quotas (exit 5). Blocked => queue it (exit 4), unless draining (CLOZ_NO_QUEUE) or --force.
 if [ "$force" = 0 ]; then
@@ -76,6 +82,7 @@ else
   fi
 fi
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
+mkdir -p "$CLOZ_DIR/roots" "$CLOZ_DIR/done"; echo "$root" > "$CLOZ_DIR/roots/$id"; rm -f "$CLOZ_DIR/done/$id" # an old run's done marker must not hide the new report
 mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"; mkdir -p "$CLOZ_DIR/agents"; echo "$agent" > "$CLOZ_DIR/agents/$id"
 spawn_ok=0
 trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$id"; }' EXIT

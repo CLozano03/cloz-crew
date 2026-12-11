@@ -15,9 +15,9 @@ load() { # load <name> in current shell with defaults
 cmd=${1:-list}; shift || true
 case "$cmd" in
   list)
-    printf '%-12s %-7s %-6s %-22s %s\n' PROFILE SOURCE KIND MODEL DESCRIPTION
+    printf '%-12s %-7s %-6s %-22s %-22s %s\n' PROFILE SOURCE KIND MODEL SKILLS DESCRIPTION
     for n in $(names); do p=$(find_profile "$n"); src=repo; [ "${p%/*}" = "$user" ] && src=user
-      ( load "$n"; printf '%-12s %-7s %-6s %-22s %s\n' "$n" "$src" "$KIND" "${MODEL:-default}" "$DESCRIPTION" ); done
+      ( load "$n"; printf '%-12s %-7s %-6s %-22s %-22s %s\n' "$n" "$src" "$KIND" "${MODEL:-default}" "${SKILLS:--}" "$DESCRIPTION" ); done
     echo "(yours: $user — same name overrides; create with: cloz-profiles new <name> [from])" ;;
   show) p=$(find_profile "${1:?name}") || { echo "unknown profile $1" >&2; exit 1; }; echo "# $p"; cat "$p" ;;
   new) n=${1:?name}; from=${2:-implement}; mkdir -p "$user"; [ -e "$user/$n.conf" ] && { echo "$user/$n.conf exists" >&2; exit 1; }

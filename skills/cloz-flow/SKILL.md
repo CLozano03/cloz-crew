@@ -13,7 +13,7 @@ Roles: **orchestrator** (you, one herdr tab, the only one who talks to the human
 3. The work is a ticket file (from `/to-tickets`) that a stranger could execute alone.
 
 ## Steps
-1. **Pick** profile (`cloz-profiles list`; cheapest that fits) and exactly one skill for the ticket. Done when profile, skill and ticket path are all named.
+1. **Pick** profile (`cloz-profiles list`; cheapest that fits) and exactly one skill for the ticket (the profile's own `SKILLS` load anyway; `cloz-profiles list` shows them; for `implement` pass `implement`). Done when profile, skill and ticket path are all named.
 2. **Spawn**: `cloz-spawn <profile> <skill> <task-id> <ticket-path>`. Independent tickets: spawn all in one command batch. Done when each prints `<id> <pane>`.
 3. **Await**: in clozpi, end your turn: reports are pushed to you (`crew-inbox` extension, no polling). Elsewhere run `cloz-await <id>...`. Done when every id printed a report (≤15 lines) or a BLOCKED/gone/timeout line.
 4. **Route each report by STATUS**:

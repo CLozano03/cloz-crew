@@ -32,7 +32,7 @@ flowchart LR
 ## What makes it different
 
 - **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
-- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools and context per role, so workers start small.
+- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `implement` + `tdd` + `ponytail`), so workers start small. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
 - **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE. Never decides `now`/`today` by itself.
 - **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
@@ -79,6 +79,7 @@ flowchart LR
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
 | `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |
 | `cloz-jevos install\|status\|ask` | Local decision model |
+| `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Git counts scored by the local model; only suggests (shown by `cloz-start`) |
 | `cloz-profiles list\|show\|new` | Worker profiles (also `/profiles` in clozpi) |
 | `cloz-start` | Read-only briefing after a reboot |
 | `clozpi` | The pi harness |
@@ -91,7 +92,7 @@ Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on s
 |---|---|
 | `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal) |
 | `skills/` | The five cloz skills |
-| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify` |
+| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage` |
 | `config/` | Allow rules, extra directories and the `jevos` service unit |
 | `docs/` | Guide, decision model, roadmap, research |
 | `pi/` | **clozpi**, the pi harness; see [pi/README.md](pi/README.md) |

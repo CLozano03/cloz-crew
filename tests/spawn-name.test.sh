@@ -3,8 +3,8 @@
 # Uses a stub `herdr` that validates names like the real one ([a-z][a-z0-9_-]{0,31}). Run: tests/spawn-name.test.sh
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.agents/skills/tdd" "$HOME/.agents/skills/cloz-worker-report" "$HOME/.config/cloz"
-: > "$HOME/.config/cloz/budget.conf"; echo x > "$HOME/.agents/skills/tdd/SKILL.md"; echo x > "$HOME/.agents/skills/cloz-worker-report/SKILL.md"
+export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.agents/skills/tdd" "$HOME/.agents/skills/implement" "$HOME/.agents/skills/ponytail" "$HOME/.agents/skills/cloz-worker-report" "$HOME/.config/cloz"
+for n in implement ponytail; do echo x > "$HOME/.agents/skills/$n/SKILL.md"; done; : > "$HOME/.config/cloz/budget.conf"; echo x > "$HOME/.agents/skills/tdd/SKILL.md"; echo x > "$HOME/.agents/skills/cloz-worker-report/SKILL.md"
 export CLOZ_SKILLS_DIR=$HOME/.agents/skills HERDR_ENV=1 STUB_LOG=$T/herdr.log; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cat > "$T/bin/herdr" <<'S'

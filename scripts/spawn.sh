@@ -12,8 +12,10 @@ esac
 . "$here/scripts/lib.sh"
 role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
 # Gate 0 (before budget/queue/panes): a worker only runs a real /to-tickets ticket. Exit 6. Escape: CLOZ_ANY_TICKET=1.
+# The tidy profile works on the repo itself, not on a ticket: the ticket argument is optional and defaults to the skill file.
+[ "$role" = tidy ] && [ $# -eq 3 ] && ticket="${CLOZ_SKILLS_DIR:-$HOME/.agents/skills}/$skill/SKILL.md" && set -- "$@" "$ticket"
 [ $# -ge 4 ] || { echo "usage: cloz-spawn <profile> <skill> <task-id> <ticket-file>" >&2; exit 2; }
-"$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
+[ "$role" = tidy ] || "$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
 # <task-id> may be the full ticket basename ("01-adapter-x"); herdr only accepts [a-z][a-z0-9_-]{0,31}, so derive the agent name.
 # Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
 agent=$(agent_name "$id")
@@ -51,12 +53,13 @@ skill_flags=""
 if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
   sdir="${CLOZ_SKILLS_DIR:-$HOME/.agents/skills}"
   case "$sdir" in *" "*) echo "skills dir has spaces ($sdir); set CLOZ_SKILLS_DIR to a path without spaces or CLOZ_ALL_SKILLS=1" >&2; exit 1;; esac
-  for n in "$skill" cloz-worker-report; do
-    [ -f "$sdir/$n/SKILL.md" ] || { echo "skill '$n' not found at $sdir/$n/SKILL.md (CLOZ_ALL_SKILLS=1 to load every skill instead)" >&2; exit 1; }
-  done
+  # ponytail lives in the pi package dir, not in ~/.agents/skills: fall back there (CLOZ_PKG_SKILLS_DIR overrides).
+  pdir="${CLOZ_PKG_SKILLS_DIR:-$HOME/.cloz-pi/agent/git/github.com/DietrichGebert/ponytail/skills}"
   for n in "$skill" cloz-worker-report $extra_skills; do
-    if [ ! -f "$sdir/$n/SKILL.md" ]; then echo "warning: profile skill '$n' not found at $sdir/$n; skipped" >&2; continue; fi
-    case " $skill_flags " in *" --skill $sdir/$n "*) ;; *) skill_flags="$skill_flags --skill $sdir/$n";; esac
+    d=$sdir; [ -f "$d/$n/SKILL.md" ] || d=$pdir
+    # profile skills are mandatory: a missing one fails the spawn instead of silently starting a weaker worker
+    [ -f "$d/$n/SKILL.md" ] || { echo "skill '$n' not found at $sdir/$n/SKILL.md or $pdir/$n (CLOZ_ALL_SKILLS=1 to load every skill instead)" >&2; exit 1; }
+    case " $skill_flags " in *" --skill $d/$n "*) ;; *) skill_flags="$skill_flags --skill $d/$n";; esac
   done
   skill_flags=" -ns$skill_flags"
 fi
@@ -97,7 +100,7 @@ fi
 # shellcheck disable=SC2086
 start_out=$(herdr agent start "$agent" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
 herdr agent wait "$agent" --until idle --timeout 60000 >/dev/null || { echo "worker $id (agent $agent) did not become idle in 60s. start output: $start_out" >&2; exit 1; }
-herdr agent prompt "$agent" "$slash Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
+herdr agent prompt "$agent" "$slash ${extra_skills:+Also apply these skills: $extra_skills. }Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
 "$here/scripts/quota.sh" record "$agent" "$role" 2>/dev/null || true
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 "$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)

@@ -16,20 +16,37 @@ Workers are not "personalities". The skill defines what they do; the **profile**
 
 Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on the same name (`CLOZ_PROFILES_DIR` changes that dir).
 
-| Profile | CLI / model | Use for |
-|---|---|---|
-| `explore` | pi (clozpi), haiku | Read-only exploration and research |
-| `implement` | pi (clozpi), sonnet | Building a ticket (edits code, runs tests) |
-| `review` | pi (clozpi), sonnet | Reviewing changes |
-| `verify` | pi (clozpi), sonnet | Running checks, reporting evidence |
+| Profile | CLI / model | Skills loaded (`SKILLS`) | Use for |
+|---|---|---|---|
+| `explore` | pi (clozpi), haiku | `research` | Read-only exploration and research |
+| `implement` | pi (clozpi), sonnet | `implement`, `tdd`, `ponytail` | Building a ticket (edits code, runs tests) |
+| `review` | pi (clozpi), sonnet | `code-review` | Reviewing changes |
+| `verify` | pi (clozpi), sonnet | `diagnosing-bugs` | Running checks, reporting evidence |
+| `tidy` | pi (clozpi), sonnet | `cloz-tidy`, `work-unit-commits`, `resolving-merge-conflicts` | Git cleanup: inventory, then commits/push/branch deletes after your approval |
+| `triage` | pi (clozpi), haiku | none | Inbox triage; never closes or approves |
 
 - Keys: `DESCRIPTION KIND MODEL TOOLS MCP EXTENSIONS CONTEXT SKILLS` (`KIND` is `pi` or `claude`).
 - Manage: `cloz-profiles list|show <name>|new <name> [from]`, or `/profiles` inside clozpi.
 - Pick the cheapest profile that fits.
 - `kind pi` workers start as **clozpi**: `cloz-spawn` runs `eval "$(clozpi --print-env)"` in the pane first, so herdr's `pi` resolves to the cloz-pi runtime. Skills are called `/skill:<name>`.
 - `kind claude` still works; its prompts need approving unless you pass `CLOZ_AGENT_ARGS`.
+- Profile skills are mandatory: `cloz-spawn` exits 1 before creating a pane if one is missing. Skills not in `~/.agents/skills` are looked up in the ponytail package dir (`CLOZ_PKG_SKILLS_DIR`).
+- Every worker is called with its skill: the profile's `SKILLS` come preloaded (see the table), and `cloz-spawn <profile> <skill> ...` adds the ticket's skill (it is the one run as `/skill:<skill>`). Same name twice loads once. `cloz-profiles list` shows the SKILLS column.
 - pi workers load only their task skill, `cloz-worker-report` and the profile's `SKILLS`, by path (smaller prompt, more cache hits). `CLOZ_ALL_SKILLS=1` disables this; `CLOZ_SKILLS_DIR` moves the skills dir (default `~/.agents/skills`).
 - Spawn independent workers together so they share the warm cache.
+
+### `tidy` profile (git cleanup)
+
+"Tidy" = "ordenar": it tidies a repo's git state. Use it when a project piles up uncommitted WIP, unpushed work or stale branches. It works in two phases, run by the `cloz-tidy` skill:
+
+1. **Inventory (read-only).** `git fetch --prune`, then per branch: merged? upstream gone? ahead/behind? Plus the uncommitted WIP. It writes a plan with one action per item (`commit`, `push`, `delete`, `keep`) and opens an `approval` in `cloz-decide`. The worker ends BLOCKED.
+2. **Execute, only after you approve.** One commit per work unit (`work-unit-commits`), plain `git push`, `git branch -d` for merged branches. Anything outside the approved plan needs a new approval.
+
+Hard limits: current repo only; never the default branch history or other people's branches; never `-D`, force push, `reset --hard`, `clean`, `stash` (policy rules block them); suspected secrets or build output are never committed. Conflicts go through `resolving-merge-conflicts`, non-trivial ones to you.
+
+**Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit) scored by the local model (`cloz-jevos`, see `docs/DECISION-MODEL.md`; score unmeasured). At P >= 0.7 (`THRESHOLD=`) it prints `SUGGESTED`. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section. Without the model it prints the counts only.
+
+Known gap: `cloz-spawn` still requires a valid `/to-tickets` ticket plus `spec.md` (exit 6), so a tidy run needs a minimal ticket for now.
 
 ## 3. A feature end to end
 
@@ -38,7 +55,7 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 | 1. Idea | you | `/cloz-orchestrate "add X"` | Orchestrator starts its loop |
 | 2. Grill | orchestrator + you | `/grill-with-docs` | Open questions arrive as one form |
 | 3. Spec and tickets | orchestrator | `/cloz-plan` (reads grill-with-docs, to-spec, to-tickets by path, then `cloz-ticket-check`) | Tickets with blocking edges, verified |
-| 4. Spawn | orchestrator | `cloz-spawn implement /tdd t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
+| 4. Spawn | orchestrator | `cloz-spawn implement implement t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Await | orchestrator | `cloz-await t01 t02` | Prints each report, closes panes |
 | 6. Route | orchestrator | by STATUS (below) | Next ticket, fix hint, or form |
 | 7. Close | orchestrator | `/code-review`, then report | 10 lines or fewer |

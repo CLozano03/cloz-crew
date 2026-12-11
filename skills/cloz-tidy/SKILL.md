@@ -1,0 +1,22 @@
+---
+name: cloz-tidy
+description: Clean up a repo's WIP and branches (commit, push, delete merged branches) in two phases, with human approval before anything changes. Use when spawned with the tidy profile.
+---
+
+# cloz-tidy
+
+Work in the current repo only. Never touch `main`/default branch history or other people's branches.
+
+## Phase 1: inventory (read-only)
+1. `git status --short`, `git branch -vv`, `git branch -r --merged <default>`, `git fetch --prune` first.
+2. Per local branch: merged into default? upstream gone? ahead/behind? last commit date.
+3. Write the plan to a file and give one action per item: `commit` (group WIP into work units, see `work-unit-commits`), `push`, `delete` (merged only), `keep`. Flag files that look like secrets or build output: never commit them, list them as `keep`.
+4. Open an approval: `cloz-decide new --from <id> --type approval --title "Tidy plan" --preview <plan-file> --opt "A: apply plan" --opt "B: cancel" --rec A`. Set STATUS: BLOCKED per `cloz-worker-report`, and put the FULL plan (every commit with its files, pushes, deletes, keeps) inline in NOTES, not only the file path: the orchestrator prints NOTES as plain text for the human before the approval form. Stop.
+
+## Phase 2: execute (only after the approval answer says A)
+- Do exactly the approved plan, nothing more. A deviation needs a new approval.
+- Commits: one per work unit, message explains why. Plain `git push` (set upstream if missing).
+- Delete only with `git branch -d` (fails if unmerged: report it, never use `-D`). Remote delete only for branches approved as such.
+- Never: force push, `reset --hard`, `clean`, `stash`, `checkout --` (policy gate blocks them).
+- Merge conflicts: `resolving-merge-conflicts`; if not trivial, ask via `cloz-decide`.
+- Report `STATUS: DONE` with `COMMIT:` hashes and `CHECKS:` = `git status` / `git branch -vv` after.

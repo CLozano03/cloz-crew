@@ -35,6 +35,7 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 - Reports ≤15 lines (see `/cloz-worker-report`). Long data goes to state-dir files (`$CLOZ_DIR`), only paths travel in messages.
 - Deterministic work (list, wait, collect, install) is a script, not a model turn.
 - Use the cheapest profile that works (`cloz-profiles list`).
+- Repo piled up with WIP or stale branches: at session start run `cloz-tidy-check`. If it prints `NOTIFY HUMAN` (SUGGESTED), call `ask_user_question` with that payload in the SAME turn; only on "yes" run `cloz-spawn tidy cloz-tidy <id>` (no ticket needed). It inventories first and needs the human's approval before any commit, push or delete.
 
 ## Inbox triage
 Do not read the global inbox or worker reports yourself: spawn the `triage` profile (cheap, never closes or approves). `cloz-decide list|pending` only shows this project (`--project P` to change). It marks `cloz-decide mark <id> act|ignore` only when the score is >=0.9 or <=0.1; the rest stays for the human form.

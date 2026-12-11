@@ -17,7 +17,7 @@ P=${CLOZ_TUTORIAL_PROGRESS:-$HOME/.local/state/cloz/tutorial-progress}
 here=$(dirname "$(readlink -f "$0")")
 need_sandbox() { [ -f "$T/.cloz-tutorial" ] || { echo "no sandbox: run 'cloz-tutorial setup' first" >&2; exit 1; }; }
 inbox() { # prints the inbox dir of the sandbox project, using the same rule as every cloz script
-  ( cd "$T/repo" && CLOZ_HOME="$T/home" bash -c '. "$1/lib.sh"; echo "$CLOZ_DIR/inbox"' _ "$here" ); }
+  ( cd "$T/repo" && unset CLOZ_ORCH_DIR && CLOZ_HOME="$T/home" bash -c '. "$1/lib.sh"; echo "$CLOZ_DIR/inbox"' _ "$here" ); }
 ticket_of() { local f; f=$(ls "$T"/repo/.scratch/demo/issues/"$1"-*.md 2>/dev/null | head -1); [ -n "$f" ] || { echo "no ticket $1" >&2; exit 2; }; basename "$f" .md; }
 
 cmd=${1:-}; shift || true
@@ -34,7 +34,7 @@ setup)
   echo "sandbox ready: $T (3 tickets: 01-login, 02-perfil <- 01, 03-avatar <- 01,02)";;
 run)
   need_sandbox; [ $# -gt 0 ] || { echo "usage: cloz-tutorial run <command>" >&2; exit 2; }
-  ( cd "$T/repo" && unset HERDR_ENV CLOZ_ANY_TICKET && export CLOZ_HOME="$T/home" && bash -c "$*" );;
+  ( cd "$T/repo" && unset HERDR_ENV CLOZ_ANY_TICKET CLOZ_ORCH_DIR && export CLOZ_HOME="$T/home" && bash -c "$*" );;
 scenario)
   need_sandbox; name=${1:-}; shift || true
   case $name in
@@ -42,7 +42,7 @@ scenario)
       printf 'STATUS: DONE\nCHANGED: src/%s.ts\nCHECKS: npm test -> ok\n' "$b" > "$(inbox)/$b.md"; echo "worker $b reported DONE";;
     fail) b=$(ticket_of "${1:?ticket number}"); mkdir -p "$(inbox)"
       printf 'STATUS: FAIL\nNOTES: el test de %s rompe\n' "$b" > "$(inbox)/$b.md"; echo "worker $b reported FAIL";;
-    decision) ( cd "$T/repo" && CLOZ_HOME="$T/home" "$here/decide.sh" new --from demo --title "¿Login con email o con SSO?" \
+    decision) ( cd "$T/repo" && unset CLOZ_ORCH_DIR && CLOZ_HOME="$T/home" "$here/decide.sh" new --from demo --title "¿Login con email o con SSO?" \
         --ctx "El ticket no lo dice." --opt "A: email" --opt "B: SSO" --rec A --urgency now );;
     bad-ticket) printf '# 04: extra\n\n- [ ] algo\n' > "$T/repo/.scratch/demo/issues/04-extra.md"; echo "created 04-extra.md WITHOUT a Blocked by line";;
     fix-ticket) rm -f "$T/repo/.scratch/demo/issues/04-extra.md"; echo "removed 04-extra.md";;

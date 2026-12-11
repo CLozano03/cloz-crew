@@ -2,7 +2,7 @@
 # Tests for the NOTIFY HUMAN behaviour. Isolated CLOZ_HOME; no herdr needed. Run: tests/notify.test.sh
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
+unset CLOZ_PUSH; export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cd "$T" && git init -q repo && cd repo
 # decide pending --json

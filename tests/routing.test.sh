@@ -2,8 +2,8 @@
 # Cross-project spawns report to the spawner: CLOZ_ORCH_DIR routes ALL state to the spawner's dir. Stub herdr. Run: tests/routing.test.sh
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.agents/skills/tdd" "$HOME/.agents/skills/cloz-worker-report" "$HOME/.config/cloz"
-: > "$HOME/.config/cloz/budget.conf"; echo x > "$HOME/.agents/skills/tdd/SKILL.md"; echo x > "$HOME/.agents/skills/cloz-worker-report/SKILL.md"
+export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.agents/skills/tdd" "$HOME/.agents/skills/implement" "$HOME/.agents/skills/ponytail" "$HOME/.agents/skills/cloz-worker-report" "$HOME/.config/cloz"
+for n in implement ponytail; do echo x > "$HOME/.agents/skills/$n/SKILL.md"; done; : > "$HOME/.config/cloz/budget.conf"; echo x > "$HOME/.agents/skills/tdd/SKILL.md"; echo x > "$HOME/.agents/skills/cloz-worker-report/SKILL.md"
 export CLOZ_SKILLS_DIR=$HOME/.agents/skills HERDR_ENV=1 STUB_LOG=$T/herdr.log; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cat > "$T/bin/herdr" <<'S'
@@ -39,4 +39,7 @@ ok "same project may reuse its id; old done marker cleared" '[ $rc = 0 ] && [ ! 
 # --- unchanged without CLOZ_ORCH_DIR
 cd "$T/B"; out=$(env -u CLOZ_ORCH_DIR "$S/spawn.sh" --force implement tdd own-1 .scratch/f/issues/01-x.md 2>&1); rc=$?
 ok "without CLOZ_ORCH_DIR state goes to the cwd project dir" '[ $rc = 0 ] && [ -f "$DB/panes/own-1" ] && [ ! -e "$DA/panes/own-1" ]'
+# --- guard: CLOZ_HOME set + CLOZ_ORCH_DIR outside it -> ORCH_DIR ignored (tests never write into a live orchestrator dir)
+X=$T/live-orch; mkdir -p "$X"; d=$(cd "$T/B" && CLOZ_ORCH_DIR=$X bash -c '. "$1/lib.sh"; printf %s "$CLOZ_DIR"' _ "$S")
+ok "CLOZ_ORCH_DIR outside CLOZ_HOME is ignored" '[ "$d" = "$DB" ] && [ ! -e "$X/inbox" ]'
 exit $fail

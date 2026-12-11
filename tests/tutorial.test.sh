@@ -2,7 +2,7 @@
 # Tests for the tutorial sandbox (scripts/tutorial.sh). No herdr, never touches real state. Run: tests/tutorial.test.sh
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_TUTORIAL_DIR=$T/sb CLOZ_TUTORIAL_PROGRESS=$T/progress; unset HERDR_ENV; fail=0
+export CLOZ_TUTORIAL_DIR=$T/sb CLOZ_TUTORIAL_PROGRESS=$T/progress; unset HERDR_ENV CLOZ_ORCH_DIR; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 tu() { "$S/tutorial.sh" "$@"; }
 ok "run before setup refuses"               '! tu run true 2>/dev/null'

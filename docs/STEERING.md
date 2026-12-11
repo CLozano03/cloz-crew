@@ -23,7 +23,6 @@ Prints `queued <epoch-ms>-<mode>.md` when it went through the mailbox.
 
 In clozpi the orchestrator model has a native tool `cloz_send(id, text, mode)` (steer-command.ts): tell it "dile a w1 que use el logger" and it calls the tool, no skill or bash.
 
-**Typing to the orchestrator while it works:** if a single tool has run >10 s (`CLOZ_INTERRUPT_S`, 0 = off) when you press Enter, that tool is interrupted and your message is delivered right away prefixed `[you were interrupted: …]`. Shorter tools finish first (plain pi steer). Slash commands never interrupt.
 
 Also in clozpi: `/steer <id> [--now|--after] <text>`. Worker ids autocomplete from the live panes.
 
@@ -61,3 +60,7 @@ Mailbox messages are plain short user messages. Keep them to one line or a path;
 ## Notice
 
 The non-blocking push idea comes from [@melihmucuk/pi-crew](https://github.com/melihmucuk/pi-crew) (MIT). No code was copied in this feature.
+
+## Asking about a long command ("how is the benchmark going?")
+
+pi's `bash` blocks the turn, so a message typed meanwhile waits. Long commands go through `bg_run` (package [pi-background-tasks](https://www.npmjs.com/package/pi-background-tasks), ISC, loaded with `PI_BG_FEATURES=process` by `clozpi`): the job runs detached, the model stays free, you can ask at any time and it reads `bg_status`/`bg_logs`; completion wakes the model on its own. Same model as Claude Code's `run_in_background`.

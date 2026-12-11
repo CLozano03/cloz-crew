@@ -4,3 +4,4 @@ node_modules/
 
 # local, not ours to commit
 pi/extensions/herdr-blocked.ts
+.pi/tasks/

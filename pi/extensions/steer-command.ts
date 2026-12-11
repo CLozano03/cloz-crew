@@ -10,8 +10,6 @@ import { Type } from "typebox";
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
 const ACK_TIMEOUT_MS = 30_000;
-// A message typed while one tool has run longer than this interrupts it (0 = never, plain pi steer). Shorter tools just finish.
-const INTERRUPT_AFTER_MS = Number(process.env.CLOZ_INTERRUPT_S ?? 10) * 1000;
 
 export default function steerCommand(pi: ExtensionAPI): void {
 	if (process.env.CLOZ_WORKER === "1") return;
@@ -44,26 +42,6 @@ export default function steerCommand(pi: ExtensionAPI): void {
 		},
 	});
 
-	// Natural talk to the orchestrator: typing while a long tool runs interrupts it and delivers the message now.
-	const running = new Map<string, { name: string; t0: number }>();
-	let resume: string | undefined;
-	pi.on("tool_execution_start", (e) => void running.set(e.toolCallId, { name: e.toolName, t0: Date.now() }));
-	pi.on("tool_execution_end", (e) => void running.delete(e.toolCallId));
-	pi.on("input", (e, ctx) => {
-		if (e.source !== "interactive" || e.streamingBehavior !== "steer" || !INTERRUPT_AFTER_MS || e.text.startsWith("/")) return { action: "continue" as const };
-		const long = [...running.values()].find((t) => Date.now() - t.t0 > INTERRUPT_AFTER_MS);
-		if (!long) return { action: "continue" as const };
-		resume = `[you were interrupted: ${long.name} had been running ${Math.round((Date.now() - long.t0) / 1000)}s] ${e.text}`;
-		ctx.ui.notify(`↯ interrupting ${long.name} to deliver your message`, "info");
-		ctx.abort();
-		return { action: "handled" as const };
-	});
-	pi.on("agent_settled", () => {
-		if (!resume) return;
-		const text = resume;
-		resume = undefined;
-		pi.sendUserMessage(text);
-	});
 
 	pi.registerCommand("steer", {
 		description: "Message a live worker: /steer <id> [--now|--after] <text>",

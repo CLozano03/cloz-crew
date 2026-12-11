@@ -4,6 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 export PI_CODING_AGENT_DIR=${CLOZPI_HOME:-$HOME/.cloz-pi/agent}
 mkdir -p "$PI_CODING_AGENT_DIR"
+# pi-background-tasks: only bg_run/bg_status/bg_logs/bg_kill (no Fusion/delegate, no Anthropic attribution patch).
+export PI_BG_FEATURES=${PI_BG_FEATURES:-process}
 # Login is shared; everything else (packages, extensions, sessions) is separate.
 [ -e "$PI_CODING_AGENT_DIR/auth.json" ] || ln -s ~/.pi/agent/auth.json "$PI_CODING_AGENT_DIR/auth.json"
 # First run: seed settings from the personal ones, with only this package loaded. Edit it afterwards.

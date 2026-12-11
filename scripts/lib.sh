@@ -37,7 +37,18 @@ notify_human() {
     '{questions:[{question:($q+" — "+$ctx),header:"Blocked",multiSelect:false,options:(split("\n")|map(select(length>0))|map({label:(split(": ")[0]),description:.}))}]}'
 }
 
+# worker_gone <id> -> exit 0 only when the worker is really gone: herdr does not know its agent (looked up by the DERIVED name, so
+# callers holding the raw task-id cannot misjudge it) AND its pane record is older than the start grace. cloz-spawn writes
+# panes/<id> BEFORE the agent exists, and starting takes up to 60 s; without the grace a live worker was declared dead and its pane
+# closed (incident 2026-12-10, 03-decide-escalation-log). CLOZ_DEAD_GRACE seconds, default 90.
+worker_gone() {
+  local f="$CLOZ_DIR/panes/$1"
+  herdr agent get "$(agent_name "$1")" >/dev/null 2>&1 && return 1
+  [ -f "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt "${CLOZ_DEAD_GRACE:-90}" ] && return 1
+  return 0; }
+
 close_worker_pane() { # id -> close its pane: from the live agent, else from the pane recorded at spawn
   local p; p=$(herdr agent get "$(agent_name "$1")" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p') || true
   [ -n "$p" ] || p=$(cat "$CLOZ_DIR/panes/$1" 2>/dev/null || true)
-  [ -n "$p" ] && herdr pane close "$p" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$1" "$CLOZ_DIR/agents/$1"; return 0; }
+  [ -n "$p" ] && { herdr pane close "$p" >/dev/null 2>&1 || true; } # a pane that is already gone must not abort callers under set -e
+  rm -f "$CLOZ_DIR/panes/$1" "$CLOZ_DIR/agents/$1"; return 0; }

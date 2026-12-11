@@ -57,7 +57,7 @@ Routing by `STATUS` in the worker report:
 
 ### Task-ids and herdr agent names
 
-`<task-id>` can be the full ticket basename, e.g. `01-adapter-multi-app`. herdr only accepts agent names `[a-z][a-z0-9_-]{0,31}`, so `cloz-spawn` derives one (`scripts/lib/names.sh`, `agent_name`): lowercase, other characters become `-`, prefix `t` when it does not start with a letter, and names over 32 chars are cut to 27 plus `-` and 4 checksum digits. An already valid name is unchanged (`t01` stays `t01`). Only herdr sees the derived name; inbox, panes, status, decisions and Jira keep the task-id. `cloz-send` and `cloz-decide` accept either (they map ids to names the same way); `$CLOZ_DIR/agents/<id>` records the name used. In herdr itself (`herdr agent read ...`) use the derived name.
+`<task-id>` can be the full ticket basename, e.g. `01-adapter-multi-app`. herdr only accepts agent names `[a-z][a-z0-9_-]{0,31}`, so `cloz-spawn` derives one (`scripts/lib/names.sh`, `agent_name`): lowercase, other characters become `-`, prefix `t` when it does not start with a letter, and names over 32 chars are cut to 27 plus `-` and 4 checksum digits. An already valid name is unchanged (`t01` stays `t01`). Only herdr sees the derived name; inbox, panes, status, decisions and Jira keep the task-id. `cloz-send` and `cloz-decide` accept either (they map ids to names the same way); `$CLOZ_DIR/agents/<id>` records the name used. In herdr itself (`herdr agent read ...`) use the derived name. A worker is declared dead (`cloz-finish --dead`, `cloz-status` DEAD) only if herdr does not know its derived name AND its `panes/<id>` record is older than `CLOZ_DEAD_GRACE` seconds (default 90): spawn writes the record before the agent exists. After updating cloz-crew, restart the orchestrator clozpi so its `crew-inbox` extension is reloaded (the scripts are always current).
 
 ### Jira mirror
 
@@ -81,7 +81,6 @@ Details: a normal spawn that hits the budget (3) or quota (5) gate is queued and
 ### The ticket gate (`cloz-ticket-check`)
 
 Since the brief gate it also requires `.scratch/<feature>/spec.md` (exit 6 without it); `cloz-finish` blocks reports without a valid `STATUS:` or DONE evidence, and policy hits (exit 7 from `scripts/policy-check.sh`) become BLOCKED by policy. Details, rule format and bypass: [GATES.md](GATES.md).
-
 
 Why: Matt's `grill-with-docs`, `to-spec`, `to-tickets`, `implement-spec` and `ask-matt` carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
 

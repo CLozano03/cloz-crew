@@ -6,7 +6,10 @@ set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 here=$(dirname "$(readlink -f "$0")")
 # finish.sh --dead <id>: the worker vanished with no report: close its pane and print the NOTIFY HUMAN payload.
-if [ "${1:-}" = --dead ]; then id=$2; close_worker_pane "$id"
+#   Verified here (worker_gone in lib.sh), not by the caller: a live or just-started worker is never declared dead.
+if [ "${1:-}" = --dead ]; then id=$2
+  worker_gone "$id" || exit 0 # still alive or still starting: say nothing, close nothing (callers may be stale)
+  close_worker_pane "$id"
   echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; exit 0; fi
 id=$1; f="$CLOZ_DIR/inbox/$id.md"
 [ -s "$f" ] || { echo "$id: no report" >&2; exit 1; }

@@ -41,7 +41,7 @@ worker_state() {
       case $st in DONE|FAIL|BLOCKED) echo "$st $id";; *) echo "RUNNING $id";; esac; return; fi
     if queued "$id"; then echo "QUEUED $id"; return; fi
     if [ -f "$CLOZ_DIR/panes/$id" ]; then
-      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && ! herdr agent get "$(agent_name "$id")" >/dev/null 2>&1
+      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"
       then echo "DEAD $id"; else echo "RUNNING $id"; fi; return; fi
   done
   echo "NONE -"; }

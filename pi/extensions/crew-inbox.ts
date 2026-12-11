@@ -18,6 +18,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
 const TICK_MS = 4000;
 const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
+const SPAWN_GRACE_MS = 90_000; // spawn.sh writes panes/<id> up to 60 s before herdr sees the agent: not dead yet
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
 const mtime = (f: string): number => {
@@ -86,6 +87,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
 				}
 				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p))) {
+					if (Date.now() - mtime(join(dir, "panes", id)) < SPAWN_GRACE_MS) continue;
 					const name = agentName(dir, id);
 					const g = await pi.exec("herdr", ["agent", "get", name], { timeout: 5000 });
 					const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;

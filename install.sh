@@ -23,6 +23,8 @@ s_pi=~/.cloz-pi/agent/settings.json
 [ -f "$s_pi" ] && jq '.packages=((.packages//[])+["git:github.com/DietrichGebert/ponytail"]|unique)' "$s_pi" > "$s_pi.tmp" && mv "$s_pi.tmp" "$s_pi"
 # Background shell jobs (bg_run/bg_status): long commands run detached so the model stays free to answer. See docs/STEERING.md.
 PI_CODING_AGENT_DIR=~/.cloz-pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install npm:pi-background-tasks
+# /context: context-window usage by category + hidden injections (system prompt, tool defs).
+PI_CODING_AGENT_DIR=~/.cloz-pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install npm:pi-context-view
 # Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
 # Installed on disk only; pi/extensions/vim.ts loads it (a package would fight over the single editor slot).
 npm install --silent --prefix ~/.cloz-pi/agent/npm @jadelclemens/pi-vim

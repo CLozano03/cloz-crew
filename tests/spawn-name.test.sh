@@ -27,8 +27,9 @@ out=$("$S/spawn.sh" --force implement tdd "$id" ".scratch/f/issues/$id.md" 2>&1)
 ok "spawn accepts the full ticket basename (rc 0)"   '[ $rc = 0 ]'
 ok "prints the full task-id, not the agent name"     'echo "$out" | grep -q "^$id p1$"'
 name=$(cat "$T/herdr.log.names" 2>/dev/null)
-ok "herdr got a valid, derived agent name"           '[[ $name =~ ^t01-adapter-multi-app-con-un-[0-9]{4}$ ]] || [[ $name =~ ^[a-z][a-z0-9_-]{0,31}$ ]]'
+ok "herdr got a valid name that starts with the profile" '[[ $name =~ ^[a-z][a-z0-9_-]{0,31}$ ]] && [[ $name == implement-* ]]'
 ok "start, wait and prompt all used that same name"  '[ "$(grep -E "^agent (start|wait|prompt) " "$STUB_LOG" | awk "{print \$3}" | sort -u)" = "$name" ]'
+ok "first worker's tab is named worker-<profile>"    'grep -q "^tab rename t1 worker-implement" "$STUB_LOG"'
 . "$S/lib.sh"
 ok "state keeps the task-id (panes/<id>)"            '[ -f "$CLOZ_DIR/panes/$id" ]'
 ok "agents/<id> records the herdr name"              '[ "$(cat "$CLOZ_DIR/agents/$id")" = "$name" ]'
@@ -38,5 +39,7 @@ ok "send accepts the task-id (mailbox keyed by name)" '"$S/send.sh" "$id" hi >/d
 ok "close_worker_pane removes panes/ and agents/"    'close_worker_pane "$id"; [ ! -f "$CLOZ_DIR/panes/$id" ] && [ ! -f "$CLOZ_DIR/agents/$id" ]'
 rm -f "$T/herdr.log.names"
 out=$("$S/spawn.sh" --force implement tdd t01 ".scratch/f/issues/$id.md" 2>&1); rc=$?
-ok "old-style id t01 still works and is unchanged"   '[ $rc = 0 ] && [ "$(cat "$T/herdr.log.names")" = t01 ]'
+ok "short id gets <profile>-<id>"                    '[ $rc = 0 ] && [ "$(cat "$T/herdr.log.names")" = implement-t01 ]'
+ok "agent_name finds the recorded name from the task-id" '[ "$(CLOZ_DIR=$CLOZ_DIR agent_name t01)" = implement-t01 ]'
+ok "no record: legacy derivation (old ids keep working)" '[ "$(CLOZ_DIR=/nonexistent agent_name 01-x)" = t01-x ]'
 exit $fail

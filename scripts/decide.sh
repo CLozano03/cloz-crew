@@ -24,6 +24,7 @@ scope() { # PROJECT file...: keep decisions of PROJECT (or unscoped "none"); PRO
   local p=$1 f q; shift; for f in "$@"; do q=$(get "$f" project); { [ "$p" = all ] || [ -z "$q" ] || [ "$q" = none ] || [ "$q" = "$p" ]; } && echo "$f"; done; true; }
 get() { sed -n "s/^$2: //p" "$1" | head -1; }
 notify() { # id worker: tell the asker its answer is ready (best effort; the answer file is the source of truth)
+  [ -n "${CLOZ_DIR:-}" ] || CLOZ_DIR=$(. "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR= # agents/<id> holds the <profile>-<id> name
   [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$(agent_name "$2")" >/dev/null 2>&1 \
     && "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
 close() { # id text by

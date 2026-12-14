@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# spawn.sh <role> <skill> <task-id> <ticket-file> -> launches a worker in a new herdr pane.
+# spawn.sh [--force] [--workspace <label>] <role> <skill> <task-id> <ticket-file> -> launches a worker in a new herdr pane.
 # Worker is bound to ONE skill + ONE ticket; it answers via $CLOZ_DIR/inbox/<task-id>.md (outside the repo)
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -9,6 +9,8 @@ case "${1:-}" in
   --queue) exec "$here/scripts/queue.sh" list ;;
   --force) force=1; shift ;;
 esac
+# --workspace <label>: run the worker in that existing herdr workspace (created if missing) instead of the repo's own.
+if [ "${1:-}" = --workspace ]; then CLOZ_WORKSPACE=${2:?--workspace needs a label}; export CLOZ_WORKSPACE; shift 2; fi
 . "$here/scripts/lib.sh"
 role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
 # Gate 0 (before budget/queue/panes): a worker only runs a real /to-tickets ticket. Exit 6. Escape: CLOZ_ANY_TICKET=1.
@@ -18,7 +20,7 @@ role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
 [ "$role" = tidy ] || "$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
 # <task-id> may be the full ticket basename ("01-adapter-x"); herdr only accepts [a-z][a-z0-9_-]{0,31}, so derive the agent name.
 # Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
-agent=$(agent_name "$id")
+agent=$(agent_name "$role-$id") # <profile>-<id>: the title says what kind of worker it is
 [ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
 # Ids are unique per spawner dir (cross-project spawns share it): a record of another project's run must not be mixed with this one.
 if [ -e "$CLOZ_DIR/inbox/$id.md" ] || [ -e "$CLOZ_DIR/panes/$id" ]; then
@@ -63,27 +65,8 @@ if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
   done
   skill_flags=" -ns$skill_flags"
 fi
-# One herdr workspace per project (label = project dir name): reuse it if it exists, else create it.
-# Inside it, workers live in their own "cloz-workers" tab, never in the orchestrator's tab.
-wlabel=$(basename "$root")
-ws=$(herdr workspace list | jq -r --arg l "$wlabel" '.result.workspaces[]|select(.label==$l)|.workspace_id' | head -1)
-tab="" pane=""
-if [ -z "$ws" ]; then
-  created=$(herdr workspace create --cwd "$root" --label "$wlabel" --no-focus)
-  ws=$(echo "$created" | jq -r '.result.workspace.workspace_id')
-  tab=$(echo "$created" | jq -r '.result.root_pane.tab_id')
-  pane=$(echo "$created" | jq -r '.result.root_pane.pane_id')
-  herdr tab rename "$tab" cloz-workers >/dev/null 2>&1 || true
-else
-  tab=$(herdr tab list | jq -r --arg w "$ws" '.result.tabs[]|select(.workspace_id==$w and .label=="cloz-workers")|.tab_id' | head -1)
-  if [ -z "$tab" ]; then
-    tab=$(herdr tab create --workspace "$ws" --cwd "$root" --label cloz-workers --no-focus | jq -r '.result.tab.tab_id')
-    pane=$(herdr pane list | jq -r --arg t "$tab" '.result.panes[]|select(.tab_id==$t)|.pane_id' | head -1)
-  else
-    last=$(herdr pane list | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)]|last|.pane_id')
-    pane=$(herdr pane split "$last" --direction down --no-focus --cwd "$root" | jq -r '.result.pane.pane_id')
-  fi
-fi
+# Placement (workspace per project, tab worker-<profile>, pane cap) is deterministic: scripts/place.sh.
+pane=$("$here/scripts/place.sh" "$root" "$role" "${CLOZ_WORKSPACE:-}") || { echo "could not place worker $id in herdr" >&2; exit 1; }
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
 mkdir -p "$CLOZ_DIR/roots" "$CLOZ_DIR/done"; echo "$root" > "$CLOZ_DIR/roots/$id"; rm -f "$CLOZ_DIR/done/$id" # an old run's done marker must not hide the new report
 mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"; mkdir -p "$CLOZ_DIR/agents"; echo "$agent" > "$CLOZ_DIR/agents/$id"

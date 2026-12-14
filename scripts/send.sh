@@ -8,8 +8,8 @@ while [ $# -gt 0 ]; do case "$1" in --now) mode=now; shift;; --after) mode=after
 [ $# -ge 2 ] || { echo "usage: send.sh [--now|--after] <agent> <message>" >&2; exit 2; }
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 . "$here/lib/names.sh"
-agent=$(agent_name "$1"); shift; msg="$*" # accepts a task-id or an agent name
 if [ -z "${CLOZ_DIR:-}" ]; then CLOZ_DIR=$(cd "$PWD" && . "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR=; fi
+agent=$(agent_name "$1"); shift; msg="$*" # accepts a task-id or an agent name
 alive="${CLOZ_DIR:+$CLOZ_DIR/steer/$agent/.alive}"
 if [ -n "$alive" ] && [ -f "$alive" ] && [ $(( $(date +%s) - $(stat -c %Y "$alive") )) -lt "${CLOZ_ALIVE_TTL:-15}" ]; then
   d="$CLOZ_DIR/steer/$agent"; f="$(date +%s%3N)-$mode.md"

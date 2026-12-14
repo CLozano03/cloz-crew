@@ -20,7 +20,7 @@ Piezas:
 | Pieza | Qué es | Dónde está |
 |---|---|---|
 | Orquestador | El agente con el que hablas (`clozpi`, dentro de herdr) | tu terminal |
-| Worker | Agente desechable con una skill y un ticket | panel del tab `cloz-workers` |
+| Worker | Agente desechable con una skill y un ticket | panel del tab `worker-<perfil>` |
 | Ticket | Archivo con una tarea que un extraño podría ejecutar solo | `.scratch/<feature>/issues/NN-*.md` |
 | Reporte | Lo que el worker deja al terminar (`STATUS: DONE/FAIL/BLOCKED`) | `$CLOZ_DIR/inbox/<id>.md` |
 | Decisión | Una pregunta para ti, con opciones y una recomendada | `~/.local/state/cloz/decisions/` |
@@ -161,7 +161,7 @@ cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si q
 
 1. **Abre clozpi dentro de herdr** y escribe `/cloz-orchestrate "añade X"`.
 2. **Planificación** (`/cloz-plan`). El orquestador debe: entrevistarte (`grill-with-docs`), sintetizar un spec (`to-spec`), crear tickets (`to-tickets`) y verificar con `cloz-ticket-check`. Las preguntas llegan **en un formulario**, nunca en prosa. Si te pregunta en texto normal, es un fallo: ver sección 6.
-3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `cloz-workers`. Tú no tienes que mirarlos.
+3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `worker-<perfil>`. Tú no tienes que mirarlos.
 4. **Espera sin bloquear.** En clozpi los reportes le llegan solos al orquestador (extensión `crew-inbox`). Él te avisa con el resumen de 3 líneas solo cuando hay algo relevante.
 5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo.
 6. **Cierre.** Con todos los tickets `DONE`, el orquestador corre `/code-review` y te da un reporte de ≤10 líneas.

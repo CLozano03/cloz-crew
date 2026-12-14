@@ -6,7 +6,7 @@ Walkthrough from zero to a finished feature. Exact formats and error tables are 
 
 - **Orchestrator**: the one agent you talk to (one herdr tab). It never implements.
 - **Worker**: a fresh agent in its own herdr pane, started with **one skill and one ticket path**. It writes a short report and stops.
-- **Workers tab**: each project has its own herdr workspace (label = project dir name; reused if it exists, created otherwise). `cloz-spawn` puts every worker of a project in that workspace's `cloz-workers` tab (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-await` closes a pane once its report is read.
+- **Workers tab**: each project has its own herdr workspace (label = project dir name; reused if it exists, created otherwise). `cloz-spawn` puts every worker of a project in that workspace's `worker-<profile>` tab (one per profile, max 4 panes then `-2`) (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-await` closes a pane once its report is read.
 - **Ticket**: a file a stranger could execute alone (made by `/to-tickets`, stored in `.scratch/<feature>/issues/`).
 - **State** lives outside your repo (see [section 10](#10-where-state-lives)) so project trees stay clean.
 
@@ -24,6 +24,11 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 | `verify` | pi (clozpi), sonnet | `diagnosing-bugs` | Running checks, reporting evidence |
 | `tidy` | pi (clozpi), sonnet | `cloz-tidy`, `work-unit-commits`, `resolving-merge-conflicts` | Git cleanup: inventory, then commits/push/branch deletes after your approval |
 | `triage` | pi (clozpi), haiku | none | Inbox triage; never closes or approves |
+| `docs` | pi (clozpi), sonnet | `writing-for-agents`, `domain-modeling` | Writes or updates documentation only |
+| `security` | pi (clozpi), sonnet | `code-review` | Read-only review of secrets, permissions, risky patterns |
+| `migrate` | pi (clozpi), haiku | `implement` | Mechanical repetitive changes (renames, bumps, codemods) |
+
+Workers are named `<profile>-<task-id>` in herdr (e.g. `implement-03-login`, cut to 32 chars); `cloz-spawn` records the name in `$CLOZ_DIR/agents/<id>`, and `cloz-send`, `cloz-decide`, `cloz-status` look it up from the task-id.
 
 - Keys: `DESCRIPTION KIND MODEL TOOLS MCP EXTENSIONS CONTEXT SKILLS` (`KIND` is `pi` or `claude`).
 - Manage: `cloz-profiles list|show <name>|new <name> [from]`, or `/profiles` inside clozpi.

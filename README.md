@@ -10,7 +10,7 @@ New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe 
 2. Open a terminal **inside herdr**, in the git repo you want to work on.
 3. In your agent, run `/cloz-orchestrate <your idea>`.
 4. Answer the single form it shows (it batches every open question).
-5. Read the final report (10 lines or fewer). Workers ran in the project's own herdr workspace (label = project dir name, created if missing), tab `cloz-workers`.
+5. Read the final report (10 lines or fewer). Workers ran in the project's own herdr workspace (label = project dir name, created if missing), tabs `worker-<profile>` (one per profile).
 
 New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 
@@ -20,7 +20,7 @@ New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 flowchart LR
   H([You]) <-->|one batched form| O[Orchestrator<br/>/cloz-orchestrate]
   O -->|cloz-spawn profile skill id ticket| G{budget + quota gate}
-  G -->|ok| W[Workers<br/>cloz-workers tab]
+  G -->|ok| W[Workers<br/>worker-<profile> tabs]
   G -.->|blocked| Q[(queue)]
   W -->|inbox/id.md, 15 lines max| O
   W -->|cloz-decide new| D[(decisions inbox)]
@@ -32,7 +32,7 @@ flowchart LR
 ## What makes it different
 
 - **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
-- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `implement` + `tdd` + `ponytail`), so workers start small. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
+- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `implement` + `tdd` + `ponytail`), so workers start small. `docs`, `security` and `migrate` cover documentation, read-only security review and cheap mechanical changes. Workers are named `<profile>-<id>` in herdr. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
 - **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE. Never decides `now`/`today` by itself.
 - **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.

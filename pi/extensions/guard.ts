@@ -2,6 +2,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
 
+// Workers are only launched by `cloz-spawn <profile> ...` (profile + deterministic placement): raw herdr launch verbs are refused.
+export const HERDR_LAUNCH = /\bherdr\s+(agent\s+start|pane\s+(split|run)|tab\s+create|workspace\s+create)\b/;
+
 // Free by default; asks only for recognized destructive shell commands and for writes to sensitive
 // paths (.ssh, .env, keys, auth.json). Never asks about reading or about directories.
 // shortcut: pattern matching is not a sandbox (obfuscated commands pass), upgrade only if that bites.
@@ -10,6 +13,7 @@ export default function guard(pi: ExtensionAPI): void {
 		const input = event.input as { command?: unknown; path?: unknown; file_path?: unknown };
 		let what: string | undefined;
 		if (event.toolName === "bash" && typeof input.command === "string") {
+			if (HERDR_LAUNCH.test(input.command)) return { block: true, reason: "Do not launch workers with herdr directly: use `cloz-spawn <profile> <skill> <task-id> <ticket>` (profiles: `cloz-profiles list`)." };
 			const found = recognizeDestructiveCommands(input.command);
 			if (found.length > 0) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
 		} else if (event.toolName === "write" || event.toolName === "edit") {

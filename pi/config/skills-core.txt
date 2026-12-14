@@ -5,7 +5,6 @@ cloz-flow
 cloz-worker-report
 cloz-tutorial
 cloz-grill-to-learn
-herdr
 tdd
 diagnosing-bugs
 code-review

@@ -37,10 +37,19 @@ export default async function vimEditor(pi: ExtensionAPI) {
 			return MODE_LABEL[m] ?? (m === "operator-pending" ? "NORMAL" : undefined);
 		}
 
+		/** Every `/skill:<known skill>` token is painted purple (no theme role is purple, so raw 256-color). */
+		private paintSkill(lines: string[]) {
+			const known = new Set(pi.getCommands().filter((c) => c.source === "skill").map((c) => c.name));
+			for (let i = 1; i < lines.length; i++) {
+				lines[i] = lines[i]!.replace(/(?<=^|\s|\x1b\[[0-9;]*m)\/(skill:[^\s\x1b]+)/g, (t, n) => (known.has(n) ? `\x1b[38;5;141m${t}\x1b[39m` : t));
+			}
+		}
+
 		/** `› ` arrow + titled top rule with the vim mode inside it (prompt-chrome.ts). pi-vim's own label is disabled. */
 		render(width: number): string[] {
 			if (!canFrame(width)) return super.render(width);
 			const lines = super.render(width - PROMPT_INDENT);
+			this.paintSkill(lines);
 			const menu = (this as any).renderedAutocompleteHeight ?? 0;
 			const fg = (role: any, text: string) => this.cx().ui.theme.fg(role, text);
 			return framePrompt(lines, width, { border: (this as any).borderColor, fg, mode: this.modeLabel(), working: agentState.working, autocompleteHeight: menu });

@@ -94,6 +94,8 @@ flowchart LR
 | Worker says a skill doesn't exist | The prompt must begin with `/skill`; `disable-model-invocation` skills only resolve as slash commands |
 | Worker can't write the report | claude needs `--add-dir $CLOZ_DIR` (added by `cloz-spawn`); pi (clozpi) has no such limit |
 | Command not found | Run `~/cloz-crew/install.sh` |
+| clozpi asks to confirm `rm`, or Claude Code asks for an "external directory" | `CLOZ_RM_SAFE` / `cloz-claude-dirs`: see `docs/GUIDE.md` §9 |
+| Foreground `sleep` blocked by `guard` | Use `bg_run` |
 
 ## Token rules
 One skill and one ticket per worker; reports 15 lines or fewer; paths instead of content; scripts for anything mechanical; cheapest viable role.

@@ -8,7 +8,7 @@ Walkthrough from zero to a finished feature. Exact formats and error tables are 
 - **Worker**: a fresh agent in its own herdr pane, started with **one skill and one ticket path**. It writes a short report and stops.
 - **Workers tab**: each project has its own herdr workspace (label = project dir name; reused if it exists, created otherwise). `cloz-spawn` puts every worker of a project in that workspace's `worker-<profile>` tab (one per profile, max 4 panes then `-2`) (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-await` closes a pane once its report is read.
 - **Ticket**: a file a stranger could execute alone (made by `/to-tickets`, stored in `.scratch/<feature>/issues/`).
-- **State** lives outside your repo (see [section 10](#10-where-state-lives)) so project trees stay clean.
+- **State** lives outside your repo (see [section 11](#11-where-state-lives)) so project trees stay clean.
 
 Workers are not "personalities". The skill defines what they do; the **profile** only picks the CLI, model, tools and which skills load.
 
@@ -237,11 +237,21 @@ Run `cloz-start`. It prints budget and quota, queued spawns, open decisions, the
 
 One skill and one ticket per worker. Reports 15 lines or fewer. Send paths, never pasted content. Anything mechanical is a script. Use the cheapest role that works.
 
-## 9. Troubleshooting
+## 9. Prompts and guards
+
+**`rm` without confirmation (`CLOZ_RM_SAFE`).** clozpi's `guard` extension asks before destructive shell commands, except a plain `rm` whose targets are all safe: inside the current directory (never the directory itself), under `/tmp`, or under a directory named `node_modules`, `dist` or `build`. Quotes, globs, `$`, `~`, pipes or `;` in the command always ask. Symlinks are resolved, so a link pointing outside is not safe. Set `CLOZ_RM_SAFE` (`:`-separated; absolute entry = root, otherwise a directory name) in the shell that starts clozpi, e.g. `export CLOZ_RM_SAFE=/tmp:node_modules:dist:build:.cache`. Setting it replaces the default list; the cwd stays safe. Code: `pi/lib/safe-rm.ts`.
+
+**Foreground `sleep` is blocked.** `guard` refuses `sleep` of 30 s or more (it freezes the turn, so steering cannot land). Use `bg_run`, which notifies on completion.
+
+**Claude Code "external directory" prompt (`cloz-claude-dirs`).** That prompt comes from Claude Code, not pi: it appears when a claude worker touches a directory outside its cwd. `cloz-claude-dirs [settings.json]` (default `~/.claude/settings.json`) merges into `.permissions.additionalDirectories` the paths in `config/claude-dirs.json` (`~` expands) plus every git repo directly under `$HOME`; anything else still prompts. It is idempotent and `install.sh` runs it, so to allow another directory edit `config/claude-dirs.json` and rerun `cloz-claude-dirs` (or `install.sh`); a new repo in `~` needs a rerun too.
+
+**Questions.** `ask_user_question` prints the full questions, options and previews in the transcript, so you can read them after answering. Reports reach only the orchestrator pane that spawned the worker (`crew-inbox`); see "Cross-project spawns" above.
+
+## 10. Troubleshooting
 
 See the table in [REFERENCE.md](../skills/cloz-flow/REFERENCE.md#troubleshooting). Most common: not inside herdr (`HERDR_ENV` must be `1`) and command not found (run `~/cloz-crew/install.sh`).
 
-## 10. Where state lives
+## 11. Where state lives
 
 Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` = `$S/<project>-<hash>/`, where hash is a checksum of the repo path.
 

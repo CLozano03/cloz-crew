@@ -17,11 +17,15 @@ echo '{bad' > "$CLOZ_HOME/queue/x.json"
 out=$("$S/panel.sh" --json f)
 ok "broken source -> error, JSON intact" 'echo "$out" | jq -e ".queue.error and (.log|length)==20" >/dev/null'
 
-port=$((20000 + RANDOM % 20000))
+port=$((20000 + RANDOM % 20000)); port2=$((port+1))
 "$S/panel.sh" --port $port >/dev/null 2>&1 & pid=$!
 for _ in $(seq 30); do curl -sf "http://127.0.0.1:$port/" >/dev/null && break; sleep 0.2; done
 ok "/state.json served"       'curl -sf "http://127.0.0.1:$port/state.json" | jq -e "has(\"status\")" >/dev/null'
 ok "/ served"                 'curl -sf "http://127.0.0.1:$port/" | grep -q state.json'
 ok "GET only (POST -> 501)"   '[ "$(curl -s -o /dev/null -w %{http_code} -X POST "http://127.0.0.1:$port/")" = 501 ]'
 ok "listens on 127.0.0.1 only" '[ "$(ss -ltn | awk "{print \$4}" | grep ":$port\$")" = "127.0.0.1:$port" ]'
+timeout 2 "$S/panel.sh" --port $port2 >"$T/banner" 2>&1
+err=$("$S/panel.sh" --port $port 2>&1); rc=$?
+ok "busy port -> 1 line, --port hint, exit 1" '[ $rc = 1 ] && [ "$(echo "$err" | wc -l)" = 1 ] && echo "$err" | grep -q -- "--port"'
+ok "start banner" 'grep -q "cloz-panel: http://127.0.0.1:$port2 (Ctrl+C para parar)" "$T/banner"'
 exit $fail

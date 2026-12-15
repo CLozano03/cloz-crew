@@ -1,6 +1,18 @@
 <!doctype html><meta charset=utf-8><title>cloz-panel</title>
-<body><pre id=o>cargando…</pre>
+<style>body{font:14px monospace;margin:1em;background:#111;color:#ddd}section{border:1px solid #444;margin:.5em 0;padding:.5em}h2{margin:0 0 .3em;font-size:14px;color:#8cf}pre{margin:0;white-space:pre-wrap}.err{color:#fa4}</style>
+<h1>cloz-panel <small id=t></small></h1>
+<div id=m></div>
 <script>
-async function t(){try{o.textContent=JSON.stringify(await (await fetch('/state.json')).json(),null,2)}catch(e){o.textContent=e}}
+const S=[["Tickets y workers",s=>s.status],["Decisiones abiertas",s=>s.decisions],["Presupuesto",s=>s.budget],["Cuota",s=>s.quota],["Cola",s=>s.queue],["Log",s=>s.log]];
+const esc=x=>String(x).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
+function body(d){
+  if(d&&d.error)return'<pre class=err>⚠ '+esc(d.error)+'</pre>';
+  if(d&&d.spawns&&d.usage_now){return body(d.spawns)+body(d.usage_now)}
+  return'<pre>'+esc(typeof d=='string'?d:Array.isArray(d)&&d.every(x=>typeof x=='string')?d.join('\n'):JSON.stringify(d,null,2))+'</pre>'}
+async function t(){
+  try{const s=await(await fetch('/state.json')).json();
+    m.innerHTML=S.map(([n,f])=>{let d;try{d=f(s)}catch(e){d={error:e.message}}return'<section><h2>'+n+'</h2>'+body(d)+'</section>'}).join('');
+    document.getElementById('t').textContent=new Date().toLocaleTimeString()
+  }catch(e){m.innerHTML='<section><pre class=err>⚠ '+esc(e)+'</pre></section>'}}
 t();setInterval(t,5000)
 </script>

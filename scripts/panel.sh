@@ -61,5 +61,9 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def log_message(self, *a): pass
 
-HTTPServer(("127.0.0.1", port), H).serve_forever()
+try: srv = HTTPServer(("127.0.0.1", port), H)
+except OSError as e: sys.exit("cloz-panel: no se pudo abrir el puerto %d (%s); prueba --port N" % (port, e.strerror))
+print("cloz-panel: http://127.0.0.1:%d (Ctrl+C para parar)" % port, flush=True)
+try: srv.serve_forever()
+except KeyboardInterrupt: pass
 PY

@@ -12,8 +12,8 @@ for f in "$here"/scripts/*.sh; do n=$(basename "$f" .sh); [ "$n" = lib ] || ln -
 # Merge disposable-cleanup allow rules into Claude Code settings (idempotent, keeps existing rules).
 s=~/.claude/settings.json; [ -f "$s" ] || echo '{}' > "$s"
 jq --slurpfile a "$here/config/claude-allow.json" '.permissions.allow=((.permissions.allow//[])+$a[0]|unique)' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
-# Merge extra allowed directories (agents may touch these outside their worktree). ~ expands at install time.
-jq --slurpfile a "$here/config/claude-dirs.json" '.permissions.additionalDirectories=((.permissions.additionalDirectories//[])+($a[0]|map(sub("^~";env.HOME)))|unique)' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+# Merge allowed directories (config/claude-dirs.json + git repos in ~) so Claude Code does not prompt for them. ~ expands at install time.
+"$here/scripts/claude-dirs.sh" "$s"
 # Personal pi harness launcher: `clozpi` (own config dir ~/.cloz-pi/agent).
 ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).

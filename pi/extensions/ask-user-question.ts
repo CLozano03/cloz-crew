@@ -10,7 +10,7 @@ import {
 } from "../lib/vendor/gentle-pi/questionnaire/questionnaire-view.ts";
 import { validateQuestionnaire, type QuestionnaireError } from "../lib/vendor/gentle-pi/questionnaire/validate.ts";
 import { isInteractiveRpcHost } from "../lib/vendor/gentle-pi/rpc-host.ts";
-import { readabilityError } from "../lib/questionnaire-limits.ts"; // cloz addition, not in gentle-pi
+import { compactRows, readabilityError } from "../lib/questionnaire-limits.ts"; // cloz addition, not in gentle-pi
 
 const QUESTION_TOOL_NAME = "ask_user_question";
 const ASK_USER_QUESTION_BLOCKED_EVENT = "gentle-pi:ask-user-question:blocked";
@@ -325,7 +325,7 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 						theme,
 						keybindings,
 						onComplete: complete,
-						rows: () => tui?.terminal?.rows ?? 24,
+						rows: () => compactRows(tui?.terminal?.rows ?? 24), // compact bottom panel: chat stays visible above
 					});
 					// Native dock swap, never an overlay: the transcript stays scrollable
 					// while the questionnaire owns focus. No `overlay` option is passed.

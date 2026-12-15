@@ -24,3 +24,8 @@ export function readabilityError(params: unknown): string | undefined {
 	}
 	return undefined;
 }
+
+/** Rows the form may use: 60% of the terminal (min 14), so the model's text stays visible above it as a compact bottom panel. */
+export function compactRows(terminalRows: number): number {
+	return Math.max(14, Math.floor(terminalRows * 0.6));
+}

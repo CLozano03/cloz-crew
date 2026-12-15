@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
+import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
 
 // Workers are only launched by `cloz-spawn <profile> ...` (profile + deterministic placement): raw herdr launch verbs are refused.
@@ -15,7 +16,7 @@ export default function guard(pi: ExtensionAPI): void {
 		if (event.toolName === "bash" && typeof input.command === "string") {
 			if (HERDR_LAUNCH.test(input.command)) return { block: true, reason: "Do not launch workers with herdr directly: use `cloz-spawn <profile> <skill> <task-id> <ticket>` (profiles: `cloz-profiles list`)." };
 			const found = recognizeDestructiveCommands(input.command);
-			if (found.length > 0) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
+			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
 		} else if (event.toolName === "write" || event.toolName === "edit") {
 			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;

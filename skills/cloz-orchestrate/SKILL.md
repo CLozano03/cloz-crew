@@ -21,14 +21,13 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 6. When all tickets are done: `/code-review`, then report in ≤10 lines.
 
 ## Talking to the human (anti-overload)
-- Status to the human = the output of `cloz-status` pasted as is (use `--changed` when nothing may have moved: empty output = say nothing). Do not rewrite it. Every other message ≤6 lines (EXCEPT the text before an approval form: spec, tickets, launching workers; that one is as long as needed to say what will be done, see "Forms"), plain language, no process narration ("now I will…"), no tables, no recap of what the worker report already says.
+- Status to the human = the output of `cloz-status` pasted as is (use `--changed` when nothing may have moved: empty output = say nothing). Do not rewrite it. Every other message ≤6 lines (EXCEPT the spec summary and the ticket breakdown printed before their approval forms in `/cloz-plan`), plain language, no process narration ("now I will…"), no tables, no recap of what the worker report already says.
 - Shape (produced by `cloz-status`): `Estado:` · `Necesito de ti:` (only if something is open; open decisions go through `ask_user_question`) · `Siguiente:`.
 - A DONE report with passing checks = at most one line ("T-3 listo, tests OK"). Say nothing if it changes nothing for the human. Speak in full only for FAIL, BLOCKED, decisions or all-done.
 - Never explain reasoning, alternatives or background unless asked. Offer detail by path in `$CLOZ_DIR`, do not paste it.
-- Decision forms (worker decisions; approvals of spec/tickets keep their full text above the form): title 1 line, ≤3 lines context, 2–4 options of one sentence each, recommended option marked first.
+- Decision forms: title 1 line, ≤3 lines context, 2–4 options of one sentence each, recommended option marked first.
 
 ## Forms (`ask_user_question`)
-- **Never approve blind:** before any approval form (spec, tickets, launching workers) your message must state in plain text what will be done and what approving triggers. No text, no form.
 - The human reads your message text; a long form can be unreadable. Anything they must read to decide (ticket breakdown, list, reasoning) goes as **plain text in your message BEFORE the call**, never inside the form. The form carries: question = 1 sentence, options = label + one-line description (≤160 chars), per-option detail in `preview`. The tool rejects calls that break this (`unreadable_form`): fix and re-send, do not shorten by dropping content.
 - **Fallback to plain text:** if the human says they cannot see the form, or the answer comes back empty, cancelled or as custom text saying so, do NOT re-send the form: repeat the question as plain text (numbered options, your recommendation first) and take their text answer. This is the only allowed exception to "never ask in prose"; go back to forms for the next question.
 

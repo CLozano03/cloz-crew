@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><title>cloz-panel</title>
+<body><pre id=o>cargando…</pre>
+<script>
+async function t(){try{o.textContent=JSON.stringify(await (await fetch('/state.json')).json(),null,2)}catch(e){o.textContent=e}}
+t();setInterval(t,5000)
+</script>

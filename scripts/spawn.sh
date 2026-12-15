@@ -70,6 +70,7 @@ pane=$("$here/scripts/place.sh" "$root" "$role" "${CLOZ_WORKSPACE:-}") || { echo
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
 mkdir -p "$CLOZ_DIR/roots" "$CLOZ_DIR/done"; echo "$root" > "$CLOZ_DIR/roots/$id"; rm -f "$CLOZ_DIR/done/$id" # an old run's done marker must not hide the new report
 mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"; mkdir -p "$CLOZ_DIR/agents"; echo "$agent" > "$CLOZ_DIR/agents/$id"
+mkdir -p "$CLOZ_DIR/orchs"; echo "${HERDR_PANE_ID:-}" > "$CLOZ_DIR/orchs/$id" # orchestrator pane: only its crew-inbox gets the report
 spawn_ok=0
 trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$id"; }' EXIT
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo

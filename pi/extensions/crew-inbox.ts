@@ -8,7 +8,7 @@
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
- * Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
+ * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -45,6 +45,16 @@ const agentName = (dir: string, id: string): string => {
 	}
 };
 
+/** Another orchestrator pane spawned this worker (orchs/<id>, written by spawn.sh): not ours to push. No record = legacy, ours. */
+const foreign = (dir: string, id: string): boolean => {
+	try {
+		const o = readFileSync(join(dir, "orchs", id), "utf8").trim();
+		return !!o && !!process.env.HERDR_PANE_ID && o !== process.env.HERDR_PANE_ID;
+	} catch {
+		return false;
+	}
+};
+
 export default function crewInbox(pi: ExtensionAPI): void {
 	if (process.env.CLOZ_WORKER === "1" || process.env.HERDR_ENV !== "1") return;
 	let timer: ReturnType<typeof setInterval> | undefined;
@@ -75,6 +85,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			try {
 				const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
 				for (const id of inbox) {
+					if (foreign(dir, id)) continue;
 					const m = mtime(join(dir, "inbox", `${id}.md`));
 					if (seen.get(id) === m) continue;
 					seen.set(id, m);
@@ -87,7 +98,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
 					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
 				}
-				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p))) {
+				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p) && !foreign(dir, p))) {
 					if (Date.now() - mtime(join(dir, "panes", id)) < SPAWN_GRACE_MS) continue;
 					const name = agentName(dir, id);
 					const g = await pi.exec("herdr", ["agent", "get", name], { timeout: 5000 });

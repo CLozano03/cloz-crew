@@ -12,6 +12,7 @@ Work in the current repo only. Never touch `main`/default branch history or othe
 2. Per local branch: merged into default? upstream gone? ahead/behind? last commit date.
 3. Write the plan to a file and give one action per item: `commit` (group WIP into work units, see `work-unit-commits`), `push`, `delete` (merged only), `keep`. Flag files that look like secrets or build output: never commit them, list them as `keep`.
 4. Open an approval: `cloz-decide new --from <id> --type approval --title "Tidy plan" --preview <plan-file> --opt "A: apply plan" --opt "B: cancel" --rec A`. Set STATUS: BLOCKED per `cloz-worker-report`, and put the FULL plan (every commit with its files, pushes, deletes, keeps) inline in NOTES, not only the file path: the orchestrator prints NOTES as plain text for the human before the approval form. Stop.
+   - **Standalone (you were loaded directly in a pi session, no orchestrator or `cloz-decide` available):** print the FULL plan as plain assistant text in your message, THEN call `ask_user_question` in that same turn. The human sees your text, not tool output: a form saying "the plan above" with no text above is unreadable. No text, no form.
 
 ## Phase 2: execute (only after the approval answer says A)
 - Do exactly the approved plan, nothing more. A deviation needs a new approval.

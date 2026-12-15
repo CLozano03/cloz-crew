@@ -15,9 +15,6 @@ import { compactRows, readabilityError } from "../lib/questionnaire-limits.ts"; 
 const QUESTION_TOOL_NAME = "ask_user_question";
 const ASK_USER_QUESTION_BLOCKED_EVENT = "gentle-pi:ask-user-question:blocked";
 
-/** Maximum characters kept from a renderCall question summary. */
-const CALL_SUMMARY_LIMIT = 120;
-
 /** Structured details returned by the tool for UI rendering and callers. */
 interface QuestionnaireDetails {
 	cancelled?: boolean;
@@ -233,25 +230,6 @@ function answersText(answers: AnswerRow[]): string {
 	return lines.join("\n");
 }
 
-/** Single-line summary of one question for the collapsed tool call row. */
-function callSummary(question: unknown, index: number): string {
-	const source = typeof question === "object" && question !== null ? question as { header?: unknown; options?: unknown } : {};
-	const header = typeof source.header === "string" ? source.header : "";
-	const labels = Array.isArray(source.options)
-		? source.options
-			.map((option) => (typeof option === "object" && option !== null && typeof (option as { label?: unknown }).label === "string"
-				? (option as { label: string }).label
-				: ""))
-			.filter((label) => label.length > 0)
-		: [];
-	const labelsPart = labels.length > 0 ? ` (${labels.join(", ")})` : "";
-	return `${index + 1}. ${header}${labelsPart}`;
-}
-
-function truncate(text: string, limit: number): string {
-	return text.length <= limit ? text : `${text.slice(0, Math.max(0, limit - 1))}…`;
-}
-
 /**
  * Register the first-party questionnaire tool.
  *
@@ -355,15 +333,17 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 				details: { answers: selection.answers },
 			};
 		},
+		// Full call (question, options, previews) stays in the transcript: the human reads the decision as text, not a 120-char summary.
 		renderCall(args: QuestionParams, theme) {
 			const questions = Array.isArray(args.questions) ? args.questions : [];
-			const summary = truncate(questions.map((question, index) => callSummary(question, index)).join(" "), CALL_SUMMARY_LIMIT);
-			return new Text(
-				theme.fg("toolTitle", theme.bold("ask_user_question ")) +
-				theme.fg("muted", summary),
-				0,
-				0,
-			);
+			const lines = questions.flatMap((q) => [
+				theme.fg("toolTitle", theme.bold(`${q.header}: `)) + q.question,
+				...(q.options ?? []).flatMap((o) => [
+					`  • ${o.label}${o.description ? ` — ${o.description}` : ""}`,
+					...(o.preview ? o.preview.split("\n").map((l: string) => theme.fg("muted", `      ${l}`)) : []),
+				]),
+			]);
+			return new Text(lines.join("\n"), 0, 0);
 		},
 		renderResult(result, _options, theme) {
 			const details = result.details as QuestionnaireDetails | undefined;

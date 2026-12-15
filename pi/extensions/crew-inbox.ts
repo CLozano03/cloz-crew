@@ -8,12 +8,15 @@
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
+ * Model per phase (lib/model-phase.ts): DONE reports run on CLOZ_MODEL_ROUTINE (default claude-sonnet-5-5); your messages,
+ * FAIL/BLOCKED/dead/budget run on CLOZ_MODEL_THINK (default claude-opus-5-5). Only switches inside that pair; CLOZ_MODEL_SWITCH=0 = off.
  * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { phaseFor, target, type Trigger } from "../lib/model-phase.ts";
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
 const TICK_MS = 4000;
@@ -58,6 +61,17 @@ const foreign = (dir: string, id: string): boolean => {
 export default function crewInbox(pi: ExtensionAPI): void {
 	if (process.env.CLOZ_WORKER === "1" || process.env.HERDR_ENV !== "1") return;
 	let timer: ReturnType<typeof setInterval> | undefined;
+	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-5", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-5" };
+	const switchModel = async (ctx: ExtensionContext, trigger: Trigger, text?: string) => {
+		if (process.env.CLOZ_MODEL_SWITCH === "0" || !ctx.model) return;
+		const id = target(phaseFor(trigger, text), ctx.model.id, pair, ctx.isIdle());
+		const m = id ? ctx.modelRegistry.find(ctx.model.provider, id) : undefined;
+		if (m) await pi.setModel(m);
+	};
+	pi.on("input", async (event, ctx) => {
+		if (event.source !== "extension") await switchModel(ctx, "human");
+		return { action: "continue" as const };
+	});
 
 	pi.on("session_start", async (_event, ctx) => {
 		if (timer) return;
@@ -75,8 +89,10 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let tick = 0;
 		let lastBudget = Date.now();
 
-		const push = (customType: string, text: string) =>
+		const push = async (customType: Trigger, text: string) => {
+			await switchModel(ctx, customType, text);
 			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "steer" });
+		};
 		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 30_000 });
 
 		const scan = async () => {

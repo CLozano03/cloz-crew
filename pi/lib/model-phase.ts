@@ -1,0 +1,21 @@
+// Orchestrator model per phase: the expensive model thinks (human, failures, decisions), the cheap one handles routine
+// DONE reports. Switching rewrites the prompt cache on the new model, so we only switch when the trigger kind changes.
+// Pure so it can be tested without pi.
+
+export type Phase = "think" | "routine";
+export type Trigger = "human" | "cloz-report" | "cloz-dead" | "cloz-blocked" | "cloz-budget";
+
+/** Which model the turn woken by this trigger should run on. */
+export function phaseFor(trigger: Trigger, text = ""): Phase {
+	if (trigger !== "cloz-report") return "think";
+	return /NOTIFY HUMAN|STATUS:\s*(FAIL|BLOCKED)|BLOCKED \(policy/.test(text) ? "think" : "routine";
+}
+
+/** Model id to switch to, or undefined to leave it alone. Never touches a model outside the pair (manual /model wins),
+ *  and never downgrades a turn already running (a DONE steer landing while answering the human). */
+export function target(phase: Phase, current: string | undefined, pair: { think: string; routine: string }, idle: boolean): string | undefined {
+	if (!current || (current !== pair.think && current !== pair.routine)) return undefined;
+	if (phase === "routine" && !idle) return undefined;
+	const want = pair[phase];
+	return want === current ? undefined : want;
+}

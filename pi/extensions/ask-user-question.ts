@@ -10,7 +10,7 @@ import {
 } from "../lib/vendor/gentle-pi/questionnaire/questionnaire-view.ts";
 import { validateQuestionnaire, type QuestionnaireError } from "../lib/vendor/gentle-pi/questionnaire/validate.ts";
 import { isInteractiveRpcHost } from "../lib/vendor/gentle-pi/rpc-host.ts";
-import { compactRows, readabilityError } from "../lib/questionnaire-limits.ts"; // cloz addition, not in gentle-pi
+import { compactRows, noContextError, readabilityError } from "../lib/questionnaire-limits.ts"; // cloz addition, not in gentle-pi
 
 const QUESTION_TOOL_NAME = "ask_user_question";
 const ASK_USER_QUESTION_BLOCKED_EVENT = "gentle-pi:ask-user-question:blocked";
@@ -280,6 +280,8 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 			if (error) return invalidQuestionnaireResult(error);
 			const unreadable = readabilityError(params); // cloz addition: refuse forms the human cannot read
 			if (unreadable) return { content: [{ type: "text", text: `Invalid questionnaire: ${unreadable}` }], details: { errorKind: "unreadable_form" } };
+			const noContext = noContextError(ctx.sessionManager?.getBranch?.() ?? [{ message: { role: "assistant", content: [{ type: "text", text: "x".repeat(80) }] }, type: "message" }]); // cloz addition: no hidden-thinking-only forms
+			if (noContext) return { content: [{ type: "text", text: `Invalid questionnaire: no_context. ${noContext}` }], details: { errorKind: "no_context" } };
 			if (ctx.mode !== "tui") {
 				if (!isInteractiveRpcHost(ctx.mode, process.env)) return unavailableResult();
 				try {

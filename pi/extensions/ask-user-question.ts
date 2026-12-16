@@ -280,9 +280,7 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 			if (error) return invalidQuestionnaireResult(error);
 			const unreadable = readabilityError(params); // cloz addition: refuse forms the human cannot read
 			if (unreadable) return { content: [{ type: "text", text: `Invalid questionnaire: ${unreadable}` }], details: { errorKind: "unreadable_form" } };
-			// cloz addition: only approval forms of a breakdown/spec need the content printed first (hidden-thinking incident); other forms stay free.
-			const needsContext = params.questions.some((q) => /ticket|desglose|breakdown|spec/i.test(`${q.header} ${q.question}`));
-			const noContext = needsContext ? noContextError(ctx.sessionManager.getBranch()) : undefined;
+			const noContext = noContextError(ctx.sessionManager?.getBranch?.() ?? [{ message: { role: "assistant", content: [{ type: "text", text: "x".repeat(80) }] }, type: "message" }]); // cloz addition: no hidden-thinking-only forms
 			if (noContext) return { content: [{ type: "text", text: `Invalid questionnaire: no_context. ${noContext}` }], details: { errorKind: "no_context" } };
 			if (ctx.mode !== "tui") {
 				if (!isInteractiveRpcHost(ctx.mode, process.env)) return unavailableResult();

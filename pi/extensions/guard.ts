@@ -7,6 +7,13 @@ import { isAbsolute, relative, resolve } from "node:path";
 // Workers are only launched by `cloz-spawn <profile> ...` (profile + deterministic placement): raw herdr launch verbs are refused.
 export const HERDR_LAUNCH = /\bherdr\s+(agent\s+start|pane\s+(split|run)|tab\s+create|workspace\s+create)\b/;
 
+// Profile `DENY=` actions. shortcut: pattern match is not a sandbox (`sh -c`, aliases or scripts get past it).
+export const DENY_PATTERNS: Record<string, RegExp> = {
+	push: /\bgit\s+push\b/,
+	merge: /\bgh\s+pr\s+merge\b/,
+	send: /\bcloz-send\b/,
+};
+
 // A foreground `sleep` of 30s or more freezes the turn (steering only lands after the tool ends): use bg_run.
 export const LONG_SLEEP = /(^|[;&|(]\s*|\s)sleep\s+(\d{3,}|[3-9]\d)(\.\d+)?\s*[smhd]?\b/;
 
@@ -26,6 +33,8 @@ export function orchestratorMayWrite(path: string, cwd: string): boolean {
 export default function guard(pi: ExtensionAPI): void {
 	let orchestrator = false;
 	const worker = process.env.CLOZ_WORKER === "1";
+	const denied = worker ? (process.env.CLOZ_DENY ?? "").split(",").filter((a) => DENY_PATTERNS[a]) : [];
+	const readonly = worker && process.env.CLOZ_READONLY === "1"; // set by cloz-spawn when the profile has no `edit` tool
 	pi.on("input", (event) => {
 		if (ORCH_MARK.test(event.text)) orchestrator = true;
 		return { action: "continue" as const };
@@ -39,12 +48,15 @@ export default function guard(pi: ExtensionAPI): void {
 		if (!worker && event.toolName === "read" && typeof input.path === "string" && ORCH_MARK.test(input.path)) orchestrator = true;
 		if (event.toolName === "bash" && typeof input.command === "string") {
 			if (HERDR_LAUNCH.test(input.command)) return { block: true, reason: "Do not launch workers with herdr directly: use `cloz-spawn <profile> <skill> <task-id> <ticket>` (profiles: `cloz-profiles list`)." };
+			const hit = denied.find((a) => DENY_PATTERNS[a].test(input.command as string));
+			if (hit) return { block: true, reason: `Your role may not ${hit} (denied by profile). Report the ${hit} you want in your inbox report instead.` };
 			if (LONG_SLEEP.test(input.command)) return { block: true, reason: "Long foreground `sleep` blocks the whole turn. Use `bg_run` (it notifies on completion) instead of sleeping/polling." };
 			if (!worker && ORCH_MARK.test(input.command)) orchestrator = true;
 			const found = recognizeDestructiveCommands(input.command);
 			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
 		} else if (event.toolName === "write" || event.toolName === "edit") {
 			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
+			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.
 			else if (path && orchestrator && !worker && !orchestratorMayWrite(path, ctx.cwd)) {

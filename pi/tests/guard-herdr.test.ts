@@ -17,3 +17,8 @@ test("orchestrator may write tickets and notes, not code", () => {
 	for (const p of [".scratch/f/issues/01-a.md", "/r/.scratch/f/spec.md", "inbox/x.md", "/home/u/.local/state/cloz/x"]) assert.ok(orchestratorMayWrite(p, "/r"), p);
 	for (const p of ["packages/ui/table.tsx", "/r/src/a.ts"]) assert.ok(!orchestratorMayWrite(p, "/r"), p);
 });
+import { DENY_PATTERNS } from "../extensions/guard.ts";
+test("DENY patterns block push/merge/send and allow read-only git/gh", () => {
+	for (const [a, c] of [["push", "git push origin x"], ["push", "cd r && git push"], ["merge", "gh pr merge 3 --squash"], ["send", "cloz-send agent hi"]]) assert.ok(DENY_PATTERNS[a].test(c), c);
+	for (const c of ["git status", "git pull", "gh pr view 3"]) for (const p of Object.values(DENY_PATTERNS)) assert.ok(!p.test(c), c);
+});

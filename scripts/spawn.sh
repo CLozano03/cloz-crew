@@ -46,7 +46,9 @@ if [ "$force" = 0 ]; then
   fi
 fi
 # Profile = model + tools + skills + flags. profiles/*.conf, overridden by ~/.config/cloz/profiles (edit with /profiles in clozpi).
-if prof=$("$here/scripts/profiles.sh" resolve "$role" 2>/dev/null); then
+prc=0; prof=$("$here/scripts/profiles.sh" resolve "$role" 2>&1) || prc=$?
+if [ $prc = 3 ]; then echo "$prof" >&2; exit 1 # invalid profile (e.g. unknown DENY name)
+elif [ $prc = 0 ]; then
   eval "$prof"; kind=$p_kind args=$p_args extra_skills=$p_skills
 else
   echo "unknown profile '$role'. Available:" >&2; "$here/scripts/profiles.sh" list >&2; exit 1
@@ -77,9 +79,10 @@ trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
 slash="/$skill" report="/cloz-worker-report"
+ro=0; case ",$p_tools," in *,edit,*) ;; *) ro=1;; esac # profile without the edit tool: guard limits its writes to notes/reports
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
-  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_WORKER_ID=%q OTEL_SERVICE_NAME=%q CLOZ_DIR=%q; ' "$agent" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
+  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q OTEL_SERVICE_NAME=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
 # shellcheck disable=SC2086

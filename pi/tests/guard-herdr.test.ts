@@ -8,3 +8,12 @@ test("raw herdr launch verbs are matched", () => {
 test("cloz-spawn and read-only herdr pass", () => {
 	for (const c of ["cloz-spawn implement tdd t1 x.md", "herdr agent read w --lines 30", "herdr tab list", "herdr agent prompt w hi"]) assert.ok(!HERDR_LAUNCH.test(c), c);
 });
+import { ORCH_MARK, orchestratorMayWrite } from "../extensions/guard.ts";
+test("orchestrator mode markers", () => {
+	for (const t of ["/skill:cloz-orchestrate go", "cloz-spawn implement tdd t1 x.md", "cd x && cloz-spawn a", "/h/skills/cloz-orchestrate/SKILL.md"]) assert.ok(ORCH_MARK.test(t), t);
+	assert.ok(!ORCH_MARK.test("fix the cloz-orchestrate docs"));
+});
+test("orchestrator may write tickets and notes, not code", () => {
+	for (const p of [".scratch/f/issues/01-a.md", "/r/.scratch/f/spec.md", "inbox/x.md", "/home/u/.local/state/cloz/x"]) assert.ok(orchestratorMayWrite(p, "/r"), p);
+	for (const p of ["packages/ui/table.tsx", "/r/src/a.ts"]) assert.ok(!orchestratorMayWrite(p, "/r"), p);
+});

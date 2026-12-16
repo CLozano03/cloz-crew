@@ -24,9 +24,9 @@ export function decide(i: RotateInput): { action: RotateAction; next: RotateStat
 
 export const relevoPrompt = (path: string): string =>
 	`Context is nearly full, so this session will be replaced. Write ${path} now (overwrite, max 40 lines, no prose): ` +
-	`tasks in flight (id, worker, status), what we wait for and from whom, open decisions (each with options and the human's stated arguments), preferences or constraints the human stated this session (one line each, with why), the exact next step, and paths to ` +
+	`the exact next step, context that is stored in no file (arguments, reasoning), and paths to `+
 	`any long files. Do not paste file contents. Then stop; do not do anything else.`;
 
 export const kickoffPrompt = (path: string): string =>
 	`You are the continuation of a previous orchestrator session that was rotated to free context. Read ${path} first, then run ` +
-	`\`cloz-decide list\`. Do not reread old reports or diffs; trust the handoff and the files it points to. Continue from "next step".`;
+	`\`cloz-status\` and \`cloz-decide list\`, and read prefs.md in the project state dir (standing rules). Do not reread old reports or diffs; trust the handoff and the files it points to. Continue from "next step".`;

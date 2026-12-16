@@ -33,6 +33,11 @@ rm other.txt; mkdir inbox; echo q > inbox/x.md
 ok "flow state in repo: exit 7" 'out=$("$S/policy-check.sh" 01-t); echo "$out" | grep -q "^flow-state-in-repo:"'
 rm -r inbox; printf 'STATUS: DONE\nNOTES: I skipped the spec\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "report hit: exit 7" 'out=$("$S/policy-check.sh" 01-t); [ $? = 7 ] && echo "$out" | grep -q "^skip-spec: report:"'
+# runs in the worker's checkout (roots/<id>), not the caller's cwd
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/01-t"
+mkdir -p "$T/orch" && (cd "$T/orch" && git init -q && echo 'git push --force' > junk.txt)
+ok "uses roots/<id>, ignores caller's untracked junk" '(cd "$T/orch" && CLOZ_ORCH_DIR=$CLOZ_DIR "$S/policy-check.sh" 01-t >/dev/null)'
+rm -f "$CLOZ_DIR/roots/01-t"
 # jevos shadow layer: logs per hazard, never changes the exit code
 nh=$(ls "$R"/rules/*.rule | wc -l); L=$CLOZ_HOME/policy-shadow.jsonl
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt 2>/dev/null; echo y >> src/a.txt

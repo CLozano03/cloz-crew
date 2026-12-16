@@ -93,7 +93,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			await switchModel(ctx, customType, text);
 			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "steer" });
 		};
-		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 30_000 });
+		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 120_000 });
 
 		const scan = async () => {
 			if (busy) return;
@@ -107,6 +107,8 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					seen.set(id, m);
 					const r = await finish(id);
 					if (r.code === 0 && r.stdout.trim()) push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}`);
+					// never swallow a failed finish: the pane stays open and nobody hears of the report
+					else if (r.code !== 0) push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
 				}
 				if (tick++ % LIVENESS_EVERY !== 0) return;
 				if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {

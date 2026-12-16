@@ -11,7 +11,9 @@ STATUS: DONE|FAIL|BLOCKED
 CHANGED: <paths>
 CHECKS: <command → result>
 NOTES: <only what the orchestrator must know>
+NEXT: <optional: follow-up work you found that needs another worker, one line>
 ```
+Never spawn workers yourself: put follow-up work in `NEXT:`; the orchestrator decides.
 `STATUS: DONE` needs an evidence line (`CHECKS:`, `EVIDENCE:` or `COMMIT:` with content), or `cloz-finish` treats the report as BLOCKED by policy; a `STATUS:` line is mandatory. Policy rules (`rules/`, `docs/GATES.md`) also scan your diff: no force-push, secrets, flow state in the repo or edits outside the ticket's `Scope:`.
 Never `git stash`, `git reset --hard`, `git clean` or `git checkout -- <path>`; `git restore` only inside the ticket Scope (policy gate, exit 7).
 Then stop. Do not summarize in chat.

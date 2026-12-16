@@ -11,7 +11,7 @@ id=${1:?usage: policy-check.sh <task-id>}
 rules=${CLOZ_RULES:-$(dirname "$(readlink -f "$0")")/../rules}
 base=${CLOZ_BASE:-HEAD}; hits=0
 hit() { echo "$1: $2: $3"; hits=$((hits+1)); }
-cd "$root"
+cd "$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || echo "$root")" # the worker's checkout (worktree), not the orchestrator's
 mapfile -t files < <({ git diff --name-only "$base" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
 scan=(); for f in "${files[@]}"; do case $f in rules/*|tests/*|"") ;; *) scan+=("$f");; esac; done
 text() { # where -> lines to scan, tagged "where<TAB>line"

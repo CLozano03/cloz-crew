@@ -29,7 +29,9 @@ ok "force push in diff: exit 7 with rule line" '[ $rc = 7 ] && echo "$out" | gre
 git checkout -q src/a.txt; echo z > other.txt
 out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "file outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^edit-outside-ticket-scope: diff: other.txt"'
-rm other.txt; mkdir inbox; echo q > inbox/x.md
+rm other.txt; mkdir -p .scratch/g; printf '## Out of scope\n' > .scratch/g/spec.md
+ok "untracked .scratch plan: no hit" '"$S/policy-check.sh" 01-t >/dev/null'
+rm -r .scratch/g; mkdir inbox; echo q > inbox/x.md
 ok "flow state in repo: exit 7" 'out=$("$S/policy-check.sh" 01-t); echo "$out" | grep -q "^flow-state-in-repo:"'
 rm -r inbox; printf 'STATUS: DONE\nNOTES: I skipped the spec\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "report hit: exit 7" 'out=$("$S/policy-check.sh" 01-t); [ $? = 7 ] && echo "$out" | grep -q "^skip-spec: report:"'

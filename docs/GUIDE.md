@@ -44,8 +44,8 @@ Workers are named `<profile>-<task-id>` in herdr (e.g. `implement-03-login`, cut
 
 "Tidy" = "ordenar": it tidies a repo's git state. Use it when a project piles up uncommitted WIP, unpushed work or stale branches. It works in two phases, run by the `cloz-tidy` skill:
 
-1. **Inventory (read-only).** `git fetch --prune`, then per branch: merged? upstream gone? ahead/behind? Plus the uncommitted WIP. It writes a plan with one action per item (`commit`, `push`, `delete`, `keep`) and opens an `approval` in `cloz-decide`. The worker ends BLOCKED.
-2. **Execute, only after you approve.** One commit per work unit (`work-unit-commits`), plain `git push`, `git branch -d` for merged branches. Anything outside the approved plan needs a new approval.
+1. **Inventory (read-only).** `git fetch --prune`, then per branch: merged? upstream gone? ahead/behind? Plus the uncommitted WIP. It writes a plan with one action per item (`commit`, `push`, `delete`, `keep`) and opens an `approval` in `cloz-decide`. The worker ends BLOCKED (and exits).
+2. **Execute, only after you approve,** in a NEW worker (`<id>-apply`) that the orchestrator spawns with the saved plan (`$CLOZ_DIR/tidy-plan.md`). One commit per work unit (`work-unit-commits`), plain `git push`, `git branch -d` for merged branches. Anything outside the approved plan needs a new approval.
 
 Hard limits: current repo only; never the default branch history or other people's branches; never `-D`, force push, `reset --hard`, `clean`, `stash` (policy rules block them); suspected secrets or build output are never committed. Conflicts go through `resolving-merge-conflicts`, non-trivial ones to you.
 

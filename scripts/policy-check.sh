@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # policy-check.sh <task-id> -> exit 0 clean, 7 on violation (one line per hit: "<rule>: <where>: <text>").
 # Scans the worker report ($CLOZ_DIR/inbox/<id>.md) and the worker diff (working tree vs ${CLOZ_BASE:-HEAD}, untracked files
-# included; rules/, tests/ and .scratch/ plans are skipped) against rules/*.rule, plus the ticket scope: if .scratch/*/issues/<id>.md has a
+# included; rules/, tests/, .scratch/ plans and .pi/ session logs are skipped) against rules/*.rule, plus the ticket scope: if .scratch/*/issues/<id>.md has a
 # "Scope:" line (comma/space separated paths or globs; a dir prefix covers its files), changed files outside it are hits.
 # Deterministic only; never deletes anything. CLOZ_RULES overrides the rules dir (tests).
 set -uo pipefail
@@ -13,7 +13,7 @@ base=${CLOZ_BASE:-HEAD}; hits=0
 hit() { echo "$1: $2: $3"; hits=$((hits+1)); }
 cd "$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || echo "$root")" # the worker's checkout (worktree), not the orchestrator's
 mapfile -t files < <({ git diff --name-only "$base" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
-scan=(); for f in "${files[@]}"; do case $f in rules/*|tests/*|.scratch/*|"") ;; *) scan+=("$f");; esac; done
+scan=(); for f in "${files[@]}"; do case $f in rules/*|tests/*|.scratch/*|.pi/*|"") ;; *) scan+=("$f");; esac; done
 text() { # where -> lines to scan, tagged "where<TAB>line"
   local rep="$CLOZ_DIR/inbox/$id.md" f
   [ -f "$rep" ] && sed 's/^/report\t/' "$rep"
@@ -35,7 +35,7 @@ t=$(compgen -G ".scratch/*/issues/$id.md" | head -1); sc=
 in_scope() { local f=$1 g; for g in $sc; do g=${g%/}; case $f in $g|$g/*) return 0;; esac; done; return 1; }
 if [ -n "$sc" ]; then
   for f in "${files[@]}"; do
-    case $f in ""|.scratch/*) continue;; esac
+    case $f in ""|.scratch/*|.pi/*) continue;; esac
     in_scope "$f" || hit edit-outside-ticket-scope diff "$f not in Scope of $(basename "$t")"
   done
 fi

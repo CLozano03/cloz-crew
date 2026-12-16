@@ -33,4 +33,18 @@ ok "--port abc -> 1 line, exit 1, no traceback" '[ $rc = 1 ] && [ "$(echo "$err"
 # no browser: static check that body() renders {error} as a warning section
 H=$S/lib/panel.html
 ok "html: error shown as warning per section" 'grep -q "d&&d.error)return.<pre class=err>" "$H" && grep -q "catch(e){d={error:e.message}}" "$H"'
+# phone: token-gated POST /answer
+id=$("$S/decide.sh" new --from w1 --title "Pick" --opt "A: x" --opt "B: y" --urgency now)
+kill $pid 2>/dev/null; port=$((port+7))
+CLOZ_PANEL_TOKEN=s3cret "$S/panel.sh" --port $port >/dev/null 2>&1 & pid=$!
+for _ in $(seq 30); do curl -sf "http://127.0.0.1:$port/" >/dev/null && break; sleep 0.2; done
+post() { curl -s -o /dev/null -w %{http_code} -X POST -H "X-Token: $1" -d "$3" "http://127.0.0.1:$port/answer/$2"; }
+ok "POST bad token -> 403"      '[ "$(post nope $id B)" = 403 ]'
+ok "POST unknown id -> 404"     '[ "$(post s3cret nope-id B)" = 404 ]'
+ok "POST good token -> 200 + answered" '[ "$(post s3cret $id B)" = 200 ] && grep -q "^answer: B" "$CLOZ_HOME/decisions/done/$id.md"'
+# ntfy: urgency now pushes to CLOZ_NTFY_URL
+mkdir -p "$T/ntfy" && (cd "$T/ntfy" && python3 -m http.server $((port+1)) >"$T/ntfy.log" 2>&1 & echo $! > "$T/ntfy.pid"); sleep 0.5
+CLOZ_NTFY_URL=http://127.0.0.1:$((port+1))/t "$S/decide.sh" new --from w1 --title Ping --opt "A: x" --opt "B: y" --urgency now >/dev/null
+ok "urgency now -> ntfy POST" 'grep -q "POST /t" "$T/ntfy.log"'
+kill "$(cat "$T/ntfy.pid")" 2>/dev/null
 exit $fail

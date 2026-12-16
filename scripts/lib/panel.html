@@ -11,8 +11,12 @@ function body(d){
   return'<pre>'+esc(typeof d=='string'?d:Array.isArray(d)&&d.every(x=>typeof x=='string')?d.join('\n'):JSON.stringify(d,null,2))+'</pre>'}
 async function t(){
   try{const s=await(await fetch('/state.json')).json();
-    m.innerHTML=S.map(([n,f])=>{let d;try{d=f(s)}catch(e){d={error:e.message}}return'<section><h2>'+n+'</h2>'+body(d)+'</section>'}).join('');
+    m.innerHTML=(typeof s.decisions=='string'?s.decisions.split('\n').filter(l=>/^\d{8}-/.test(l)).map(l=>{const i=l.split(' ')[0];return'<section><button onclick="ans(\''+esc(i)+'\')">Responder</button> '+esc(l)+'</section>'}).join(''):'')+S.map(([n,f])=>{let d;try{d=f(s)}catch(e){d={error:e.message}}return'<section><h2>'+n+'</h2>'+body(d)+'</section>'}).join('');
     document.getElementById('t').textContent=new Date().toLocaleTimeString()
   }catch(e){m.innerHTML='<section><pre class=err>⚠ '+esc(e)+'</pre></section>'}}
+async function ans(id){const a=prompt('Respuesta para '+id);if(!a)return;
+  let k=localStorage.k||(localStorage.k=prompt('Token'));
+  const r=await fetch('/answer/'+id,{method:'POST',headers:{'X-Token':k},body:a});
+  if(r.status==403)delete localStorage.k;alert(r.ok?'ok':'error '+r.status);t()}
 t();setInterval(t,5000)
 </script>

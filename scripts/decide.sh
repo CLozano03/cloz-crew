@@ -4,6 +4,7 @@
 #       --opt "A: ..." --opt "B: ..." [--rec A] [--default TEXT] [--worker NAME] [--expires HOURS] [--supersedes ID] [--preview FILE]
 #       type decision = pick an option (>=2 --opt); approval = yes/no on an artifact (--preview FILE = exact text/diff to show);
 #       info = FYI the human acks (no options). --expires defaults to now:none, today:24h, whenever:72h.
+#   (urgency now + CLOZ_NTFY_URL set -> also pushes the title to that ntfy topic; CLOZ_PANEL_URL = tap-through link)
 #   list [--all] [--no-sweep] [--project P]   open decisions, most urgent first; runs `sweep` first
 #   pending [--json] [--project P]  open decisions as an ask_user_question payload (what cloz-await prints)
 #   (list/pending show only decisions of --project P, default = current repo's name; unscoped ones always; P=all shows everything)
@@ -79,6 +80,7 @@ new)
     echo "$ctx"; echo; echo "options:"; printf -- '- %s\n' "${opts[@]}"
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
   score "$id" || true
+  [ "$urg" = now ] && [ -n "${CLOZ_NTFY_URL:-}" ] && { curl -fsS -m 5 -d "$title" -H "Title: cloz decision $id" ${CLOZ_PANEL_URL:+-H "Click: $CLOZ_PANEL_URL"} "$CLOZ_NTFY_URL" >/dev/null 2>&1 || true; } # phone push (ntfy), best effort
   echo "$id";;
 list)
   all=0; sw=1; proj=$(cur_project); while [ $# -gt 0 ]; do case $1 in --all) all=1;; --no-sweep) sw=0;; --project) proj=${2:?project}; shift;; esac; shift; done

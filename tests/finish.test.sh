@@ -35,4 +35,27 @@ touch -d '5 minutes ago' "$CLOZ_DIR/panes/$id"
 ok "old pane record and no agent IS dead: NOTIFY, record removed" 'o=$("$S/finish.sh" --dead $id 2>&1); echo "$o" | grep -q "^NOTIFY HUMAN: Worker $id died" && [ ! -f "$CLOZ_DIR/panes/$id" ]'
 echo p9 > "$CLOZ_DIR/panes/t01"; touch -d '5 minutes ago' "$CLOZ_DIR/panes/t01"
 ok "old-style id (t01) alive in herdr is alive even with an old record" 'o=$(STUB_ALIVE=t01 "$S/finish.sh" --dead t01 2>&1); [ -z "$o" ] && [ -f "$CLOZ_DIR/panes/t01" ]'
+# --- auto review (spawn stubbed: CLOZ_SPAWN_CMD appends its args to $T/spawns)
+cat > "$T/spawn-stub" <<'H'
+#!/usr/bin/env bash
+echo "$*" >> "$SPAWNS"
+H
+chmod +x "$T/spawn-stub"; export CLOZ_SPAWN_CMD=$T/spawn-stub SPAWNS=$T/spawns; : > "$SPAWNS"
+n() { wc -l < "$SPAWNS"; }
+printf 'STATUS: DONE\nCOMMIT: abc123 did it\n' > "$CLOZ_DIR/inbox/r1.md"; "$S/finish.sh" r1 >/dev/null 2>&1
+ok "DONE with evidence launches one review" '[ "$(n)" = 1 ] && grep -q "^review code-review r1-review $CLOZ_DIR/briefs/r1-review.md" "$SPAWNS"'
+ok "brief names the report and commit, outside the repo" 'grep -q "inbox/r1.md" "$CLOZ_DIR/briefs/r1-review.md" && grep -q "^COMMIT: abc123" "$CLOZ_DIR/briefs/r1-review.md"'
+"$S/finish.sh" r1 >/dev/null 2>&1; ok "repeated finish launches once" '[ "$(n)" = 1 ]'
+printf 'STATUS: DONE\nNOTES: trust me\n' > "$CLOZ_DIR/inbox/r2.md"; "$S/finish.sh" r2 >/dev/null 2>&1
+ok "DONE without evidence launches none" '[ "$(n)" = 1 ]'
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r3-review.md"; "$S/finish.sh" r3-review >/dev/null 2>&1
+ok "a review's own DONE launches none" '[ "$(n)" = 1 ]'
+ok "review OK writes one progress line, no decision" '[ "$(grep -c "SIGO review OK" "$CLOZ_DIR/log/r3.log")" = 1 ] && ! ls "$CLOZ_HOME"/state/cloz/decisions/*.md 2>/dev/null | grep -q .'
+mkdir -p "$CLOZ_DIR/meta"; echo '{"id":"r4","profile":"review"}' > "$CLOZ_DIR/meta/r4.json"
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r4.md"; "$S/finish.sh" r4 >/dev/null 2>&1
+ok "a task with profile review launches none" '[ "$(n)" = 1 ]'
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r5.md"; CLOZ_AUTO_REVIEW=0 "$S/finish.sh" r5 >/dev/null 2>&1
+ok "CLOZ_AUTO_REVIEW=0 launches none" '[ "$(n)" = 1 ]'
+printf 'STATUS: FAIL\nNOTES: bug in x\n' > "$CLOZ_DIR/inbox/r6-review.md"; out=$("$S/finish.sh" r6-review 2>&1)
+ok "review FAIL creates a decision with the report path" 'grep -rl "inbox/r6-review.md" "$HOME/.local/state/cloz/decisions" "$CLOZ_HOME" 2>/dev/null | grep -q . && ! echo "$out" | grep -q "^NOTIFY"'
 exit $fail

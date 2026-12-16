@@ -30,10 +30,28 @@ if [ -n "$why" ]; then st=BLOCKED; echo "STATUS: BLOCKED (policy: $why)"
   notify_human "Worker $id report blocked by policy" "$why" "retry: respawn with the fix" "direct: do it directly" "drop: abandon"; fi
 # Jira mirror (no-op unless CLOZ_JIRA_PROJECT): DONE -> review, FAIL/BLOCKED -> one-line comment. Humans close.
 case $st in
-  DONE) "$here/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true ;;
-  FAIL|BLOCKED) [ -n "$why" ] || notify_human "Worker $id reported $st" "See the report above." "retry: respawn with the fix" "direct: do it directly" "drop: abandon"
+  DONE) "$here/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true
+    [ "${id%-review}" = "$id" ] || "$here/progress.sh" "${id%-review}" SIGO "review OK" >/dev/null 2>&1 || true ;; # a review's own DONE: one log line, nothing for the human
+  FAIL|BLOCKED) if [ -n "$why" ]; then :
+    elif [ "${id%-review}" != "$id" ]; then # an auto-review found problems: one decision for the human, with the review report path
+      "$here/decide.sh" new --from "$id" --title "Review of ${id%-review} reported $st" --ctx "Review report: $f" \
+        --opt "fix: respawn a worker on the findings" --opt "accept: ship as is" --opt "drop: abandon the ticket" --rec fix >/dev/null 2>&1 || true
+    else notify_human "Worker $id reported $st" "See the report above." "retry: respawn with the fix" "direct: do it directly" "drop: abandon"; fi
     "$here/jira.sh" comment "$id" "cloz: worker $([ -n "$why" ] && echo "BLOCKED (policy: $why)" || sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;
 esac
 "$here/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)
 close_worker_pane "$id"
 echo "$ver" > "$CLOZ_DIR/done/$id"
+# Auto review (roadmap #8): a DONE that passed both gates launches ONE review worker, once per report version (the done marker above).
+# Never for a review itself (profile or -review id loop guard). CLOZ_AUTO_REVIEW=0 disables. Quota/queue/budget apply (QUEUED is fine).
+prof=$(jq -r '.profile // empty' "$CLOZ_DIR/meta/$id.json" 2>/dev/null || true)
+if [ "$st" = DONE ] && [ "${CLOZ_AUTO_REVIEW:-1}" != 0 ] && [ "$prof" != review ] && [ "${id%-review}" = "$id" ]; then
+  tk=$(ls "$root"/.scratch/*/issues/"$id".md 2>/dev/null | head -1 || true)
+  mkdir -p "$CLOZ_DIR/briefs"; b="$CLOZ_DIR/briefs/$id-review.md"
+  { echo "Review the work of task $id. Do not fix anything; report findings."
+    echo "Ticket (spec is its sibling spec.md): ${tk:-not found for $id; ask via the report}"
+    echo "Worker report: $f"; grep -E '^(COMMIT|EVIDENCE):' "$f" | head -3 || true
+    echo "Review the commit/diff named above against the ticket. STATUS: DONE if OK, FAIL with findings otherwise."; } > "$b"
+  # The brief lives outside the repo so it cannot be a .scratch ticket: documented escape CLOZ_ANY_TICKET=1 (ticket-check.sh), this call only.
+  CLOZ_ANY_TICKET=1 "${CLOZ_SPAWN_CMD:-$here/spawn.sh}" review code-review "$id-review" "$b" >/dev/null 2>&1 || true
+fi

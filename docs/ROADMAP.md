@@ -17,8 +17,8 @@ Effort: S / M / L. Status: shipped, decided, proposal, not doing.
 | 4 | Intermediate status line | Live progress (`EMPIEZO/SIGO/ESPERO/TERMINADA`). Needs 3. | S | **decided** as part of 3 |
 | 5 | Stale-decision sweep by script | Decisions outlive their worker. §6 | S | **decided**; `decide.sh sweep` only handles expiry today |
 | 6 | Decision survey format | Short why + example per question, batches ≤4. §4 #7 | S | **decided**; `decide.sh new` has no `--why`/`--example` yet |
-| 7 | Per-role permission hooks | No enforcement by role. §4 #1 | S | proposal (no `CLOZ_ROLE` or hook in `scripts/`, `profiles/`, `pi/`) |
-| 8 | Automatic reviewers, silent on OK | Reviews are manual today. §4 #2 | M | proposal |
+| 7 | Per-role permission hooks | No enforcement by role. §4 #1 | S | **shipped** (`DENY=` in profiles, enforced by the guard) |
+| 8 | Automatic reviewers, silent on OK | Reviews are manual today. §4 #2 | M | **shipped** (`finish.sh` launches `review`; `CLOZ_AUTO_REVIEW=0` opts out) |
 | 9 | Working/away mode (`cloz-mode`) | Batch decisions while human is away. §4 #5 | M | proposal |
 | 10 | Post-worker watch (`candidates → verdicts → apply`) | CI, regressions, silent tickets. §4 #6 | L | proposal |
 | 11 | Heartbeat outside `cloz-await` | `await` only watches while someone waits. §4 #9 | S | proposal |

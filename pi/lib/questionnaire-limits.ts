@@ -29,22 +29,3 @@ export function readabilityError(params: unknown): string | undefined {
 export function compactRows(terminalRows: number): number {
 	return Math.max(14, Math.floor(terminalRows * 0.6));
 }
-
-export const MIN_CONTEXT_CHARS = 80;
-
-/** Visible (non-thinking) assistant text since the last user message. Thinking is hidden from the human (incident 2026-12-16, platform-packages: ticket breakdown written only in thinking). */
-export function visibleTextSinceUser(branch: Array<{ type?: string; message?: { role?: string; content?: unknown } }>): number {
-	let chars = 0;
-	for (const e of branch) {
-		const m = e?.type === "message" ? e.message : undefined;
-		if (m?.role === "user") chars = 0;
-		else if (m?.role === "assistant" && Array.isArray(m.content))
-			for (const b of m.content as Array<{ type?: string; text?: string }>) if (b?.type === "text") chars += (b.text ?? "").trim().length;
-	}
-	return chars;
-}
-
-export function noContextError(branch: Parameters<typeof visibleTextSinceUser>[0]): string | undefined {
-	const n = visibleTextSinceUser(branch);
-	return n >= MIN_CONTEXT_CHARS ? undefined : `You have written ${n} visible characters since the user's last message (thinking is hidden from the human). Print the content the human must read to decide (breakdown, list, spec, reasoning) as plain message text BEFORE this call, then call again.`;
-}

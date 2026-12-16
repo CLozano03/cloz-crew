@@ -28,4 +28,9 @@ timeout 2 "$S/panel.sh" --port $port2 >"$T/banner" 2>&1
 err=$("$S/panel.sh" --port $port 2>&1); rc=$?
 ok "busy port -> 1 line, --port hint, exit 1" '[ $rc = 1 ] && [ "$(echo "$err" | wc -l)" = 1 ] && echo "$err" | grep -q -- "--port"'
 ok "start banner" 'grep -q "cloz-panel: http://127.0.0.1:$port2 (Ctrl+C para parar)" "$T/banner"'
+err=$("$S/panel.sh" --port abc 2>&1); rc=$?
+ok "--port abc -> 1 line, exit 1, no traceback" '[ $rc = 1 ] && [ "$(echo "$err" | wc -l)" = 1 ] && ! echo "$err" | grep -q Traceback'
+# no browser: static check that body() renders {error} as a warning section
+H=$S/lib/panel.html
+ok "html: error shown as warning per section" 'grep -q "d&&d.error)return.<pre class=err>" "$H" && grep -q "catch(e){d={error:e.message}}" "$H"'
 exit $fail

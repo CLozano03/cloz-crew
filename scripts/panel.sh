@@ -45,7 +45,7 @@ a = sys.argv[1:]
 if a[:1] == ["--json"]:
     print(json.dumps(state(a[1] if len(a) > 1 else None))); sys.exit(0)
 port = 8765
-if a[:1] == ["--port"] and len(a) > 1: port = int(a[1])
+if a[:1] == ["--port"] and len(a) > 1: port = int(a[1]) if a[1].isdigit() else sys.exit("cloz-panel: puerto invalido %r; usa --port N (numero)" % a[1])
 elif a: sys.exit("usage: panel.sh [--port N] | --json [FEATURE]")
 
 class H(BaseHTTPRequestHandler):

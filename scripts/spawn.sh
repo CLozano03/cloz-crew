@@ -17,7 +17,8 @@ role=${1:-} skill=${2:-} id=${3:-} ticket=${4:-}
 # The tidy profile works on the repo itself, not on a ticket: the ticket argument is optional and defaults to the skill file.
 [ "$role" = tidy ] && [ $# -eq 3 ] && ticket="${CLOZ_SKILLS_DIR:-$HOME/.agents/skills}/$skill/SKILL.md" && set -- "$@" "$ticket"
 [ $# -ge 4 ] || { echo "usage: cloz-spawn <profile> <skill> <task-id> <ticket-file>" >&2; exit 2; }
-[ "$role" = tidy ] || "$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
+# explore takes a free-form brief (orchestrator research), not a ticket.
+case $role in tidy|explore) ;; *) false;; esac || "$here/scripts/ticket-check.sh" "$ticket" >&2 || exit 6
 # <task-id> may be the full ticket basename ("01-adapter-x"); herdr only accepts [a-z][a-z0-9_-]{0,31}, so derive the agent name.
 # Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
 agent=$(agent_name "$role-$id") # <profile>-<id>: the title says what kind of worker it is

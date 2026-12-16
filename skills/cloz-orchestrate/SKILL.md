@@ -38,6 +38,8 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 - Reports ≤15 lines (see `/cloz-worker-report`). Long data goes to state-dir files (`$CLOZ_DIR`), only paths travel in messages.
 - Deterministic work (list, wait, collect, install) is a script, not a model turn.
 - Use the cheapest profile that works (`cloz-profiles list`).
+- Don't investigate yourself: at most 2 own bash/read calls per topic, then delegate. Reading only (files, sessions, reports) → `bg_delegate` with `route {provider: anthropic, model: claude-sonnet-5-5}` (it inherits this conversation; no brief needed). Needs shell (git, tests, scripts) → write a ≤10-line brief (question, known facts, paths, answer format) to `$CLOZ_DIR/briefs/<id>.md` and `cloz-spawn explore research <id> <brief>`. Ask for ≤10 lines back: cause, evidence file:line, proposal.
+- Mechanical git work (commit, push) → `cloz-spawn tidy`, never by hand.
 - Repo piled up with WIP or stale branches: at session start run `cloz-tidy-check`. If it prints `NOTIFY HUMAN` (SUGGESTED), call `ask_user_question` with that payload in the SAME turn; only on "yes" run `cloz-spawn tidy cloz-tidy <id>` (no ticket needed). It inventories first and needs the human's approval before any commit, push or delete.
 
 ## Inbox triage

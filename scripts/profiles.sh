@@ -27,7 +27,7 @@ case "$cmd" in
     [ -n "$MODEL" ] && a="$a --model $MODEL"
     [ -n "$TOOLS" ] && a="$a --tools $TOOLS"
     if [ "$KIND" = pi ]; then
-      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions; a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"; [ "$CONTEXT" = 0 ] && a="$a -nc"
+      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions; a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"; o="${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}/npm/node_modules/@damngamerz/pi-otel/dist/index.js"; [ "$EXTENSIONS" = 0 ] && [ -f "$o" ] && a="$a -e $o"; [ "$CONTEXT" = 0 ] && a="$a -nc"  # pi-otel loads even with -ne, for Grafana
     else
       [ "$MCP" = 0 ] && a="$a --strict-mcp-config"
     fi

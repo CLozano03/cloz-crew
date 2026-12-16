@@ -16,7 +16,7 @@ runtime="$HOME/.cloz-pi/runtime/node_modules/.bin/pi"
 # `clozpi --print-env`: print the exports that make a plain `pi` in this shell behave as clozpi (used by cloz-spawn,
 # because herdr's `agent start --kind pi` runs the `pi` found on PATH).
 if [ "${1:-}" = --print-env ]; then
-  printf 'export PI_CODING_AGENT_DIR=%q\n' "$PI_CODING_AGENT_DIR"
+  printf 'export PI_CODING_AGENT_DIR=%q PI_BG_FEATURES=%q\n' "$PI_CODING_AGENT_DIR" "$PI_BG_FEATURES"
   [ -x "$runtime" ] && printf 'export PATH=%q:"$PATH"\n' "$(dirname "$runtime")"
   exit 0
 fi

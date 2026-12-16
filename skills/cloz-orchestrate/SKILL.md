@@ -30,6 +30,7 @@ You coordinate; you never implement. Unsure which skill fits → `/ask-matt`.
 - Decision forms: title 1 line, ≤3 lines context, 2–4 options of one sentence each, recommended option marked first.
 
 ## Forms (`ask_user_question`)
+- **Text first, form second: every `ask_user_question` call is preceded by visible text in the same message with the report/context the human needs to decide, even if short. Reasoning done only in thinking is invisible to the human.**
 - The human reads your message text; a long form can be unreadable. Anything they must read to decide (ticket breakdown, list, reasoning) goes as **plain text in your message BEFORE the call**, never inside the form. The form carries: question = 1 sentence, options = label + one-line description (≤160 chars), per-option detail in `preview`. The tool rejects calls that break this (`unreadable_form`): fix and re-send, do not shorten by dropping content.
 - **Fallback to plain text:** if the human says they cannot see the form, or the answer comes back empty, cancelled or as custom text saying so, do NOT re-send the form: repeat the question as plain text (numbered options, your recommendation first) and take their text answer. This is the only allowed exception to "never ask in prose"; go back to forms for the next question.
 

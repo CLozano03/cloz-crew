@@ -260,7 +260,7 @@ export default function askUserQuestion(pi: ExtensionAPI): void {
 			"When ask_user_question is available for a genuine human decision it represents, use it instead of asking in text.",
 			"Batch independent ordinary decisions as separate questions in one ask_user_question call, never one ask per decision.",
 			"Ordinary contextual approval of an action the human already understands needs no ask_user_question call and stays valid as text, never as a provider-owned consent answer.",
-			"Print any breakdown, list or reasoning the human must read as plain text in your message BEFORE the call: the human sees your text, not always a long form. Keep each question to one sentence and each option description to one line (at most 160 characters); detail goes in `preview`. Calls that break this are rejected.",
+			"Text first, form second: never call this tool without visible text in the same message giving the context to decide; thinking is hidden from the human. Print any breakdown, list or reasoning the human must read as plain text in your message BEFORE the call: the human sees your text, not always a long form. Keep each question to one sentence and each option description to one line (at most 160 characters); detail goes in `preview`. Calls that break this are rejected.",
 			"Keep each header a short chip of at most 16 characters and each option label at most 60 characters.",
 			"Add a preview to an option when the user needs to compare rich detail side-by-side with the options.",
 			"Set multiSelect when the choices are not mutually exclusive.",

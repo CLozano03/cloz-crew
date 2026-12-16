@@ -33,6 +33,15 @@ const source = (n: string) => (existsSync(join(USER, `${n}.conf`)) ? "user" : "r
 const load = (n: string): Profile => parse(readFileSync(join(source(n) === "user" ? USER : REPO, `${n}.conf`), "utf8"));
 const all = () => [...new Set([...names(USER), ...names(REPO)])].sort();
 const save = (n: string, p: Profile) => { mkdirSync(USER, { recursive: true }); writeFileSync(join(USER, `${n}.conf`), serialize(p)); };
+const OTHER = "Other (type it)";
+const DEFAULT_MODEL = "(default)";
+// Models pi can use right now (scoped set if configured, else all with auth), so nobody has to remember ids.
+async function pickModel(ctx: ExtensionContext): Promise<string | undefined> {
+	const scoped = ctx.scopedModels.map((s) => s.model);
+	const ids = [...new Set((scoped.length ? scoped : ctx.modelRegistry.getAvailable()).map((m) => m.id))].sort();
+	const pick = await ctx.ui.select("MODEL", [DEFAULT_MODEL, ...ids, OTHER]);
+	return pick === DEFAULT_MODEL ? "" : pick;
+}
 const label = (n: string) => { const p = load(n); return `${n.padEnd(12)} [${source(n)}]  ${(p.MODEL || "default").padEnd(20)} ${p.DESCRIPTION}`; };
 
 async function edit(ctx: ExtensionContext, n: string): Promise<void> {
@@ -42,9 +51,12 @@ async function edit(ctx: ExtensionContext, n: string): Promise<void> {
 		const pick = await ctx.ui.select(`Edit ${n} (saved to ${USER})`, [...rows, "Done"]);
 		if (!pick || pick === "Done") return;
 		const key = FIELDS[rows.indexOf(pick)]!;
-		const value = CHOICES[key]
+		let value = CHOICES[key]
 			? await ctx.ui.select(`${key}: ${HELP[key]}`, CHOICES[key]!)
-			: await ctx.ui.input(`${key}: ${HELP[key]}`, p[key] || "");
+			: key === "MODEL" && p.KIND === "pi"
+				? await pickModel(ctx)
+				: await ctx.ui.input(`${key}: ${HELP[key]}`, p[key] || "");
+		if (value === OTHER) value = await ctx.ui.input(`${key}: ${HELP[key]}`, p[key] || "");
 		if (value === undefined) continue;
 		save(n, { ...p, [key]: value.trim() });
 		ctx.ui.notify(`${n}: ${key}=${value.trim() || "(empty)"}`, "info");

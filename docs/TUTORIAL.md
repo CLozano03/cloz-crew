@@ -1,6 +1,6 @@
 # Tutorial: cómo se usa Cloz Crew
 
-Para quien no sabe todavía cómo se usa. Se hace en ~30 minutos, y la parte 3 es una práctica **segura**: no arranca agentes reales ni toca tus proyectos. Referencias: [GUIDE.md](GUIDE.md) (el detalle) y [REFERENCE.md](../skills/cloz-flow/REFERENCE.md) (formatos y errores).
+Para quien no sabe todavía cómo se usa. Se hace en ~30 minutos, y la parte 3 es una práctica **segura**: no arranca agentes reales ni toca tus proyectos. Referencias: [GUIDE.md](GUIDE.md) (el detalle) y [REFERENCE.md](REFERENCE.md) (formatos y errores).
 
 Hay una versión guiada: dile a clozpi `/cloz-tutorial`. Es un tour: el tutor ejecuta cada comando en un sandbox, te explica la salida línea a línea, y al final de cada lección te deja elegir el ritmo (siguiente / explica más / otro ejemplo / probar algo tuyo). No te hace preguntas salvo que pidas "ponme a prueba". Guarda tu progreso (`cloz-tutorial progress`) y puedes decir `estado`, `repite`, `salta a N` o `salir`. Todo corre en un sandbox propio (`cloz-tutorial setup|run|scenario|clean`): no lanza agentes reales ni toca tus proyectos.
 

@@ -1,7 +1,6 @@
 # Skills que carga clozpi interactivo por defecto (una por linea). Extra: clozpi --with a,b | todas: clozpi --all
 cloz-orchestrate
 cloz-plan
-cloz-flow
 cloz-worker-report
 cloz-tutorial
 cloz-grill-to-learn

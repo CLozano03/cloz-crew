@@ -1,0 +1,40 @@
+{
+  "extensions": [
+    "-builtin:codemode",
+    "-builtin:mcp"
+  ],
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-sonnet-5-5",
+  "compaction": {
+    "enabled": true
+  },
+  "hideThinkingBlock": true,
+  "defaultThinkingLevel": "low",
+  "packages": [
+    "__PI__",
+    "git:github.com/DietrichGebert/ponytail",
+    "npm:@damngamerz/pi-otel@0.2.3",
+    "npm:@dietrichgebert/ponytail",
+    "npm:billion-context",
+    "npm:pi-background-tasks",
+    "npm:pi-context-view",
+    "npm:pi-mcp-adapter",
+    "npm:modern-web-guidance",
+    "npm:@juicesharp/rpiv-ask-user-question"
+  ],
+  "modelThinkingLevels": {
+    "anthropic/claude-opus-5-5": "low",
+    "anthropic/claude-sonnet-5-5": "medium",
+    "anthropic/claude-haiku-5-5": "high"
+  },
+  "terminal": {
+    "clearOnShrink": true
+  },
+  "theme": "dark",
+  "steeringMode": "all",
+  "externalEditor": "vim",
+  "warnings": {
+    "anthropicExtraUsage": false
+  },
+  "cacheWarming": "idle"
+}

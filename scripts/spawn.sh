@@ -59,7 +59,7 @@ if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
   sdir="${CLOZ_SKILLS_DIR:-$HOME/.agents/skills}"
   case "$sdir" in *" "*) echo "skills dir has spaces ($sdir); set CLOZ_SKILLS_DIR to a path without spaces or CLOZ_ALL_SKILLS=1" >&2; exit 1;; esac
   # ponytail lives in the pi package dir, not in ~/.agents/skills: fall back there (CLOZ_PKG_SKILLS_DIR overrides).
-  pdir="${CLOZ_PKG_SKILLS_DIR:-$HOME/.cloz-pi/agent/git/github.com/DietrichGebert/ponytail/skills}"
+  pdir="${CLOZ_PKG_SKILLS_DIR:-$HOME/.pi/agent/git/github.com/DietrichGebert/ponytail/skills}"
   for n in "$skill" cloz-worker-report $extra_skills; do
     d=$sdir; [ -f "$d/$n/SKILL.md" ] || d=$pdir
     # profile skills are mandatory: a missing one fails the spawn instead of silently starting a weaker worker

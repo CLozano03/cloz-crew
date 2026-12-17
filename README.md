@@ -43,8 +43,8 @@ flowchart LR
 | I want to... | Read |
 |---|---|
 | Understand the idea and run a feature end to end | [docs/GUIDE.md](docs/GUIDE.md) |
-| Look up a command, file format or error | [skills/cloz-flow/REFERENCE.md](skills/cloz-flow/REFERENCE.md) |
-| Know what an agent must do when operating the flow | [skills/cloz-flow/SKILL.md](skills/cloz-flow/SKILL.md) |
+| Look up a command, file format or error | [docs/REFERENCE.md](docs/REFERENCE.md) |
+| Know what an agent must do when operating the flow | [skills/cloz-orchestrate/SKILL.md](skills/cloz-orchestrate/SKILL.md) |
 | Be taught interactively | `/cloz-tutorial` |
 | Use or change **clozpi** | [pi/README.md](pi/README.md) |
 | See what is copied from gentle-pi and how to update it | [pi/VENDORED.md](pi/VENDORED.md) |
@@ -57,7 +57,6 @@ flowchart LR
 | Skill | Who uses it | Purpose |
 |---|---|---|
 | `cloz-orchestrate` | orchestrator | The loop: decisions, tickets, spawn, await, route, close |
-| `cloz-flow` | orchestrator | Operator guide: preconditions, routing by STATUS, rules |
 | `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
 | `cloz-grill-to-learn` | you + agent | Design interview where you answer before seeing the recommendation |
 | `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
@@ -75,6 +74,7 @@ flowchart LR
 | `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `/to-tickets` and `spec.md` must exist (`cloz-spawn` exit 6). Report and policy gates in `cloz-finish`: [docs/GATES.md](docs/GATES.md) |
 | `cloz-tutorial ...` | Sandbox and progress behind `/cloz-tutorial` (guided tour) |
 | `cloz-status [feature\|dir]` | 3-line human summary of a feature, built from existing state |
+| `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker progress log; the last line shows in `cloz-status` and `cloz-panel` |
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
 | `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |
@@ -99,7 +99,7 @@ Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on s
 
 ## Known limits
 
-- The `verify` role, the BLOCKED → form → answer path and `cloz-send` delivery are **not tested end to end**.
+- The `verify` role is **not tested end to end**. The BLOCKED → form → answer → mailbox path is covered with a mocked herdr (`tests/blocked-path.test.sh`); real herdr and a live pi worker are not.
 - The flow relies on skills outside this repo: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/code-review`.
 - `cloz-usage-now` reads Anthropic's undocumented usage endpoint; the gate falls back when it fails. `LIMIT` is calibrated from few data points; `cloz-usage-log report` collects more.
 - `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.

@@ -50,5 +50,12 @@ rm -f "$CLOZ_HOME"/queue/*.json; "$S/decide.sh" answer "$("$S/decide.sh" list | 
 out=$("$S/status.sh" "$I")
 ok "all done -> code-review hint"           'echo "$out" | grep -q "4/4 listos" && echo "$out" | grep -q "Siguiente: todo listo"'
 
+"$S/progress.sh" 02-x EMPIEZO "a"; "$S/progress.sh" 02-x SIGO "step two"
+ok "progress appends dated lines"           '[ "$(wc -l < "$CLOZ_DIR/log/02-x.log")" = 2 ] && tail -1 "$CLOZ_DIR/log/02-x.log" | grep -Eq "^[0-9:]{5} SIGO step two$"'
+ok "progress rejects a bad state"           '! "$S/progress.sh" 02-x NOPE x 2>/dev/null'
+ok "--json shows the last line"            '"$S/status.sh" "$I" --json | jq -e "(.tickets[]|select(.ticket|startswith(\"02\"))|.last)|test(\"SIGO step two\")" >/dev/null'
+ok "--detail shows the last line"          'o=$("$S/status.sh" "$I" --detail); echo "$o" | grep -q "SIGO step two"'
+ok "no log -> last is null"                 '"$S/status.sh" "$I" --json | jq -e "(.tickets[]|select(.ticket|startswith(\"01\"))|.last)==null" >/dev/null'
+
 ok "no issues dir -> exit 2"                '"$S/status.sh" "$T/nope" 2>/dev/null; [ $? = 2 ]'
 exit $fail

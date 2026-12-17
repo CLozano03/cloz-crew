@@ -14,24 +14,20 @@ s=~/.claude/settings.json; [ -f "$s" ] || echo '{}' > "$s"
 jq --slurpfile a "$here/config/claude-allow.json" '.permissions.allow=((.permissions.allow//[])+$a[0]|unique)' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
 # Merge allowed directories (config/claude-dirs.json + git repos in ~) so Claude Code does not prompt for them. ~ expands at install time.
 "$here/scripts/claude-dirs.sh" "$s"
-# Personal pi harness launcher: `clozpi` (own config dir ~/.cloz-pi/agent).
+# Personal pi harness launcher: `clozpi` (own config dir ~/.pi/agent).
 ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
 npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
-# ponytail (lightweight pi package) in clozpi's settings.json: workers inherit it via PI_CODING_AGENT_DIR.
-s_pi=~/.cloz-pi/agent/settings.json
-[ -f "$s_pi" ] && jq '.packages=((.packages//[])+["git:github.com/DietrichGebert/ponytail"]|unique)' "$s_pi" > "$s_pi.tmp" && mv "$s_pi.tmp" "$s_pi"
-# Background shell jobs (bg_run/bg_status): long commands run detached so the model stays free to answer. See docs/STEERING.md.
-PI_CODING_AGENT_DIR=~/.cloz-pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install npm:pi-background-tasks
-# /context: context-window usage by category + hidden injections (system prompt, tool defs).
-PI_CODING_AGENT_DIR=~/.cloz-pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install npm:pi-context-view
+# First run of clozpi seeds ~/.pi/agent/settings.json from pi/config/settings.default.json; then install every package it lists
+# (ponytail, bili, otel, mcp-adapter, bg-tasks, context-view...). Extensions of this repo load from pi/ (package "pi" in that file).
+"$here/pi/bin/clozpi" --print-env >/dev/null
+for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.json); do
+  PI_CODING_AGENT_DIR=~/.pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"
+done
+# Herdr sidebar status (working/blocked/idle): herdr's own pi bridge.
+command -v herdr >/dev/null && herdr integration install pi || true
 # Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
 # Installed on disk only; pi/extensions/vim.ts loads it (a package would fight over the single editor slot).
-npm install --silent --prefix ~/.cloz-pi/agent/npm @jadelclemens/pi-vim
-# Herdr sidebar status (working/blocked/idle) for clozpi: herdr's pi bridge only lives in ~/.pi/agent, copy it here.
-if [ -f ~/.pi/agent/extensions/herdr-agent-state.ts ]; then
-  mkdir -p ~/.cloz-pi/agent/extensions
-  cp ~/.pi/agent/extensions/herdr-agent-state.ts ~/.cloz-pi/agent/extensions/herdr-agent-state.ts
-fi
+npm install --silent --prefix ~/.pi/agent/npm @jadelclemens/pi-vim
 # Local decision model (jevos): free, no provider. Downloads ~650 MB once; set CLOZ_SKIP_JEVOS=1 to skip.
 "$here/scripts/jevos.sh" install

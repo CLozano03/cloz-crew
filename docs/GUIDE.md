@@ -1,6 +1,6 @@
 # Cloz Crew guide
 
-Walkthrough from zero to a finished feature. Exact formats and error tables are in [REFERENCE.md](../skills/cloz-flow/REFERENCE.md). New and want to practice first? [TUTORIAL.md](TUTORIAL.md) (Spanish, with a safe sandbox).
+Walkthrough from zero to a finished feature. Exact formats and error tables are in [REFERENCE.md](REFERENCE.md). New and want to practice first? [TUTORIAL.md](TUTORIAL.md) (Spanish, with a safe sandbox).
 
 ## 1. Mental model
 
@@ -120,7 +120,7 @@ Queue commands:
 | `cloz-spawn --queue` (= `cloz-queue list`) | Lists queued spawns: id, profile, skill, project, reason |
 | `cloz-spawn --drain` (= `cloz-queue drain`) | Launches queued spawns oldest first, stops at the first gate that still blocks; drops entries whose ticket file is gone |
 
-Nothing drains by itself: run `--drain` (or let the orchestrator) after the limit resets. Details: [REFERENCE.md](../skills/cloz-flow/REFERENCE.md#commands).
+Nothing drains by itself: run `--drain` (or let the orchestrator) after the limit resets. Details: [REFERENCE.md](REFERENCE.md#commands).
 
 ## 4. Decisions
 
@@ -172,7 +172,7 @@ The inbox is global: decisions from every project and agent land in one list.
 
 ## 5. Budget, quotas, queue, live usage
 
-Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.config/cloz/budget.conf`. Key names and formats: [REFERENCE.md](../skills/cloz-flow/REFERENCE.md#commands).
+Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.config/cloz/budget.conf`. Key names and formats: [REFERENCE.md](REFERENCE.md#commands).
 
 | Command | Shows / does | Gate |
 |---|---|---|
@@ -253,7 +253,7 @@ One skill and one ticket per worker. Reports 15 lines or fewer. Send paths, neve
 
 ## 10. Troubleshooting
 
-See the table in [REFERENCE.md](../skills/cloz-flow/REFERENCE.md#troubleshooting). Most common: not inside herdr (`HERDR_ENV` must be `1`) and command not found (run `~/cloz-crew/install.sh`).
+See the table in [REFERENCE.md](REFERENCE.md#troubleshooting). Most common: not inside herdr (`HERDR_ENV` must be `1`) and command not found (run `~/cloz-crew/install.sh`).
 
 ## 11. Where state lives
 
@@ -272,6 +272,6 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 | `~/.local/state/cloz/usage.jsonl` | `cloz-await` (via `usage-log record`) | Per-worker cost row | Append-only. Path is `CLOZ_USAGE_LOG`, not `CLOZ_HOME` |
 | `$S/journal.md` | unverified: no script writes it | Read by `cloz-start` (last 15 lines) | n/a |
 
-Not in `$S`: `~/.config/cloz/budget.conf` and `~/.config/cloz/profiles/` (your config), `~/.cloz-pi/agent/` (clozpi sessions, `auth.json`, `usage.json`).
+Not in `$S`: `~/.config/cloz/budget.conf` and `~/.config/cloz/profiles/` (your config), `~/.pi/agent/` (clozpi sessions, `auth.json`, `usage.json`).
 
 Next: run `/cloz-tutorial` to practice with safe commands, or `/cloz-orchestrate <idea>` for the real thing.

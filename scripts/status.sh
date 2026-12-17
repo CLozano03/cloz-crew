@@ -46,6 +46,7 @@ worker_state() {
   done
   echo "NONE -"; }
 
+last() { tail -1 "$CLOZ_DIR/log/$1.log" 2>/dev/null || true; } # worker's latest progress line (cloz-progress)
 declare -A state nn blockers
 order=()
 for f in "$dir"/[0-9]*.md; do
@@ -77,13 +78,13 @@ if [ "$dec" = none ]; then ndec=0 nurg=0; else ndec=$(echo "$dec" | wc -l); nurg
 total=${#order[@]}; done_n=$(cnt DONE)
 case $mode in
 json)
-  for b in "${order[@]}"; do jq -cn --arg t "$b" --arg s "${state[$b]}" --arg w "${worker[$b]}" --arg bl "${blockers[$b]}" \
-    '{ticket:$t,state:$s,worker:(if $w=="-" then null else $w end),blocked_by:($bl|split(" ")|map(select(length>0)))}'; done \
+  for b in "${order[@]}"; do jq -cn --arg t "$b" --arg s "${state[$b]}" --arg w "${worker[$b]}" --arg bl "${blockers[$b]}" --arg l "$(last "${worker[$b]}")" \
+    '{ticket:$t,state:$s,worker:(if $w=="-" then null else $w end),last:(if $l=="" then null else $l end),blocked_by:($bl|split(" ")|map(select(length>0)))}'; done \
     | jq -sc --argjson d "$done_n" --argjson n "$total" --argjson dec "$ndec" --argjson urg "$nurg" \
       '{done:$d,total:$n,open_decisions:$dec,urgent_decisions:$urg,tickets:.}';;
 detail)
   for b in "${order[@]}"; do
-    printf '%s\t%s\t%s\t%s\n' "$b" "${state[$b]}" "${worker[$b]}" "${blockers[$b]:+blocked-by: ${blockers[$b]}}"; done | column -t -s $'\t'
+    printf '%s\t%s\t%s\t%s\n' "$b" "${state[$b]}" "${worker[$b]}" "${blockers[$b]:+blocked-by: ${blockers[$b]}}$(last "${worker[$b]}")"; done | column -t -s $'\t'
   echo "open decisions: $ndec ($nurg urgent)";;
 *)
   parts=("$done_n/$total listos")

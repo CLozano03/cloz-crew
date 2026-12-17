@@ -7,7 +7,7 @@
 # so one worker's delta is noisy; tokens are exact per worker. Over many rows, tokens vs. %-delta calibrates LIMIT.
 set -euo pipefail
 LOG="${CLOZ_USAGE_LOG:-$HOME/.local/state/cloz/usage.jsonl}"
-PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}"
+PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 snap() { # {"at":ms,"p5h":n,"p7d":n,"age_s":n}; nulls if unknown
   jq -c --argjson now "$(date +%s%3N)" '{p5h:(.windows[]?|select(.label|test("hour"))|.percent), p7d:(.windows[]?|select(.label|test("day"))|.percent), age_s:(($now-.at)/1000|floor)}' \
     "$PI_DIR/usage.json" 2>/dev/null || echo '{"p5h":null,"p7d":null,"age_s":null}'; }

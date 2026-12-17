@@ -4,7 +4,7 @@
 # Cached ~60s so gates can call it freely. Callers must treat failure as "unknown" and fall back (budget.sh does).
 set -euo pipefail
 S="${CLOZ_HOME:-$HOME/.local/state/cloz}"; mkdir -p "$S"; C="$S/usage-live.json"
-PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}"; max=${1:-60}; now=$(date +%s)
+PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"; max=${1:-60}; now=$(date +%s)
 if [ -s "$C" ] && [ $((now - $(stat -c %Y "$C"))) -lt "$max" ]; then cat "$C"; exit 0; fi
 tok=$(jq -r --argjson n "$(date +%s%3N)" '.anthropic | select(.expires > $n) | .access // empty' "$PI_DIR/auth.json" 2>/dev/null) || true
 [ -n "$tok" ] || exit 1

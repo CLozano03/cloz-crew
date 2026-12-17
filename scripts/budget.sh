@@ -9,7 +9,7 @@ _bp=${BLOCK_PCT:-}; _b7=${BLOCK_PCT_7D:-}
 . ~/.config/cloz/budget.conf
 [ -z "$_bp" ] || BLOCK_PCT=$_bp; [ -z "$_b7" ] || BLOCK_PCT_7D=$_b7  # env overrides the conf
 BLOCK_PCT=${BLOCK_PCT:-90}; BLOCK_PCT_7D=${BLOCK_PCT_7D:-95}; USAGE_MAX_AGE_MIN=${USAGE_MAX_AGE_MIN:-30}
-PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}"
+PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 since=$(date -u -d "-${WINDOW_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)
 mm=$((WINDOW_HOURS*60+5))
 # Normalise both log formats to {id, ts, model, in, cw, cr, out}, de-duplicate by id, weight, sum.

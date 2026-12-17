@@ -10,11 +10,11 @@ Effort: S / M / L. Status: shipped, decided, proposal, not doing.
 |---|------|-----|--------|--------|
 | 1 | Local decision model | Free classifier for stale/triage checks, no API key. §6 | S | **shipped**: `scripts/jevos.sh`, `config/jevos.service` (not yet wired into any other script) |
 | 2 | Spawn quotas and queue | Cap runaway spawns. §3 | S | **shipped**: `scripts/quota.sh`, `scripts/queue.sh` |
-| 3 | Per-ticket state + `cloz-board` view | State is spread over 6 places, no single view. §5 | M | **decided** (see below), not built |
+| 3 | Per-ticket state + `cloz-board` view | State is spread over 6 places, no single view. §5 | M | **shipped as view**: `scripts/status.sh` + `cloz-panel` render it (no separate `cloz-board`) |
 | 3b | `cloz-status`: 3-line human summary read from existing state | Orchestrator wrote summaries in prose and overloaded the human. | S | **shipped**: `scripts/status.sh`, `tests/status.test.sh`. First slice of #3 (view only; the per-ticket state files and worker log are still not built) |
 | 3c | Ticket gate + `cloz-plan` wrapper skill | Matt's planning skills are model-invisible, so tickets were improvised. | S | **shipped**: `scripts/ticket-check.sh`, gate in `scripts/spawn.sh`, `skills/cloz-plan/`, `tests/ticket-check.test.sh` |
 | 3d | Guided tutor tour with sandbox script, human sets the pace | The static tutorial was a wall of text; a live tour in a sandbox, with a menu per lesson, is easier to follow. | S | **shipped**: `skills/cloz-tutorial/` (`SKILL.md`, `LESSONS.md`), `scripts/tutorial.sh`, `tests/tutorial.test.sh` |
-| 4 | Intermediate status line | Live progress (`EMPIEZO/SIGO/ESPERO/TERMINADA`). Needs 3. | S | **decided** as part of 3 |
+| 4 | Intermediate status line | Live progress (`EMPIEZO/SIGO/ESPERO/TERMINADA`). | S | **shipped**: `scripts/progress.sh`, last line in `status.sh` (and so `cloz-panel`) |
 | 5 | Stale-decision sweep by script | Decisions outlive their worker. §6 | S | **decided**; `decide.sh sweep` only handles expiry today |
 | 6 | Decision survey format | Short why + example per question, batches ≤4. §4 #7 | S | **decided**; `decide.sh new` has no `--why`/`--example` yet |
 | 7 | Per-role permission hooks | No enforcement by role. §4 #1 | S | **shipped** (`DENY=` in profiles, enforced by the guard) |
@@ -25,7 +25,7 @@ Effort: S / M / L. Status: shipped, decided, proposal, not doing.
 | 12 | Triage in batches | Idea queue + survey. §4 #7 | M | proposal |
 | 13 | Persistent "brain" session | Only one-shot workers today. §4 #8 | L | proposal |
 | 14 | Web research tooling | See open questions. | M | proposal |
-| 15 | Slack, night train, panel, tmux-name permissions, domain skills | See below. | n/a | **not doing** |
+| 15 | Slack, night train, tmux-name permissions, domain skills (panel shipped: `scripts/panel.sh`) | See below. | n/a | **not doing** |
 
 ## Decided
 

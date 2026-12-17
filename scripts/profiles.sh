@@ -9,7 +9,7 @@ find_profile() { # prints path, user dir first
   for d in "$user" "$here/profiles"; do [ -f "$d/$1.conf" ] && { echo "$d/$1.conf"; return 0; }; done; return 1; }
 names() { { ls "$user" 2>/dev/null; ls "$here/profiles" 2>/dev/null; } | grep '\.conf$' | sed 's/\.conf$//' | sort -u; }
 load() { # load <name> in current shell with defaults
-  DESCRIPTION="" KIND=pi MODEL="" TOOLS="" MCP=1 EXTENSIONS=1 CONTEXT=1 SKILLS="" DENY=""
+  DESCRIPTION="" KIND=pi MODEL="" TOOLS="" MCP=1 EXTENSIONS=1 CONTEXT=1 SKILLS="" DENY="" EXTRA_EXT=""
   # shellcheck disable=SC1090
   . "$(find_profile "$1")"
   local d; for d in ${DENY//,/ }; do case $d in push|merge|send) ;; *) echo "profile $1: unknown DENY '$d' (allowed: push,merge,send)" >&2; return 1;; esac; done; }
@@ -28,7 +28,7 @@ case "$cmd" in
     [ -n "$MODEL" ] && a="$a --model $MODEL"
     [ -n "$TOOLS" ] && a="$a --tools $TOOLS"
     if [ "$KIND" = pi ]; then
-      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions; a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"; o="${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}/npm/node_modules/@damngamerz/pi-otel/dist/index.js"; [ "$EXTENSIONS" = 0 ] && [ -f "$o" ] && a="$a -e $o"; [ "$CONTEXT" = 0 ] && a="$a -nc"  # pi-otel loads even with -ne, for Grafana
+      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions; a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"; for e in $EXTRA_EXT; do a="$a -e $e"; done; o="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@damngamerz/pi-otel/dist/index.js"; [ "$EXTENSIONS" = 0 ] && [ -f "$o" ] && a="$a -e $o"; [ "$CONTEXT" = 0 ] && a="$a -nc"  # pi-otel loads even with -ne, for Grafana
     else
       [ "$MCP" = 0 ] && a="$a --strict-mcp-config"
     fi

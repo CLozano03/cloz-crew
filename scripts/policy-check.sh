@@ -42,7 +42,7 @@ fi
 # worker commands: bash tool calls of the worker's pi session. The session is the one whose FIRST user message starts with
 # "<skill" and names inbox/<id>.md (same mapping as usage-log.sh). None found = report text only.
 cmds=
-for sf in $(grep -rl "inbox/$id.md" "${PI_CODING_AGENT_DIR:-$HOME/.cloz-pi/agent}/sessions" 2>/dev/null); do
+for sf in $(grep -rl "inbox/$id.md" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/sessions" 2>/dev/null); do
   first=$(jq -rs '[.[]|select(.message.role=="user")][0]|.message.content|if type=="array" then map(.text//"")|join("") else . end' "$sf" 2>/dev/null)
   case "$first" in "<skill"*"inbox/$id.md"*)
     cmds=$(jq -r 'select(.message.role=="assistant")|.message.content[]?|select(.type=="toolCall" and .name=="bash")|.arguments.command//empty' "$sf" 2>/dev/null)

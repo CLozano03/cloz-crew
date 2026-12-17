@@ -9,7 +9,6 @@ up="${GENTLE_PI_DIR:-$(ls -d "$HOME"/.gentle-shell/versions/*/node_modules/gentl
 # vendored file (relative to pi/) -> upstream file (relative to gentle-pi/)
 pairs() {
   (cd "$here" && find lib/vendor/gentle-pi -name '*.ts' | sort) | while read -r f; do echo "$f lib/${f#lib/vendor/gentle-pi/}"; done
-  echo "extensions/ask-user-question.ts extensions/ask-user-question.ts"
 }
 if [ $# -ge 1 ]; then
   while read -r mine theirs; do [ "$mine" = "$1" ] && exec diff -u "$up/$theirs" "$here/$mine"; done < <(pairs)

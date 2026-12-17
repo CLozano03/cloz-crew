@@ -12,7 +12,7 @@ clozpi
 
 | Thing | Where |
 |---|---|
-| Config, sessions, settings | `~/.cloz-pi/agent` (separate from `~/.pi/agent`; only the login `auth.json` is shared) |
+| Config, sessions, settings | `~/.pi/agent` (shared with plain `pi`; `~/.cloz-pi/agent` is a symlink to it) |
 | pi runtime | `~/.cloz-pi/runtime` (pi 1.8.0), independent of gentle-shell's pi |
 | Keybindings | `config/keybindings.json` (linked into the config dir); `/hotkeys` shows what is active |
 | Print the env a plain `pi` needs to behave as clozpi | `clozpi --print-env` (used by `cloz-spawn`) |
@@ -26,7 +26,7 @@ clozpi
 | `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel. Shows the last reading at once; `r` refreshes live (same endpoint and cache as `cloz-budget`), and it refreshes by itself on open if the reading is over 5 min old | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
 | Asks before destructive commands and writes to sensitive paths | `extensions/guard.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
 | `rm` on safe paths (inside cwd, `/tmp`, `node_modules`, `dist`, `build`) is not confirmed; override with `CLOZ_RM_SAFE=/tmp:node_modules:dist:build` (absolute = root, else dir name) | `lib/safe-rm.ts` |
-| Structured questions to the user, with Vim keys | `extensions/ask-user-question.ts`, `lib/vendor/gentle-pi/questionnaire/` |
+| Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`) |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
 
 Keys we changed: `Ctrl+P` / `Ctrl+N` browse prompt history, `Alt+U` opens usage. Everything else is in `config/keybindings.json`.

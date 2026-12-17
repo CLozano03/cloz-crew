@@ -68,6 +68,14 @@ if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
   done
   skill_flags=" -ns$skill_flags"
 fi
+# Worktree per worker (scripts/wt.sh): a worker that can edit runs on its own branch of feat/<feature>, so the policy gate sees only ITS
+# diff. Feature = the ticket's .scratch/<feature>/ dir; no such ticket (tidy, explore, CLOZ_ANY_TICKET briefs) = the main checkout.
+ro=0; case ",$p_tools," in *,edit,*) ;; *) ro=1;; esac # profile without the edit tool: guard limits its writes to notes/reports
+wt=""; tk=$(realpath "$ticket" 2>/dev/null || echo "$ticket")
+if { [ "$kind" != pi ] || [ $ro = 0 ]; } && [ "${CLOZ_NO_WT:-0}" != 1 ] && [[ $tk == */.scratch/*/issues/* ]]; then
+  feature=${tk#*/.scratch/}; feature=${feature%%/*}; ticket=$tk # .scratch is untracked: the worker reads it by absolute path
+  wt=$("$here/scripts/wt.sh" new "$feature" "$id") || { echo "could not create worktree for $id" >&2; exit 1; }
+fi
 # Placement (workspace per project, tab worker-<profile>, pane cap) is deterministic: scripts/place.sh.
 pane=$("$here/scripts/place.sh" "$root" "$role" "${CLOZ_WORKSPACE:-}") || { echo "could not place worker $id in herdr" >&2; exit 1; }
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
@@ -79,12 +87,14 @@ trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
 slash="/$skill" report="/cloz-worker-report"
-ro=0; case ",$p_tools," in *,edit,*) ;; *) ro=1;; esac # profile without the edit tool: guard limits its writes to notes/reports
+[ -z "$wt" ] || herdr pane run "$pane" "cd $(printf %q "$wt")" >/dev/null
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
   herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q OTEL_SERVICE_NAME=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
+# A previous run of this id leaves a `done` agent with the same name (herdr has no agent close): free the name by renaming it, else wait never sees idle.
+herdr agent get "$agent" >/dev/null 2>&1 && herdr agent rename "$agent" "old$(date +%s)" >/dev/null 2>&1
 # shellcheck disable=SC2086
 start_out=$(herdr agent start "$agent" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
 herdr agent wait "$agent" --until idle --timeout 60000 >/dev/null || { echo "worker $id (agent $agent) did not become idle in 60s. start output: $start_out" >&2; exit 1; }

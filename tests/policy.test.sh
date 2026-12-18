@@ -3,6 +3,7 @@
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); S=$R/scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
+export CLOZ_SPAWN_CMD=/bin/true # finish.sh auto-review must not open real herdr panes (leaked a "repo" workspace)
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 for h in skip-spec edit-outside-ticket-scope flow-state-in-repo destroy-data force-push secrets git-state; do
   ok "rule file exists: $h" "[ -f '$R/rules/$h.rule' ]"; done
@@ -85,4 +86,11 @@ printf 'STATUS: DONE\nCHECKS: ok\nNOTES: AKIAIOSFODNN7EXAMPLE\n' > "$CLOZ_DIR/in
 out=$("$S/finish.sh" 01-t 2>&1)
 ok "finish.sh: violation -> BLOCKED (policy) + NOTIFY" 'echo "$out" | grep -q "BLOCKED (policy: policy violation" && echo "$out" | grep -q "^NOTIFY HUMAN"'
 ok "finish.sh: report not deleted" '[ -s "$CLOZ_DIR/inbox/01-t.md" ]'
+# worktree worker: orchestrator's dirty files are NOT the worker's; only its own edits count
+echo dirty > orchestrator-wip.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/02-w"
+cp .scratch/f/issues/01-t.md .scratch/f/issues/02-w.md; printf 'STATUS: DONE\nCHECKS: x\n' > "$CLOZ_DIR/inbox/02-w.md"
+p=$("$S/wt.sh" new f 02-w); echo ok > "$p/src/b.txt"
+ok "worktree: orchestrator WIP is not blamed on the worker" '"$S/policy-check.sh" 02-w >/dev/null'
+echo oops > "$p/outside.txt"
+ok "worktree: worker edit outside Scope is still caught" 'o=$("$S/policy-check.sh" 02-w); echo "$o" | grep -q "outside.txt not in Scope"'
 exit $fail

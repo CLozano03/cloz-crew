@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# dream.sh collect [days] | spawn [days] | approve <patch> -> out-of-band memory consolidation ("dreaming", docs/explore/dreaming-memoria-agentes.md)
+# dream.sh due | collect [days] | spawn [days] | approve <patch> -> out-of-band memory consolidation ("dreaming", docs/explore/dreaming-memoria-agentes.md)
+#   due      exit 0 if no dream ran in the last 24h (spawn stamps $CLOZ_DIR/dream/last); cloz-start prints DREAM DUE from it
 #   collect  digest of the last N days (default 7): recurring tool errors from this repo's pi sessions + FAIL/BLOCKED inbox reports
 #            -> $CLOZ_DIR/dream/digest.md (counts + evidence session files; never edits anything)
 #   spawn    collect, then launch ONE explore worker (skill cloz-dream) that writes a unified diff to $CLOZ_DIR/dream/proposal.patch
@@ -22,6 +23,7 @@ collect() { local days=${1:-7} sdir out="$D/digest.md"
     grep -lE '^STATUS: *(FAIL|BLOCKED)' "$CLOZ_DIR"/inbox/*.md 2>/dev/null | while read -r r; do echo "- $r: $(grep -m1 -E '^NOTES:' "$r" | cut -c1-200)"; done || true
   } > "$out"; echo "$out"; }
 case $cmd in
+  due) [ -z "$(find "$D/last" -mmin -1440 2>/dev/null)" ] ;;
   collect) collect "${1:-7}" ;;
   spawn) d=$(collect "${1:-7}"); b="$D/brief.md"
     cat > "$b" <<B
@@ -30,6 +32,7 @@ Digest (read it first): $d
 Write your proposal as a unified diff against files of this repo (AGENTS.md, skills/, rules/) to: $D/proposal.patch
 Every hunk needs evidence from the digest. Do not apply it. Report with STATUS: DONE and the patch path in EVIDENCE.
 B
+    touch "$D/last"
     CLOZ_ANY_TICKET=1 exec "$here/spawn.sh" explore cloz-dream "dream-$(date +%m%d%H%M)" "$b" ;;
   approve) p=${1:?usage: dream.sh approve <patch>}; [ -s "$p" ] || { echo "empty or missing patch: $p" >&2; exit 1; }
     git -C "$root" apply --check "$p" || { echo "patch does not apply cleanly: $p" >&2; exit 1; }

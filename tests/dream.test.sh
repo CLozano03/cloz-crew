@@ -9,4 +9,6 @@ for n in 1 2; do echo '{"message":{"role":"toolResult","toolName":"bash","isErro
 out=$("$S/dream.sh" collect 7); ck "counts repeats" "$(grep -c -- '- 2× bash: boom' "$out")" 1
 echo hi > f; git add f; git -c user.email=a@b -c user.name=n commit -qm i
 echo "garbage" > bad.patch; "$S/dream.sh" approve bad.patch >/dev/null 2>&1; ck "bad patch rejected" "$?" 1
+"$S/dream.sh" due; ck "due when never ran" "$?" 0
+mkdir -p "$(. "$S/lib.sh" >/dev/null; echo "$CLOZ_DIR")/dream"; touch "$(. "$S/lib.sh" >/dev/null; echo "$CLOZ_DIR")/dream/last"; "$S/dream.sh" due; ck "not due after stamp" "$?" 1
 exit $fail

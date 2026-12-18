@@ -7,7 +7,7 @@ Walkthrough from zero to a finished feature. Exact formats and error tables are 
 - **Orchestrator**: the one agent you talk to (one herdr tab). It never implements.
 - **Worker**: a fresh agent in its own herdr pane, started with **one skill and one ticket path**. It writes a short report and stops.
 - **Workers tab**: each project has its own herdr workspace (label = project dir name; reused if it exists, created otherwise). `cloz-spawn` puts every worker of a project in that workspace's `worker-<profile>` tab (one per profile, max 4 panes then `-2`) (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-await` closes a pane once its report is read.
-- **Ticket**: a file a stranger could execute alone (made by `/to-tickets`, stored in `.scratch/<feature>/issues/`).
+- **Ticket**: a file a stranger could execute alone (made by `cloz-tickets` inside `/cloz-plan`, stored in `.scratch/<feature>/issues/`).
 - **State** lives outside your repo (see [section 11](#11-where-state-lives)) so project trees stay clean.
 
 Workers are not "personalities". The skill defines what they do; the **profile** only picks the CLI, model, tools and which skills load.
@@ -19,14 +19,14 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 | Profile | CLI / model | Skills loaded (`SKILLS`) | Use for |
 |---|---|---|---|
 | `explore` | pi (clozpi), haiku | `research` | Read-only exploration and research |
-| `implement` | pi (clozpi), sonnet | `implement`, `tdd`, `ponytail` | Building a ticket (edits code, runs tests) |
+| `implement` | pi (clozpi), sonnet | `cloz-implement`, `tdd`, `ponytail` | Building a ticket (edits code, runs tests) |
 | `review` | pi (clozpi), sonnet | `code-review` | Reviewing changes |
 | `verify` | pi (clozpi), sonnet | `diagnosing-bugs` | Running checks, reporting evidence |
 | `tidy` | pi (clozpi), sonnet | `cloz-tidy`, `work-unit-commits`, `resolving-merge-conflicts` | Git cleanup: inventory, then commits/push/branch deletes after your approval |
 | `triage` | pi (clozpi), haiku | none | Inbox triage; never closes or approves |
 | `docs` | pi (clozpi), sonnet | `writing-for-agents`, `domain-modeling` | Writes or updates documentation only |
 | `security` | pi (clozpi), sonnet | `code-review` | Read-only review of secrets, permissions, risky patterns |
-| `migrate` | pi (clozpi), haiku | `implement` | Mechanical repetitive changes (renames, bumps, codemods) |
+| `migrate` | pi (clozpi), haiku | `cloz-implement` | Mechanical repetitive changes (renames, bumps, codemods) |
 
 Workers are named `<profile>-<task-id>` in herdr (e.g. `implement-03-login`, cut to 32 chars); `cloz-spawn` records the name in `$CLOZ_DIR/agents/<id>`, and `cloz-send`, `cloz-decide`, `cloz-status` look it up from the task-id.
 
@@ -51,19 +51,19 @@ Hard limits: current repo only; never the default branch history or other people
 
 **Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit) scored by the local model (`cloz-jevos`, see `docs/DECISION-MODEL.md`; score unmeasured). At P >= 0.7 (`THRESHOLD=`) it prints `SUGGESTED`. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section. Without the model it prints the counts only.
 
-Known gap: `cloz-spawn` still requires a valid `/to-tickets` ticket plus `spec.md` (exit 6), so a tidy run needs a minimal ticket for now.
+Known gap: `cloz-spawn` still requires a valid `cloz-tickets` ticket plus `spec.md` (exit 6), so a tidy run needs a minimal ticket for now.
 
 ## 3. A feature end to end
 
 | Step | Who | Command or skill | Result |
 |---|---|---|---|
 | 1. Idea | you | `/cloz-orchestrate "add X"` | Orchestrator starts its loop |
-| 2. Grill | orchestrator + you | `/grill-with-docs` | Open questions arrive as one form |
-| 3. Spec and tickets | orchestrator | `/cloz-plan` (reads grill-with-docs, to-spec, to-tickets by path, then `cloz-ticket-check`) | Tickets with blocking edges, verified |
+| 2. Grill | orchestrator + you | `grilling` + `domain-modeling` (first step of `/cloz-plan`) | Open questions arrive as one form |
+| 3. Spec and tickets | orchestrator | `/cloz-plan` (`cloz-spec` → `cloz-tickets` → `cloz-ticket-check`; each step printed, approved by form, then `cloz-phase approve`) | Tickets with blocking edges, verified |
 | 4. Spawn | orchestrator | `cloz-spawn implement implement t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Await | orchestrator | `cloz-await t01 t02` | Prints each report, closes panes |
 | 6. Route | orchestrator | by STATUS (below) | Next ticket, fix hint, or form |
-| 7. Close | orchestrator | `/code-review`, then report | 10 lines or fewer |
+| 7. Close | orchestrator | `code-review`, then report | 10 lines or fewer |
 
 Independent tickets are spawned together (parallel panes). A ticket waits until all its blockers are DONE.
 
@@ -106,12 +106,12 @@ Details: a normal spawn that hits the budget (3) or quota (5) gate is queued and
 
 Since the brief gate it also requires `.scratch/<feature>/spec.md` (exit 6 without it); `cloz-finish` blocks reports without a valid `STATUS:` or DONE evidence, and policy hits (exit 7 from `scripts/policy-check.sh`) become BLOCKED by policy. Details, rule format and bypass: [GATES.md](GATES.md).
 
-Why: Matt's `grill-with-docs`, `to-spec`, `to-tickets`, `implement-spec` and `ask-matt` carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
+Why: Matt's human-only skills (the originals of `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`) carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
 
-1. `skills/cloz-plan` has no such flag. It tells the model to read those `SKILL.md` files by path and follow them.
+1. `skills/cloz-plan` has no such flag. It tells the model to read the step skills by path; `skills/cloz-*` hold trimmed copies of the human-only ones.
 2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
 
-`cloz-ticket-check <file|dir>...` is the same check on its own (exit 0 or 6); run it right after `/to-tickets`. One deliberate exception: `CLOZ_ANY_TICKET=1` skips the check and prints a warning. `--force` does NOT skip it (it only skips budget and quota). Test: `tests/ticket-check.test.sh`.
+`cloz-ticket-check <file|dir>...` is the same check on its own (exit 0 or 6); run it right after `cloz-tickets`. One deliberate exception: `CLOZ_ANY_TICKET=1` skips the check and prints a warning. `--force` does NOT skip it (it only skips budget and quota). Test: `tests/ticket-check.test.sh`.
 
 Queue commands:
 
@@ -121,6 +121,14 @@ Queue commands:
 | `cloz-spawn --drain` (= `cloz-queue drain`) | Launches queued spawns oldest first, stops at the first gate that still blocks; drops entries whose ticket file is gone |
 
 Nothing drains by itself: run `--drain` (or let the orchestrator) after the limit resets. Details: [REFERENCE.md](REFERENCE.md#commands).
+
+## Skills and health check
+
+- **Cloz skills** (`skills/`, each ≤13 lines; mechanical rules live in scripts and gates, extra detail in [ORCHESTRATE-REF.md](ORCHESTRATE-REF.md)): `cloz-orchestrate`, `cloz-plan`, `cloz-worker-report`, `cloz-tidy`, `cloz-tutorial`, `cloz-grill-to-learn`.
+- **Trimmed copies of Matt Pocock's human-only skills** (`disable-model-invocation: true`): `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`. Hashes of the originals: `skills/UPSTREAM.sha`.
+- **Callable originals** used as-is from `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`.
+- **Planning flow**: `/cloz-plan` runs `grilling` + `domain-modeling` → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step is printed as text, then a form, then `cloz-phase approve`. The pi guard (`pi/extensions/guard.ts`) blocks `ask_user_question` unless the same message has visible text.
+- **`cloz-doctor [--full]`** checks the flow without a model (deps, links, skills, upstream drift, gates against fixtures, guard tests). Run it after `install.sh` or editing a skill; see [GATES.md](GATES.md).
 
 ## 4. Decisions
 
@@ -218,7 +226,7 @@ Ticket states:
 | `READY` | No worker yet and every blocker is `DONE` |
 | `WAITING` | No worker yet and at least one blocker is not `DONE` |
 
-How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `/to-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md` (preferred, any length), its number `NN`, or `tNN`. Use one of those in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
+How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `cloz-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md` (preferred, any length), its number `NN`, or `tNN`. Use one of those in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
 
 Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). The argument is a path or a feature name (`cloz-status app-roles-push`). With no argument: `$CLOZ_FEATURE`, else the only feature, else the **most recently touched** one (newest ticket file), and stderr says which was chosen and how to override it. `cloz-ticket-check` follows the same rule.
 

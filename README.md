@@ -32,7 +32,7 @@ flowchart LR
 ## What makes it different
 
 - **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
-- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `implement` + `tdd` + `ponytail`), so workers start small. `docs`, `security` and `migrate` cover documentation, read-only security review and cheap mechanical changes. Workers are named `<profile>-<id>` in herdr. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
+- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `cloz-implement` + `tdd` + `ponytail`), so workers start small. `docs`, `security` and `migrate` cover documentation, read-only security review and cheap mechanical changes. Workers are named `<profile>-<id>` in herdr. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
 - **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE. Never decides `now`/`today` by itself.
 - **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
@@ -57,7 +57,10 @@ flowchart LR
 | Skill | Who uses it | Purpose |
 |---|---|---|
 | `cloz-orchestrate` | orchestrator | The loop: decisions, tickets, spawn, await, route, close |
+| `cloz-plan` | orchestrator | Idea to spec and valid tickets: grill, `cloz-spec`, `cloz-tickets`, check; text, form, `cloz-phase approve` per step |
 | `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
+| `cloz-tidy` | `tidy` worker | Git cleanup in two phases, approval before changes |
+| `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder` | you / flow | Trimmed copies of Matt Pocock's human-only skills (originals hashed in `skills/UPSTREAM.sha`) |
 | `cloz-grill-to-learn` | you + agent | Design interview where you answer before seeing the recommendation |
 | `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
 
@@ -71,7 +74,9 @@ flowchart LR
 | `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
-| `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `/to-tickets` and `spec.md` must exist (`cloz-spawn` exit 6). Report and policy gates in `cloz-finish`: [docs/GATES.md](docs/GATES.md) |
+| `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `cloz-tickets` and `spec.md` must exist (`cloz-spawn` exit 6). Report and policy gates in `cloz-finish`: [docs/GATES.md](docs/GATES.md) |
+| `cloz-doctor [--full]` | Health check of the planning flow: deps, links, skills, upstream drift, gates, guard tests |
+| `cloz-phase approve <step>` | Records approval of a `/cloz-plan` step (refused unless a form was answered) |
 | `cloz-tutorial ...` | Sandbox and progress behind `/cloz-tutorial` (guided tour) |
 | `cloz-status [feature\|dir]` | 3-line human summary of a feature, built from existing state |
 | `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker progress log; the last line shows in `cloz-status` and `cloz-panel` |
@@ -91,7 +96,7 @@ Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on s
 | Path | What |
 |---|---|
 | `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal) |
-| `skills/` | The five cloz skills |
+| `skills/` | The cloz skills (orchestrate, plan, worker-report, tidy, tutorial, grill-to-learn) and trimmed copies of Matt's human-only ones |
 | `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage` |
 | `config/` | Allow rules, extra directories and the `jevos` service unit |
 | `docs/` | Guide, decision model, roadmap, research |
@@ -100,7 +105,7 @@ Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on s
 ## Known limits
 
 - The `verify` role is **not tested end to end**. The BLOCKED → form → answer → mailbox path is covered with a mocked herdr (`tests/blocked-path.test.sh`); real herdr and a live pi worker are not.
-- The flow relies on skills outside this repo: `/grill-with-docs`, `/to-spec`, `/to-tickets`, `/code-review`.
+- The flow relies on skills outside this repo: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype` (callable originals in `~/.agents/skills`).
 - `cloz-usage-now` reads Anthropic's undocumented usage endpoint; the gate falls back when it fails. `LIMIT` is calibrated from few data points; `cloz-usage-log report` collects more.
 - `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.
 

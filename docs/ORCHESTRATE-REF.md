@@ -18,3 +18,10 @@ Anything to read goes as plain text BEFORE the call. Question 1 sentence, option
 ## Triage / delegation
 - Inbox: spawn the `triage` profile; `cloz-decide list|pending` is per project (`--project P`); `mark <id> act|ignore` only at score ≥0.9 or ≤0.1.
 - Investigation: read-only → `bg_delegate` (route anthropic/claude-sonnet-5-5). Needs shell → ≤10-line brief in `$CLOZ_DIR/briefs/<id>.md` + `cloz-spawn explore research <id> <brief>`.
+
+## Details moved out of the skill
+- `BLOCKED`: `STALE` decisions first. `approval` decisions: put the file in the form's `preview`. `NOTIFY HUMAN` or `BLOCKED` → ask in the same turn.
+- Status = `cloz-status` pasted; DONE with passing checks = one line or nothing. Long data in `$CLOZ_DIR`; state lives in the state dir, not the repo.
+- Investigation: ≤2 own calls per topic, then delegate (below).
+- Worker `cloz-decide new` extras: `--urgency now|today|whenever`, `--default`, `--type approval --preview FILE`, `--supersedes <old-id>`; 2–4 options.
+- Worker-forbidden actions (force-push, secrets, flow state in the repo, edits outside `Scope:`, `stash`/`reset --hard`/`clean`/`checkout -- <path>`) are enforced by `rules/*.rule` and the policy gate (`docs/GATES.md`).

@@ -34,6 +34,9 @@ NOTES: <only what the orchestrator must know; decision id if BLOCKED>
 | `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default, mark the rest STALE (never decides `today`/`now`) |
 | `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
 | `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
+| `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL |
+| `cloz-wt <new, merge, drop, gc, list>` | One worktree+branch per worker, merged into `feat/<feature>` by `finish.sh`; `gc` cleans finished ones (see GATES.md) |
+| `cloz-phase approve <step>` | Approves a `/cloz-plan` step (`spec`, `tickets`); refused unless a form was answered |
 | `cloz-start` | Read-only briefing: budget, decisions, journal, agents, timers, pending reports |
 
 `cloz-spawn` also honors `CLOZ_AGENT_ARGS` (extra CLI args for that one worker, e.g. `--permission-mode acceptEdits`).

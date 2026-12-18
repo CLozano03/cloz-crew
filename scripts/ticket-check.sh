@@ -6,6 +6,7 @@
 #   2. it has a "Blocked by" line (a ticket may say "None (can start immediately)", but it must declare its edges)
 #   3. it has at least one acceptance criterion checkbox ("- [ ]" or "- [x]")
 #   4. spec.md exists in the parent of issues/ (.scratch/<feature>/spec.md)
+#   5. spec and tickets were approved by the human: .scratch/<feature>/.approved has both lines (cloz-phase approve)
 # Escape hatch for a deliberate exception: CLOZ_ANY_TICKET=1 (prints a warning, exits 0). Never set it by habit.
 set -uo pipefail
 if [ $# -eq 0 ]; then # no argument: the current feature (see lib.sh current_issues_dir)
@@ -20,6 +21,8 @@ check() { # file
   case $abs in */.scratch/*/issues/[0-9][0-9]*.md) ;; *) echo "$f: not under .scratch/<feature>/issues/NN-*.md; create it with /to-tickets"; return 1;; esac
   local r=0
   [ -f "$(dirname "$(dirname "$abs")")/spec.md" ] || { echo "$f: no spec.md next to issues/ (write the spec first)"; r=1; }
+  local ap; ap=$(dirname "$(dirname "$abs")")/.approved
+  { grep -qx spec "$ap" && grep -qx tickets "$ap"; } 2>/dev/null || { echo "$f: spec/tickets not approved (cloz-phase approve spec|tickets, after the human approves)"; r=1; }
   grep -qi 'blocked by' "$f" || { echo "$f: no 'Blocked by' line (declare edges, or 'None (can start immediately)')"; r=1; }
   grep -qE '^[[:space:]]*- \[[ xX]\]' "$f" || { echo "$f: no acceptance criteria checkbox ('- [ ] ...')"; r=1; }
   return $r; }

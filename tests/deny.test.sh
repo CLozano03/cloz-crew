@@ -16,7 +16,7 @@ esac
 exit 0
 S
 chmod +x "$T/bin/herdr"; export PATH="$T/bin:$PATH"
-cd "$T" && git init -q repo && cd repo; mkdir -p .scratch/f/issues; echo s > .scratch/f/spec.md; printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n' > .scratch/f/issues/01-a.md
+cd "$T" && git init -q repo && cd repo; mkdir -p .scratch/f/issues; echo s > .scratch/f/spec.md ; printf 'spec\ntickets\n' > .scratch/f/.approved; printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n' > .scratch/f/issues/01-a.md
 P=$HOME/.config/cloz/profiles
 printf 'KIND=pi\nTOOLS=read,bash\nDENY=push,merge,send\n' > $P/den.conf
 printf 'KIND=pi\nTOOLS=read,bash\n' > $P/open.conf

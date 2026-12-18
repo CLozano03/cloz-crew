@@ -57,7 +57,7 @@ Mientras no cierres esta terminal, nada de lo siguiente toca tu trabajo real.
 
 ### 3.2 La puerta de tickets (`cloz-ticket-check`)
 
-Un worker solo ejecuta tickets que vengan de `/to-tickets`. Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, y al menos un criterio `- [ ]`.
+Un worker solo ejecuta tickets que vengan de `cloz-tickets` (dentro de `/cloz-plan`). Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, y al menos un criterio `- [ ]`.
 
 Crea un ticket **malo** (sin `Blocked by`) y uno **bueno**:
 
@@ -160,7 +160,7 @@ cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si q
 ## 4. El flujo real, paso a paso
 
 1. **Abre clozpi dentro de herdr** y escribe `/cloz-orchestrate "añade X"`.
-2. **Planificación** (`/cloz-plan`). El orquestador debe: entrevistarte (`grill-with-docs`), sintetizar un spec (`to-spec`), crear tickets (`to-tickets`) y verificar con `cloz-ticket-check`. Las preguntas llegan **en un formulario**, nunca en prosa. Si te pregunta en texto normal, es un fallo: ver sección 6.
+2. **Planificación** (`/cloz-plan`). El orquestador debe: entrevistarte (`grilling` + `domain-modeling`), sintetizar un spec (`cloz-spec`), crear tickets (`cloz-tickets`) y verificar con `cloz-ticket-check`. Las preguntas llegan **en un formulario**, nunca en prosa. Si te pregunta en texto normal, es un fallo: ver sección 6.
 3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `worker-<perfil>`. Tú no tienes que mirarlos.
 4. **Espera sin bloquear.** En clozpi los reportes le llegan solos al orquestador (extensión `crew-inbox`). Él te avisa con el resumen de 3 líneas solo cuando hay algo relevante.
 5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo.
@@ -180,7 +180,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 |---|---|---|
 | No ves el formulario o ves un formulario ilegible | Contenido largo dentro del formulario | Dile "no veo el formulario": preguntará en texto plano. La herramienta ya rechaza descripciones largas ([incidente](incidents/2026-12-10-askuser-ilegible.md)) |
 | El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question"; es un incidente conocido ([incidents](incidents/)) |
-| `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `/to-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/cloz-plan` |
+| `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `cloz-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/cloz-plan` |
 | El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre completo del ticket (o `NN`/`tNN`) como id |
 | Jira no se mueve | Antes, ids tipo `tNN` no coincidían con el mapa de Jira | Ya se resuelven; `cloz-jira sync` dice si hubo sprint (`(sprint N)` o `(no sprint: ...)`) |
 | `cloz-status` o `cloz-ticket-check` sin argumento | Varias features en el repo | Usan la más reciente y avisan por stderr; fija otra con `CLOZ_FEATURE=<nombre>` |
@@ -208,5 +208,5 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 ## 8. Lo que no está verificado
 
 - La práctica de la sección 3 está probada en un sandbox. El flujo real con herdr (secciones 4 y 5) está descrito a partir de `scripts/` y de las skills; **no se ha ejecutado de punta a punta** al escribir esto.
-- Que el modelo siga `/cloz-plan` leyendo las skills de Matt por ruta depende de su obediencia. La puerta de `cloz-spawn` garantiza la **forma** del ticket, no que haya habido grill ni spec.
+- Que el modelo siga `/cloz-plan` leyendo las skills por ruta depende de su obediencia. La puerta de `cloz-spawn` garantiza la **forma** del ticket, no que haya habido grill ni spec.
 - Las reglas de "hablar poco" del orquestador son texto; solo `cloz-status` es determinista.

@@ -61,6 +61,7 @@ const foreign = (dir: string, id: string): boolean => {
 export default function crewInbox(pi: ExtensionAPI): void {
 	if (process.env.CLOZ_WORKER === "1" || process.env.HERDR_ENV !== "1") return;
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let gen = 0; // bumps on shutdown: a scan still in flight must not touch the stale pi/ctx
 	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-5", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-5" };
 	let switchOn = process.env.CLOZ_MODEL_SWITCH === "1";
 	pi.registerCommand("model-switch", {
@@ -89,6 +90,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		if (!dir) return; // not a git repo: nothing to watch
 		process.env.CLOZ_ORCH_DIR = dir; // cross-project spawns from this session keep their state (and report) here
 		process.env.CLOZ_PUSH = "1"; // children (cloz-await) see that reports are pushed and refuse to block
+		const mine = ++gen;
 		const blocked = new Set<string>();
 		// Reports already on disk at startup are history, except those of workers still running (they have a pane).
 		const seen = new Map<string, number>();
@@ -99,8 +101,14 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let lastBudget = Date.now();
 
 		const push = async (customType: Trigger, text: string) => {
-			await switchModel(ctx, customType, text);
-			pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "steer" });
+			if (mine !== gen) return;
+			try {
+				await switchModel(ctx, customType, text);
+				if (mine !== gen) return;
+				pi.sendMessage({ customType, content: text, display: true }, { triggerTurn: true, deliverAs: "steer" });
+			} catch {
+				// ctx went stale mid-await (session replaced/reloaded): drop; the new session rescans
+			}
 		};
 		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 120_000 });
 
@@ -147,6 +155,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 	});
 
 	pi.on("session_shutdown", async () => {
+		gen++;
 		if (timer) clearInterval(timer);
 		timer = undefined;
 	});

@@ -5,6 +5,12 @@ S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' 
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cd "$T" && git init -q repo && cd repo; . "$S/lib.sh"
+# spawn stubbed for the WHOLE file (else DONE reports launch real review workers that never close): CLOZ_SPAWN_CMD appends its args to $T/spawns)
+cat > "$T/spawn-stub" <<'H'
+#!/usr/bin/env bash
+echo "$*" >> "$SPAWNS"
+H
+chmod +x "$T/spawn-stub"; export CLOZ_SPAWN_CMD=$T/spawn-stub SPAWNS=$T/spawns; : > "$SPAWNS"
 printf 'STATUS: DONE\nCHECKS: tests → pass\nNOTES: ok\n' > "$CLOZ_DIR/inbox/d1.md"
 out=$("$S/finish.sh" d1 2>&1)
 ok "prints the report" 'echo "$out" | grep -q "^STATUS: DONE"'
@@ -35,13 +41,8 @@ touch -d '5 minutes ago' "$CLOZ_DIR/panes/$id"
 ok "old pane record and no agent IS dead: NOTIFY, record removed" 'o=$("$S/finish.sh" --dead $id 2>&1); echo "$o" | grep -q "^NOTIFY HUMAN: Worker $id died" && [ ! -f "$CLOZ_DIR/panes/$id" ]'
 echo p9 > "$CLOZ_DIR/panes/t01"; touch -d '5 minutes ago' "$CLOZ_DIR/panes/t01"
 ok "old-style id (t01) alive in herdr is alive even with an old record" 'o=$(STUB_ALIVE=t01 "$S/finish.sh" --dead t01 2>&1); [ -z "$o" ] && [ -f "$CLOZ_DIR/panes/t01" ]'
-# --- auto review (spawn stubbed: CLOZ_SPAWN_CMD appends its args to $T/spawns)
-cat > "$T/spawn-stub" <<'H'
-#!/usr/bin/env bash
-echo "$*" >> "$SPAWNS"
-H
-chmod +x "$T/spawn-stub"; export CLOZ_SPAWN_CMD=$T/spawn-stub SPAWNS=$T/spawns; : > "$SPAWNS"
 n() { wc -l < "$SPAWNS"; }
+: > "$SPAWNS" # earlier DONE reports (d1, g3) also hit the stub
 printf 'STATUS: DONE\nCOMMIT: abc123 did it\n' > "$CLOZ_DIR/inbox/r1.md"; "$S/finish.sh" r1 >/dev/null 2>&1
 ok "DONE with evidence launches one review" '[ "$(n)" = 1 ] && grep -q "^review code-review r1-review $CLOZ_DIR/briefs/r1-review.md" "$SPAWNS"'
 ok "brief names the report and commit, outside the repo" 'grep -q "inbox/r1.md" "$CLOZ_DIR/briefs/r1-review.md" && grep -q "^COMMIT: abc123" "$CLOZ_DIR/briefs/r1-review.md"'

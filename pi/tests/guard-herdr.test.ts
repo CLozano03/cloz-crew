@@ -22,3 +22,16 @@ test("DENY patterns block push/merge/send and allow read-only git/gh", () => {
 	for (const [a, c] of [["push", "git push origin x"], ["push", "cd r && git push"], ["merge", "gh pr merge 3 --squash"], ["send", "cloz-send agent hi"]]) assert.ok(DENY_PATTERNS[a].test(c), c);
 	for (const c of ["git status", "git pull", "gh pr view 3"]) for (const p of Object.values(DENY_PATTERNS)) assert.ok(!p.test(c), c);
 });
+import { PHASE_APPROVE, ticketsApproved } from "../extensions/guard.ts";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+test("planning gates: approve command matched; issues need approved tickets", () => {
+	assert.ok(PHASE_APPROVE.test("cloz-phase approve spec") && PHASE_APPROVE.test("cd r && cloz-phase approve tickets"));
+	assert.ok(!PHASE_APPROVE.test("cloz-phase show"));
+	const r = mkdtempSync(join(tmpdir(), "ph-")); mkdirSync(join(r, ".scratch/f/issues"), { recursive: true });
+	assert.ok(!ticketsApproved(".scratch/f/issues/01-a.md", r));
+	assert.ok(ticketsApproved(".scratch/f/spec.md", r));
+	writeFileSync(join(r, ".scratch/f/.approved"), "spec\ntickets\n");
+	assert.ok(ticketsApproved(".scratch/f/issues/01-a.md", r));
+});

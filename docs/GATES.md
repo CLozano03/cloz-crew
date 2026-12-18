@@ -45,3 +45,15 @@ Skips the ticket/spec gate (prints a warning). Use it only for a deliberate one-
 - Gate behaviour (exit codes, BLOCKED output, log lines) is covered by `tests/ticket-check.test.sh`, `tests/finish.test.sh`, `tests/policy.test.sh`, `tests/decide.test.sh`, `tests/triage.test.sh`.
 - Fixture scores in `tests/decide-cases.tsv` are **synthetic** (jevos is mocked). The accuracy `tests/decide.test.sh` prints measures the wiring, not the model.
 - Jevos precision on Cloz text is **unmeasured**. The policy patterns have only their own examples as evidence, not a false-positive rate on real diffs.
+
+## Health check
+`cloz-doctor [--full]` (`scripts/doctor.sh`) checks the whole planning flow without a model: deps, command links, skills (frontmatter, referenced paths and commands), drift of Matt's originals (`skills/UPSTREAM.sha`), these gates against good/bad fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL. Run it after `install.sh` or editing a skill.
+
+## Worktree per worker (`cloz-wt`, `scripts/wt.sh`)
+A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ticket, runs in its own git worktree and branch, so the policy gate sees only its diff (not the orchestrator's uncommitted work). Deterministic, no LLM; escape `CLOZ_NO_WT=1`.
+- `feat/<feature>`: integration branch, cut from `CLOZ_BASE_BRANCH`, else `develop`, `origin/HEAD`, `main`/`master`.
+- `cloz/<feature>/<id>`: worker branch, cut from the current tip of `feat/<feature>` (sees every merged blocker). Worktree in `$CLOZ_DIR/wt/<id>`, outside the repo.
+- `finish.sh`: a DONE that passes the report and policy gates is merged into `feat/<feature>` (`--no-ff`) and its worktree and branch are dropped. Conflict = exit 8, report BLOCKED, worktree kept. FAIL/BLOCKED also keep it.
+- `cloz-wt gc`: drops finished+merged workers, and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open.
+- `feat/<feature>` → `develop` is NOT automatic: the human merges it (PR or tidy).
+- Limits: a new worktree has no `node_modules` or other untracked files; tickets are read from the main checkout by absolute path.

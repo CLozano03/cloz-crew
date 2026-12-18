@@ -5,7 +5,7 @@ S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' 
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV CLOZ_ANY_TICKET; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cd "$T" && git init -q repo && cd repo
-I=.scratch/feat/issues; mkdir -p "$I"; echo spec > .scratch/feat/spec.md
+I=.scratch/feat/issues; mkdir -p "$I"; echo spec > .scratch/feat/spec.md; printf 'spec\ntickets\n' > .scratch/feat/.approved
 printf '# 01: a\n\n**Blocked by:** None (can start immediately)\n\n- [ ] works\n' > "$I/01-a.md"
 printf '# 02: b\n\n- [ ] works\n' > "$I/02-b.md"                                   # no Blocked by
 printf '# 03: c\n\n**Blocked by:** 01\n' > "$I/03-c.md"                             # no checkbox
@@ -22,6 +22,9 @@ mkdir -p .scratch/ns/issues; cp "$I/01-a.md" .scratch/ns/issues/
 ok "missing spec.md fails (6) with reason" '[ "$(rc "$S/ticket-check.sh" .scratch/ns/issues/01-a.md)" = 6 ] ; o=$("$S/ticket-check.sh" .scratch/ns/issues 2>&1); echo "$o" | grep -q "no spec.md"'
 ok "spawn without spec.md exits 6" '[ "$(rc "$S/spawn.sh" implement tdd t1 .scratch/ns/issues/01-a.md)" = 6 ]'
 echo s > .scratch/ns/spec.md
+ok "unapproved spec/tickets fails (6) with reason" '[ "$(rc "$S/ticket-check.sh" .scratch/ns/issues/01-a.md)" = 6 ]; o=$("$S/ticket-check.sh" .scratch/ns/issues 2>&1); echo "$o" | grep -q "not approved"'
+ok "phase: tickets before spec refused (6)" '[ "$(rc "$S/phase.sh" approve tickets ns)" = 6 ]'
+ok "phase: approve spec, then tickets" '"$S/phase.sh" approve spec ns >/dev/null && "$S/phase.sh" approve tickets ns >/dev/null && grep -qx tickets .scratch/ns/.approved'
 ok "spec.md present passes (0)" '[ "$(rc "$S/ticket-check.sh" .scratch/ns/issues/01-a.md)" = 0 ]'
 rm "$I/02-b.md" "$I/03-c.md"
 ok "dir with only valid tickets passes"   '[ "$(rc "$S/ticket-check.sh" "$I")" = 0 ]'

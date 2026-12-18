@@ -2,8 +2,8 @@
 # Cross-project spawns report to the spawner: CLOZ_ORCH_DIR routes ALL state to the spawner's dir. Stub herdr. Run: tests/routing.test.sh
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.agents/skills/tdd" "$HOME/.agents/skills/implement" "$HOME/.agents/skills/ponytail" "$HOME/.agents/skills/cloz-worker-report" "$HOME/.config/cloz"
-for n in implement ponytail; do echo x > "$HOME/.agents/skills/$n/SKILL.md"; done; : > "$HOME/.config/cloz/budget.conf"; echo x > "$HOME/.agents/skills/tdd/SKILL.md"; echo x > "$HOME/.agents/skills/cloz-worker-report/SKILL.md"
+export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.agents/skills/tdd" "$HOME/.agents/skills/cloz-implement" "$HOME/.agents/skills/ponytail" "$HOME/.agents/skills/cloz-worker-report" "$HOME/.config/cloz"
+for n in cloz-implement ponytail; do echo x > "$HOME/.agents/skills/$n/SKILL.md"; done; : > "$HOME/.config/cloz/budget.conf"; echo x > "$HOME/.agents/skills/tdd/SKILL.md"; echo x > "$HOME/.agents/skills/cloz-worker-report/SKILL.md"
 export CLOZ_SKILLS_DIR=$HOME/.agents/skills HERDR_ENV=1 STUB_LOG=$T/herdr.log; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cat > "$T/bin/herdr" <<'S'
@@ -16,8 +16,8 @@ esac
 exit 0
 S
 chmod +x "$T/bin/herdr"; export PATH="$T/bin:$PATH"
-mkticket() { mkdir -p "$1/.scratch/f/issues"; echo s > "$1/.scratch/f/spec.md"; printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n' > "$1/.scratch/f/issues/01-x.md"; }
-cd "$T"; git init -q A; git init -q B; mkticket B
+mkticket() { mkdir -p "$1/.scratch/f/issues"; echo s > "$1/.scratch/f/spec.md"; printf 'spec\ntickets\n' > "$1/.scratch/f/.approved"; printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n' > "$1/.scratch/f/issues/01-x.md"; }
+cd "$T"; for r in A B; do git init -q $r; git -C $r -c user.name=t -c user.email=t@t commit -q --allow-empty -m init; done; mkticket B
 dirof() { (cd "$1" && env -u CLOZ_ORCH_DIR bash -c '. "$1/lib.sh"; printf %s "$CLOZ_DIR"' _ "$S"); }
 DA=$(dirof A); DB=$(dirof B)
 # --- cross-project: spawn from B with the orchestrator in A

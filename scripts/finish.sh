@@ -26,6 +26,9 @@ esac
 # Policy gate (rules/*.rule via policy-check.sh): a hit on a DONE report also blocks it (nothing deleted).
 if [ -z "$why" ] && [ "$st" = DONE ]; then pc=0; hits=$("$here/policy-check.sh" "$id" 2>&1) || pc=$?
   [ $pc = 0 ] || { why="policy violation: $(echo "$hits" | tr '\n' ';' | cut -c1-300)"; echo "$hits"; }; fi
+# Worktree merge (wt.sh): a clean DONE is merged into feat/<feature> and its worktree+branch dropped; a conflict blocks it (worktree kept).
+if [ -z "$why" ] && [ "$st" = DONE ] && [ -f "$CLOZ_DIR/wt/$id.env" ]; then mc=0; mo=$("$here/wt.sh" merge "$id" 2>&1) || mc=$?
+  if [ $mc = 0 ]; then "$here/wt.sh" drop "$id" >/dev/null 2>&1 || true; else why=$(echo "$mo" | tail -1); fi; fi
 if [ -n "$why" ]; then st=BLOCKED; echo "STATUS: BLOCKED (policy: $why)"
   notify_human "Worker $id report blocked by policy" "$why" "retry: respawn with the fix" "direct: do it directly" "drop: abandon"; fi
 # Jira mirror (no-op unless CLOZ_JIRA_PROJECT): DONE -> review, FAIL/BLOCKED -> one-line comment. Humans close.

@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
 import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
+import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 
 // Workers are only launched by `cloz-spawn <profile> ...` (profile + deterministic placement): raw herdr launch verbs are refused.
@@ -27,11 +28,21 @@ export function orchestratorMayWrite(path: string, cwd: string): boolean {
 	return rel.split("/")[0] === ".scratch" || rel.endsWith(".md");
 }
 
+// Planning gates (cloz-phase): `cloz-phase approve` only after the human answered an ask_user_question form, and tickets
+// (.scratch/<f>/issues/NN-*.md) are written only once .scratch/<f>/.approved has "tickets". Escape: CLOZ_ANY_TICKET=1.
+export const PHASE_APPROVE = /(^|[;&|(]\s*|\s)cloz-phase\s+approve\b/;
+export function ticketsApproved(path: string, cwd: string): boolean {
+	const m = resolve(cwd, path).match(/^(.*\/\.scratch\/[^/]+)\/issues\/[^/]+\.md$/);
+	if (!m) return true;
+	try { return readFileSync(`${m[1]}/.approved`, "utf8").split("\n").includes("tickets"); } catch { return false; }
+}
+
 // Free by default; asks only for recognized destructive shell commands and for writes to sensitive
 // paths (.ssh, .env, keys, auth.json). Never asks about reading or about directories.
 // shortcut: pattern matching is not a sandbox (obfuscated commands pass), upgrade only if that bites.
 export default function guard(pi: ExtensionAPI): void {
 	let orchestrator = false;
+	let answered = false; // a human answered an ask_user_question form since the last `cloz-phase approve`
 	const worker = process.env.CLOZ_WORKER === "1";
 	const denied = worker ? (process.env.CLOZ_DENY ?? "").split(",").filter((a) => DENY_PATTERNS[a]) : [];
 	const readonly = worker && process.env.CLOZ_READONLY === "1"; // set by cloz-spawn when the profile has no `edit` tool
@@ -42,6 +53,9 @@ export default function guard(pi: ExtensionAPI): void {
 	pi.on("session_start", (_e, ctx) => { // resumed orchestrator sessions keep the rule
 		if (!worker && ORCH_MARK.test(JSON.stringify(ctx.sessionManager.getEntries()))) orchestrator = true;
 	});
+	pi.on("tool_result", (event) => {
+		if (event.toolName === "ask_user_question" && !event.isError) answered = true;
+	});
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as { command?: unknown; path?: unknown; file_path?: unknown };
 		let what: string | undefined;
@@ -50,6 +64,10 @@ export default function guard(pi: ExtensionAPI): void {
 			if (HERDR_LAUNCH.test(input.command)) return { block: true, reason: "Do not launch workers with herdr directly: use `cloz-spawn <profile> <skill> <task-id> <ticket>` (profiles: `cloz-profiles list`)." };
 			const hit = denied.find((a) => DENY_PATTERNS[a].test(input.command as string));
 			if (hit) return { block: true, reason: `Your role may not ${hit} (denied by profile). Report the ${hit} you want in your inbox report instead.` };
+			if (!worker && PHASE_APPROVE.test(input.command)) {
+				if (!answered) return { block: true, reason: "Approvals are the human's: print the spec/breakdown as text, ask with ask_user_question (approve / change), and run `cloz-phase approve` only after they approve." };
+				answered = false;
+			}
 			if (LONG_SLEEP.test(input.command)) return { block: true, reason: "Long foreground `sleep` blocks the whole turn. Use `bg_run` (it notifies on completion) instead of sleeping/polling." };
 			if (!worker && ORCH_MARK.test(input.command)) orchestrator = true;
 			const found = recognizeDestructiveCommands(input.command);
@@ -57,6 +75,7 @@ export default function guard(pi: ExtensionAPI): void {
 		} else if (event.toolName === "write" || event.toolName === "edit") {
 			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
 			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
+			if (!worker && orchestrator && process.env.CLOZ_ANY_TICKET !== "1" && path && !ticketsApproved(path, ctx.cwd)) return { block: true, reason: "Tickets are written only after the human approves the printed breakdown: print it, ask (ask_user_question), then `cloz-phase approve tickets` (spec first: `cloz-phase approve spec`)." };
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.
 			else if (path && orchestrator && !worker && !orchestratorMayWrite(path, ctx.cwd)) {

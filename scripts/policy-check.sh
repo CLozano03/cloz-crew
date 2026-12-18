@@ -9,9 +9,11 @@ set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib/jevos-score.sh"
 id=${1:?usage: policy-check.sh <task-id>}
 rules=${CLOZ_RULES:-$(dirname "$(readlink -f "$0")")/../rules}
+main=$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || echo "$root"); wtenv="$CLOZ_DIR/wt/$id.env"
 base=${CLOZ_BASE:-HEAD}; hits=0
+[ -z "${CLOZ_BASE:-}" ] && [ -f "$wtenv" ] && base=$(. "$wtenv"; echo "$base") # worker worktree: its diff starts where its branch was cut
 hit() { echo "$1: $2: $3"; hits=$((hits+1)); }
-cd "$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || echo "$root")" # the worker's checkout (worktree), not the orchestrator's
+cd "$main"; [ -f "$wtenv" ] && cd "$(. "$wtenv"; echo "$path")" # the worker's own worktree when it has one
 mapfile -t files < <({ git diff --name-only "$base" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
 scan=(); for f in "${files[@]}"; do case $f in rules/*|tests/*|.scratch/*|.pi/*|"") ;; *) scan+=("$f");; esac; done
 text() { # where -> lines to scan, tagged "where<TAB>line"
@@ -30,7 +32,7 @@ for r in "$rules"/*.rule; do
   done <<< "$all"
 done
 # computed scope check
-t=$(compgen -G ".scratch/*/issues/$id.md" | head -1); sc=
+t=$(compgen -G "$main/.scratch/*/issues/$id.md" | head -1); sc=
 [ -n "$t" ] && sc=$(sed -n 's/^Scope: *//p' "$t" | head -1 | tr ',' ' ')
 in_scope() { local f=$1 g; for g in $sc; do g=${g%/}; case $f in $g|$g/*) return 0;; esac; done; return 1; }
 if [ -n "$sc" ]; then

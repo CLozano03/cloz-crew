@@ -3,5 +3,13 @@ name: cloz-spec
 description: Turn the conversation into a spec at .scratch/<feature>/spec.md (no interview, synthesis only). Second step of cloz-plan.
 ---
 
-Synthesize what you already know; do NOT interview. Explore the repo first; use the glossary vocabulary and respect ADRs. Pick the test seams (reuse existing ones, highest possible, ideally one) and confirm them with the human in a form.
-Write `.scratch/<feature>/spec.md` with these headings, in order: **Problem Statement** and **Solution** (user's view); **User Stories** (long numbered list, "As an <actor>, I want <feature>, so that <benefit>"); **Implementation Decisions** (modules, interfaces, schema, API contracts; no file paths or code, except a prototype snippet that encodes a decision); **Testing Decisions** (good test = external behaviour; which modules; prior art); **Out of Scope**; **Further Notes**.
+1. Explore the repo. Do NOT interview the human.
+2. Pick the test seams (reuse existing, highest possible, ideally one) and confirm with `ask_user_question`.
+3. Write `.scratch/<feature>/spec.md` with these headings, in order:
+   1. **Problem Statement** and 2. **Solution** (user's view)
+   3. **User Stories**: numbered, "As an <actor>, I want <feature>, so that <benefit>"
+   4. **Implementation Decisions**: modules, interfaces, schema, API contracts; no file paths or code
+   5. **Testing Decisions**: external behaviour, which modules, prior art
+   6. **Out of Scope**
+   7. **Further Notes**
+4. PRINT the full spec, then continue at `cloz-plan` step 2.

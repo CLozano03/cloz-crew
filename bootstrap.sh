@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# bootstrap.sh [--check]: idempotent install. --check only reports missing dependencies (installs nothing, exit 1 if any).
+# Without a user systemd it warns and skips jevos; everything else still installs.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+missing=(); for t in jq npm node git find ln; do command -v "$t" >/dev/null || missing+=("$t"); done
+[ ${#missing[@]} -eq 0 ] || { echo "bootstrap: missing required tool(s): ${missing[*]}" >&2; exit 1; }
+systemd=0; command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1 && systemd=1
+[ "$systemd" = 1 ] || echo "bootstrap: WARNING no user systemd; continuing without jevos" >&2
+if [ "${1:-}" = --check ]; then echo "bootstrap: all dependencies present"; exit 0; fi
+# Remove pre-rename links (sdd-*, orchestrate, ...) that pointed into this repo.
+for d in ~/.claude/skills ~/.agents/skills ~/.local/bin; do find "$d/" -maxdepth 1 -type l \( -lname "*/cloz-skills/*" -o -lname "*/cloz-crew/*" \) ! -name "cloz-*" -delete 2>/dev/null || true; done
+# Symlink repo skills into the agent skill dirs (repo = single source of truth).
+for dest in ~/.claude/skills ~/.agents/skills; do mkdir -p "$dest"
+  for s in "$here"/skills/*/; do ln -sfn "${s%/}" "$dest/$(basename "$s")"; done; done
+# Commands: drop stale cloz-* links into this repo (removed/renamed scripts), then link every script except the lib.
+mkdir -p ~/.local/bin; find ~/.local/bin/ -maxdepth 1 -type l -name 'cloz-*' -lname "*/cloz-crew/scripts/*" -delete
+for f in "$here"/scripts/*.sh; do n=$(basename "$f" .sh); [ "$n" = lib ] || ln -sfn "$f" ~/.local/bin/cloz-$n; done
+# Merge disposable-cleanup allow rules into Claude Code settings (idempotent, keeps existing rules).
+s=~/.claude/settings.json; [ -f "$s" ] || echo '{}' > "$s"
+jq --slurpfile a "$here/config/claude-allow.json" '.permissions.allow=((.permissions.allow//[])+$a[0]|unique)' "$s" > "$s.tmp" && mv "$s.tmp" "$s"
+# Merge allowed directories (config/claude-dirs.json + git repos in ~) so Claude Code does not prompt for them. ~ expands at install time.
+"$here/scripts/claude-dirs.sh" "$s"
+# Personal pi harness launcher: `clozpi` (own config dir ~/.pi/agent).
+ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
+# Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
+npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
+# First run of clozpi seeds ~/.pi/agent/settings.json from pi/config/settings.default.json; then install every package it lists
+# (ponytail, bili, otel, mcp-adapter, bg-tasks, context-view...). Extensions of this repo load from pi/ (package "pi" in that file).
+"$here/pi/bin/clozpi" --print-env >/dev/null
+for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.json); do
+  PI_CODING_AGENT_DIR=~/.pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"
+done
+# Herdr sidebar status (working/blocked/idle): herdr's own pi bridge.
+command -v herdr >/dev/null && herdr integration install pi || true
+# Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
+# Installed on disk only; pi/extensions/vim.ts loads it (a package would fight over the single editor slot).
+npm install --silent --prefix ~/.pi/agent/npm @jadelclemens/pi-vim
+# Local decision model (jevos): free, no provider. Downloads ~650 MB once; set CLOZ_SKIP_JEVOS=1 to skip.
+[ "$systemd" = 1 ] && "$here/scripts/jevos.sh" install || true

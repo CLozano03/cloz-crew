@@ -6,7 +6,7 @@ Autonomous multi-agent development with herdr. One **orchestrator** agent is the
 
 New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe sandbox practice), or run `/cloz-tutorial`.
 
-1. Install: `~/cloz-crew/install.sh`. It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
+1. Install: `~/cloz-crew/install.sh` (runs `bootstrap.sh`; `--check` only reports missing tools; without user systemd it skips jevos). It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
 2. Open a terminal **inside herdr**, in the git repo you want to work on.
 3. In your agent, run `/cloz-orchestrate <your idea>`.
 4. Answer the single form it shows (it batches every open question).

@@ -199,6 +199,11 @@ Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.con
 
 `cloz-panel [--port N]` serves a page with tickets/workers, open decisions, budget and quota, queue and decision log, refreshed every 5 s. Default port 8765; if busy it exits 1 and suggests `--port N`. It binds to 127.0.0.1 only, accepts GET only and never writes state (answer decisions with `cloz-decide`). A failing source shows a warning in its own section. `cloz-panel --json [FEATURE]` prints the same data once.
 
+### `cloz-web`: inbox and wait graph
+
+`cloz-web` (`scripts/web.sh`, port `CLOZ_WEB_PORT`, default 8787, 127.0.0.1, GET only) serves a page plus `/state.json` over every project under `$CLOZ_HOME` that has an `inbox/`. Per project: `agents` (id, state, intent, last), `inbox` (open decisions of the project or unscoped, and pending messages to `human`), `waits` (`{from,to}` per pending message in `messages.jsonl`) and `nodes` (the graph: agents with a live pane plus anyone on a wait edge; idle, reviewed or dead agents are left out). A failing project returns `error`. Refreshes every 5 s.
+The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado`, `listo-para-revisar`, `muerto` (one derivation, `scripts/lib/agent-state.sh`, shared with `cloz-status`).
+
 ### `cloz-status`: the summary the human reads
 
 `cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it stores nothing and only reads existing state (ROADMAP #3 `cloz-board`).

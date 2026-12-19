@@ -27,7 +27,13 @@ ok "score on missing id fails" '! "$S/decide.sh" score nope 2>/dev/null'
 export CLOZ_DIR=$T/dir; mkdir -p "$CLOZ_DIR"; M=$CLOZ_DIR/messages.jsonl
 id=$(MOCK_SCORE=0.5 mk "t-log"); "$S/decide.sh" answer "$id" "A" >/dev/null
 ok "new logs pending from asker to human" 'jq -se "map(select(.ref==\"$id\"))|.[0]|.from==\"w\" and .to==\"human\" and .status==\"pending\" and .reason==\"t-log\"" "$M" >/dev/null'
-ok "answer logs answer to asker + read line" 'jq -se "map(select(.ref==\"$id\"))|length==3 and (.[1]|.kind==\"answer\" and .to==\"w\" and .reason==\"A\") and (.[2].status==\"read\")" "$M" >/dev/null'
+ok "answer logs answer to asker + read line" 'jq -se "map(select(.ref==\"$id\"))|length==3 and (.[1]|.kind==\"decision\" and .to==\"w\" and .reason==\"A\") and (.[2].status==\"read\")" "$M" >/dev/null'
+# answering a live worker: answer line pending, no send line, read line kind decision with ref
+mkdir -p "$T/bin"; printf '#!/bin/sh\n:\n' > "$T/bin/herdr"; chmod +x "$T/bin/herdr"; PATH=$T/bin:$PATH
+id=$(MOCK_SCORE=0.5 mk "t-notify"); "$S/decide.sh" answer "$id" "B" >/dev/null
+ok "answer notify adds no send line" '! jq -se "map(select(.kind==\"send\"))|length>0" "$M" >/dev/null'
+ok "every line kind is send|decision|report" 'jq -se "all(.[]; .kind==\"send\" or .kind==\"decision\" or .kind==\"report\")" "$M" >/dev/null'
+ok "notify read line: decision with ref" 'jq -se "map(select(.ref==\"$id\" and .to==\"w\" and .status==\"read\" and .kind==\"decision\"))|length==1" "$M" >/dev/null'
 # --- 30-case evaluation
 rm -f "$L"; n=0; right=0; abst=0; falseno=0; falseyes=0
 while IFS=$'\t' read -r lab sc title; do case $lab in '#'*|'') continue;; esac

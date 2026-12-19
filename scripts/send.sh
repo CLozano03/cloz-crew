@@ -10,7 +10,9 @@ here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 . "$here/lib/names.sh"; . "$here/lib/msglog.sh"
 if [ -z "${CLOZ_DIR:-}" ]; then CLOZ_DIR=$(cd "$PWD" && . "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR=; fi
 agent=$(agent_name "$1"); shift; msg="$*" # accepts a task-id or an agent name
-sender=${HERDR_AGENT_NAME:-orchestrator}; msglog "$sender" "$agent" "$mode" "$msg"
+sender=${HERDR_AGENT_NAME:-orchestrator}
+# decide.sh notify sets CLOZ_MSG_REF: the answer line already exists, so no new send line; reads are logged as kind decision
+kind=send; [ -z "${CLOZ_MSG_REF:-}" ] || kind=decision; [ -n "${CLOZ_MSG_REF:-}" ] || msglog "$sender" "$agent" send "$msg"
 alive="${CLOZ_DIR:+$CLOZ_DIR/steer/$agent/.alive}"
 if [ -n "$alive" ] && [ -f "$alive" ] && [ $(( $(date +%s) - $(stat -c %Y "$alive") )) -lt "${CLOZ_ALIVE_TTL:-15}" ]; then
   d="$CLOZ_DIR/steer/$agent"; f="$(date +%s%3N)-$mode.md"
@@ -20,4 +22,4 @@ if [ -n "$alive" ] && [ -f "$alive" ] && [ $(( $(date +%s) - $(stat -c %Y "$aliv
 fi
 [ "$mode" = steer ] || echo "warning: $agent has no live mailbox; --$mode unsupported, sending plain" >&2
 herdr agent prompt "$agent" "[from ${HERDR_AGENT_NAME:-orchestrator}] $msg" >/dev/null
-msglog "$sender" "$agent" "$mode" "$msg" "" read # herdr prompt = delivered
+msglog "$sender" "$agent" "$kind" "$msg" "${CLOZ_MSG_REF:-}" read # herdr prompt = delivered

@@ -3,12 +3,20 @@
  * Polls $CLOZ_DIR/steer/<worker-id>/ for `<epoch-ms>-<steer|now|after>.md`, delivers in timestamp order,
  * moves the file to done/ and writes `<name>.ack`. `.alive` is touched every few seconds so senders know the mailbox is live.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 const POLL_MS = 1500;
 const ALIVE_MS = 4000;
+
+// read line in $CLOZ_DIR/messages.jsonl; a "[from X] decision <id> answered" message is a decision, anything else a send
+function logRead(base: string, to: string, text: string): void {
+	const m = /^\[from ([^\]]+)\] (.*)/s.exec(text);
+	const d = /^decision (\S+) answered/.exec(m?.[2] ?? "");
+	const line = { ts: new Date().toISOString(), from: m?.[1] ?? "unknown", to, kind: d ? "decision" : "send", reason: (m?.[2] ?? text).split("\n")[0].slice(0, 200), ref: d?.[1] ?? "", status: "read" };
+	try { appendFileSync(join(base, "messages.jsonl"), `${JSON.stringify(line)}\n`); } catch {}
+}
 
 export default function workerMailbox(pi: ExtensionAPI): void {
 	if (process.env.CLOZ_WORKER !== "1") return;
@@ -50,6 +58,7 @@ export default function workerMailbox(pi: ExtensionAPI): void {
 					renameSync(join(dir, f), join(dir, "done", f));
 					writeFileSync(join(dir, "done", f.replace(/\.md$/, ".ack")), `${Date.now()}\n`);
 					if (!text) continue;
+					logRead(base, id, text);
 					if (mode === "now") {
 						ctx.abort();
 						for (let i = 0; i < 30 && !ctx.isIdle(); i++) await new Promise((r) => setTimeout(r, 100));

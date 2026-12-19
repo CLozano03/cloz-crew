@@ -27,11 +27,11 @@ get() { sed -n "s/^$2: //p" "$1" | head -1; }
 notify() { # id worker: tell the asker its answer is ready (best effort; the answer file is the source of truth)
   [ -n "${CLOZ_DIR:-}" ] || CLOZ_DIR=$(. "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR= # agents/<id> holds the <profile>-<id> name
   [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$(agent_name "$2")" >/dev/null 2>&1 \
-    && "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
+    && CLOZ_MSG_REF=$1 "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
 close() { # id text by
   local f="$D/$1.md"; sed -i 's/^status: open/status: answered/' "$f"
   { echo "answer: $2"; echo "answered_by: $3"; echo "answered: $(date -Is)"; } >> "$f"; mv "$f" "$D/done/"
-  logdir; local w; w=$(get "$D/done/$1.md" worker); msglog human "${w:-$(get "$D/done/$1.md" from)}" answer "$2" "$1"; msglog "$(get "$D/done/$1.md" from)" human "$(get "$D/done/$1.md" type)" "$(get "$D/done/$1.md" title)" "$1" read
+  logdir; local w; w=$(get "$D/done/$1.md" worker); msglog human "${w:-$(get "$D/done/$1.md" from)}" decision "$2" "$1"; msglog "$(get "$D/done/$1.md" from)" human decision "$(get "$D/done/$1.md" title)" "$1" read
   notify "$1" "$(get "$D/done/$1.md" worker)"; }
 sweep() {
   shopt -s nullglob; local now f id exp def urg; now=$(date +%s)
@@ -81,7 +81,7 @@ new)
     echo "preview: ${prev:+$(readlink -f "$prev")}"; echo "title: $title"; echo "---"
     echo "$ctx"; echo; echo "options:"; printf -- '- %s\n' "${opts[@]}"
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
-  logdir; msglog "$from" human "$type" "$title" "$id"
+  logdir; msglog "$from" human decision "$title" "$id"
   score "$id" || true
   echo "$id";;
 list)

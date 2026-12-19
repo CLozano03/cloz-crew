@@ -8,6 +8,7 @@
 # ISSUES_DIR (a path or a feature name) defaults to: $CLOZ_FEATURE > the only feature > the most recently touched one (noted on stderr).
 # A worker belongs to a ticket when its task-id is the ticket basename (no .md), its number NN, or tNN.
 #
+# --json also gives per ticket agent_state: trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto (null = never spawned).
 # Ticket states: DONE FAIL BLOCKED RUNNING DEAD QUEUED READY WAITING (see docs/GUIDE.md "cloz-status").
 # Output (default, <=3 lines, empty parts omitted):
 #   Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04)
@@ -21,7 +22,7 @@ here=$(dirname "$(readlink -f "$0")")
 mode=summary dir=
 for a in "$@"; do case $a in
   --detail) mode=detail;; --json) mode=json;; --changed) mode=changed;;
-  -h|--help) sed -n '2,19p' "$0"; exit 0;;
+  -h|--help) sed -n '2,18p' "$0"; exit 0;;
   -*) echo "unknown flag $a" >&2; exit 2;;
   *) dir=$a;; esac; done
 dir=$(current_issues_dir "$dir") || exit 2
@@ -45,6 +46,26 @@ worker_state() {
       then echo "DEAD $id"; else echo "RUNNING $id"; fi; return; fi
   done
   echo "NONE -"; }
+
+dec=$("$here/decide.sh" list --no-sweep 2>/dev/null || echo none)
+# agent_state <ticket-basename> <NN> -> one of trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto, or "" when
+# no agent was ever spawned for the ticket (no report, pane or agents/ record). Order: report > pane liveness > open decision > pending message.
+MSGS="$CLOZ_DIR/messages.jsonl"
+agent_state() {
+  local id st="" a
+  for id in "$1" "$2" "t$2"; do
+    if [ -s "$CLOZ_DIR/inbox/$id.md" ]; then
+      st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id.md" | head -1)
+      case $st in DONE) echo listo-para-revisar;; FAIL|BLOCKED) echo bloqueado;; *) echo trabajando;; esac; return; fi
+    if [ -f "$CLOZ_DIR/panes/$id" ]; then
+      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"; then echo muerto; return; fi
+      a=$(agent_name "$id")
+      if echo "$dec" | grep -Eq "\] ($id|$a): "; then echo esperando-humano; return; fi
+      if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to!="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
+        echo esperando-agente; return; fi
+      echo trabajando; return; fi
+    [ -e "$CLOZ_DIR/agents/$id" ] && { echo muerto; return; }
+  done; }
 
 last() { tail -1 "$CLOZ_DIR/log/$1.log" 2>/dev/null || true; } # worker's latest progress line (cloz-progress)
 declare -A state nn blockers
@@ -72,14 +93,13 @@ ids() { local s=$1 out=() b; for b in "${order[@]}"; do [ "${state[$b]}" = "$s" 
 cnt() { local s=$1 c=0 b; for b in "${order[@]}"; do [ "${state[$b]}" = "$s" ] && c=$((c+1)); done; echo "$c"; }
 join() { echo "$*" | sed 's/ /, /g'; }
 
-dec=$("$here/decide.sh" list --no-sweep 2>/dev/null || echo none)
 if [ "$dec" = none ]; then ndec=0 nurg=0; else ndec=$(echo "$dec" | wc -l); nurg=$(echo "$dec" | grep -c '\[now/' || true); fi
 
 total=${#order[@]}; done_n=$(cnt DONE)
 case $mode in
 json)
-  for b in "${order[@]}"; do jq -cn --arg t "$b" --arg s "${state[$b]}" --arg w "${worker[$b]}" --arg bl "${blockers[$b]}" --arg l "$(last "${worker[$b]}")" \
-    '{ticket:$t,state:$s,worker:(if $w=="-" then null else $w end),last:(if $l=="" then null else $l end),blocked_by:($bl|split(" ")|map(select(length>0)))}'; done \
+  for b in "${order[@]}"; do jq -cn --arg as "$(agent_state "$b" "${nn[$b]}")" --arg t "$b" --arg s "${state[$b]}" --arg w "${worker[$b]}" --arg bl "${blockers[$b]}" --arg l "$(last "${worker[$b]}")" \
+    '{ticket:$t,state:$s,agent_state:(if $as=="" then null else $as end),worker:(if $w=="-" then null else $w end),last:(if $l=="" then null else $l end),blocked_by:($bl|split(" ")|map(select(length>0)))}'; done \
     | jq -sc --argjson d "$done_n" --argjson n "$total" --argjson dec "$ndec" --argjson urg "$nurg" \
       '{done:$d,total:$n,open_decisions:$dec,urgent_decisions:$urg,tickets:.}';;
 detail)

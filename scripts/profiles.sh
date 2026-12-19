@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # profiles.sh list | show <name> | new <name> [from] | resolve <name>
 # Profiles: <repo>/profiles/*.conf (defaults) overridden by ${CLOZ_PROFILES_DIR:-~/.config/cloz/profiles}/*.conf (yours win).
-# Keys: DESCRIPTION KIND(pi|claude) MODEL TOOLS(csv) MCP(0|1) EXTENSIONS(0|1) CONTEXT(0|1) SKILLS(space-separated names) DENY(csv of push,merge,send: the guard blocks those commands)
+# Always loaded (indispensable, whatever EXTENSIONS says): worker-mailbox.ts (steering/cloz-send), truncate-bash.ts. See docs/STEERING.md.
+# Keys: DESCRIPTION KIND(pi|claude) MODEL TOOLS(csv) MCP(0|1) EXTENSIONS(0|1|list of extension files: bare name = pi/extensions/<name>, else path) PACKAGES(space-separated pi package sources, -e each) CONTEXT(0|1) SKILLS(space-separated names) DENY(csv of push,merge,send: the guard blocks those commands)
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 user="${CLOZ_PROFILES_DIR:-$HOME/.config/cloz/profiles}"
@@ -9,7 +10,7 @@ find_profile() { # prints path, user dir first
   for d in "$user" "$here/profiles"; do [ -f "$d/$1.conf" ] && { echo "$d/$1.conf"; return 0; }; done; return 1; }
 names() { { ls "$user" 2>/dev/null; ls "$here/profiles" 2>/dev/null; } | grep '\.conf$' | sed 's/\.conf$//' | sort -u; }
 load() { # load <name> in current shell with defaults
-  DESCRIPTION="" KIND=pi MODEL="" TOOLS="" MCP=1 EXTENSIONS=1 CONTEXT=1 SKILLS="" DENY="" EXTRA_EXT=""
+  DESCRIPTION="" KIND=pi MODEL="" TOOLS="" MCP=1 EXTENSIONS=1 CONTEXT=1 SKILLS="" DENY="" EXTRA_EXT="" PACKAGES=""
   # shellcheck disable=SC1090
   . "$(find_profile "$1")"
   local d; for d in ${DENY//,/ }; do case $d in push|merge|send) ;; *) echo "profile $1: unknown DENY '$d' (allowed: push,merge,send)" >&2; return 1;; esac; done; }
@@ -28,7 +29,13 @@ case "$cmd" in
     [ -n "$MODEL" ] && a="$a --model $MODEL"
     [ -n "$TOOLS" ] && a="$a --tools $TOOLS"
     if [ "$KIND" = pi ]; then
-      [ "$MCP" = 0 ] && a="$a --no-mcp"; [ "$EXTENSIONS" = 0 ] && a="$a -ne"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions; a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"; for e in $EXTRA_EXT; do a="$a -e $e"; done; o="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@damngamerz/pi-otel/dist/index.js"; [ "$EXTENSIONS" = 0 ] && [ -f "$o" ] && a="$a -e $o"; [ "$CONTEXT" = 0 ] && a="$a -nc"  # pi-otel loads even with -ne, for Grafana
+      [ "$MCP" = 0 ] && a="$a --no-mcp"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions
+      [ "$EXTENSIONS" = 1 ] || a="$a -ne" # 1 = load everything pi finds; 0 or a list = only what is named here
+      a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"
+      for e in $EXTENSIONS; do case $e in 0|1) ;; */*) a="$a -e $e";; *) a="$a -e $r/$e";; esac; done
+      for e in $EXTRA_EXT $PACKAGES; do a="$a -e $e"; done
+      o="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@damngamerz/pi-otel/dist/index.js"; [ "$EXTENSIONS" != 1 ] && [ -f "$o" ] && a="$a -e $o"  # pi-otel loads even with -ne, for Grafana
+      [ "$CONTEXT" = 0 ] && a="$a -nc"
     else
       [ "$MCP" = 0 ] && a="$a --strict-mcp-config"
     fi

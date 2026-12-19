@@ -16,9 +16,15 @@ hit() { echo "$1: $2: $3"; hits=$((hits+1)); }
 cd "$main"; [ -f "$wtenv" ] && cd "$(. "$wtenv"; echo "$path")" # the worker's own worktree when it has one
 mapfile -t files < <({ git diff --name-only "$base" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
 scan=(); for f in "${files[@]}"; do case $f in rules/*|tests/*|.scratch/*|.pi/*|"") ;; *) scan+=("$f");; esac; done
+# Report text is scanned only for editing profiles (TOOLS has edit); read-only ones (review, explore...) may quote rule phrases.
+# Unknown profile (no meta) = editing, as before.
+rep_scan=1; prof=$(jq -r '.profile // empty' "$CLOZ_DIR/meta/$id.json" 2>/dev/null || true)
+if [ -n "$prof" ] && pt=$("$(dirname "$(readlink -f "$0")")/profiles.sh" resolve "$prof" 2>/dev/null); then
+  eval "$pt"; case ",$p_tools," in *,edit,*) ;; *) rep_scan=0;; esac
+fi
 text() { # where -> lines to scan, tagged "where<TAB>line"
   local rep="$CLOZ_DIR/inbox/$id.md" f
-  [ -f "$rep" ] && sed 's/^/report\t/' "$rep"
+  [ $rep_scan = 1 ] && [ -f "$rep" ] && sed 's/^/report\t/' "$rep"
   for f in "${scan[@]}"; do printf 'diff\tFILE: %s\n' "$f"; done
   [ ${#scan[@]} -gt 0 ] && git diff -U0 "$base" -- "${scan[@]}" 2>/dev/null | grep '^+[^+]' | sed 's/^+//; s/^/diff\t/'
   for f in "${scan[@]}"; do git ls-files --error-unmatch "$f" >/dev/null 2>&1 || { [ -f "$f" ] && sed "s/^/diff\t/" "$f"; }; done

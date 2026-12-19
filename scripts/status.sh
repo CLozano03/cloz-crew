@@ -56,11 +56,14 @@ agent_state() {
   for id in "$1" "$2" "t$2"; do
     if [ -s "$CLOZ_DIR/inbox/$id.md" ]; then
       st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id.md" | head -1)
+      if [ "$st" = DONE ] && [ "$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id-review.md" 2>/dev/null | head -1)" = DONE ]; then continue; fi # reviewed: nothing left to review
       case $st in DONE) echo listo-para-revisar;; FAIL|BLOCKED) echo bloqueado;; *) echo trabajando;; esac; return; fi
     if [ -f "$CLOZ_DIR/panes/$id" ]; then
       if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"; then echo muerto; return; fi
       a=$(agent_name "$id")
       if echo "$dec" | grep -Eq "\] ($id|$a): "; then echo esperando-humano; return; fi
+      if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to=="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
+        echo esperando-humano; return; fi
       if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to!="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
         echo esperando-agente; return; fi
       echo trabajando; return; fi

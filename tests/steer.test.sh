@@ -33,4 +33,10 @@ ok "usage error without message" '! "$S/send.sh" w1 2>/dev/null'
 # done/ack contract as the extension does it (mv + .ack)
 mkdir -p "$D/done"; mv "$D/$f" "$D/done/$f"; date +%s%3N > "$D/done/${f%.md}.ack"
 ok "ack file sits next to done file" '[ -f "$D/done/$f" ] && [ -f "$D/done/${f%.md}.ack" ] && [ ! -e "$D/$f" ]'
+# message log
+M=$CLOZ_DIR/messages.jsonl
+ok "log lines are valid json" 'jq -e . "$M" >/dev/null'
+ok "fallback send: pending then read" '[ "$(jq -sr "map(select(.to==\"w1\" and .reason==\"hello\") | .status) | join(\",\")" "$M")" = pending,read ]'
+ok "mailbox send: pending only, from/to/reason set" '[ "$(jq -sr "map(select(.reason==\"steer me\")) | map(.status+.from+.to+.kind) | join(\",\")" "$M")" = pendingorchestratorw1steer ]'
+ok "HERDR_AGENT_NAME is from" 'jq -se "map(select(.reason==\"hi\" and .from==\"w9\")) | length==1" "$M" >/dev/null'
 exit $fail

@@ -57,5 +57,23 @@ ok "--json shows the last line"            '"$S/status.sh" "$I" --json | jq -e "
 ok "--detail shows the last line"          'o=$("$S/status.sh" "$I" --detail); echo "$o" | grep -q "SIGO step two"'
 ok "no log -> last is null"                 '"$S/status.sh" "$I" --json | jq -e "(.tickets[]|select(.ticket|startswith(\"01\"))|.last)==null" >/dev/null'
 
+# --- six agent states (--json .tickets[].agent_state); ticket states stay as before ---
+I0=$I; I=.scratch/g/issues; I2=$I; mkdir -p "$I2"; for n in 11 12 13 14 15 16 17; do tk $n "None (can start immediately)"; done; I=$I0
+for n in 11 12 13; do echo p > "$CLOZ_DIR/panes/$n-x"; done
+"$S/decide.sh" new --from 12-x --title "Q" --opt "A: a" --opt "B: b" >/dev/null
+jq -cn '{ts:"2030-01-01T00:00:00+00:00",from:"13-x",to:"other",kind:"steer",reason:"ping",ref:"",status:"pending"}' >> "$CLOZ_DIR/messages.jsonl"
+printf 'STATUS: BLOCKED\n' > "$CLOZ_DIR/inbox/14-x.md"; printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/15-x.md"
+mkdir -p "$CLOZ_DIR/agents"; echo implement-16-x > "$CLOZ_DIR/agents/16-x"   # spawned, but no pane and no report
+js=$("$S/status.sh" "$I2" --json)
+as() { echo "$js" | jq -e --arg n "$1" --arg s "$2" '.tickets[]|select(.ticket|startswith($n))|.agent_state==$s' >/dev/null; }
+ok "pane, nothing pending -> trabajando"       'as 11 trabajando'
+ok "open decision -> esperando-humano"         'as 12 esperando-humano'
+ok "pending message to an agent -> esperando-agente" 'as 13 esperando-agente'
+ok "BLOCKED report -> bloqueado"               'as 14 bloqueado'
+ok "DONE report -> listo-para-revisar"         'as 15 listo-para-revisar'
+ok "no pane, no report -> muerto"              'as 16 muerto'
+ok "never spawned -> agent_state null"         'echo "$js" | jq -e ".tickets[]|select(.ticket|startswith(\"17\"))|.agent_state==null" >/dev/null'
+ok "ticket states unchanged (16 still READY)"  'echo "$js" | jq -e ".tickets[]|select(.ticket|startswith(\"16\"))|.state==\"READY\"" >/dev/null'
+
 ok "no issues dir -> exit 2"                '"$S/status.sh" "$T/nope" 2>/dev/null; [ $? = 2 ]'
 exit $fail

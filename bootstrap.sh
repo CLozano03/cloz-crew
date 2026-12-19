@@ -24,17 +24,19 @@ jq --slurpfile a "$here/config/claude-allow.json" '.permissions.allow=((.permiss
 # Personal pi harness launcher: `clozpi` (own config dir ~/.pi/agent).
 ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
-npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
+need() { "$@" || { echo "bootstrap: package install failed: $*" >&2; exit 1; }; }
+need npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
 # First run of clozpi seeds ~/.pi/agent/settings.json from pi/config/settings.default.json; then install every package it lists
 # (ponytail, bili, otel, mcp-adapter, bg-tasks, context-view...). Extensions of this repo load from pi/ (package "pi" in that file).
 "$here/pi/bin/clozpi" --print-env >/dev/null
 for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.json); do
-  PI_CODING_AGENT_DIR=~/.pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"
+  PI_CODING_AGENT_DIR=~/.pi/agent need ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"
 done
 # Herdr sidebar status (working/blocked/idle): herdr's own pi bridge.
 command -v herdr >/dev/null && herdr integration install pi || true
 # Vim prompt editor (third-party pi package), registered in clozpi's settings.json.
 # Installed on disk only; pi/extensions/vim.ts loads it (a package would fight over the single editor slot).
-npm install --silent --prefix ~/.pi/agent/npm @jadelclemens/pi-vim
+# Its pi peers (any version) are provided by clozpi, so skip peer resolution for this one package only.
+need npm install --silent --legacy-peer-deps --prefix ~/.pi/agent/npm @jadelclemens/pi-vim
 # Local decision model (jevos): free, no provider. Downloads ~650 MB once; set CLOZ_SKIP_JEVOS=1 to skip.
 [ "$systemd" = 1 ] && "$here/scripts/jevos.sh" install || true

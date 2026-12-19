@@ -76,6 +76,8 @@ if { [ "$kind" != pi ] || [ $ro = 0 ]; } && [ "${CLOZ_NO_WT:-0}" != 1 ] && [[ $t
   feature=${tk#*/.scratch/}; feature=${feature%%/*}; ticket=$tk # .scratch is untracked: the worker reads it by absolute path
   wt=$("$here/scripts/wt.sh" new "$feature" "$id") || { echo "could not create worktree for $id" >&2; exit 1; }
 fi
+# No worktree: remember the tree as it is now so policy-check.sh does not blame the worker for earlier WIP.
+rm -f "$CLOZ_DIR/base-$id"; [ -n "$wt" ] || (cd "$root" && snap_tree > "$CLOZ_DIR/base-$id") 2>/dev/null || rm -f "$CLOZ_DIR/base-$id"
 # Placement (workspace per project, tab worker-<profile>, pane cap) is deterministic: scripts/place.sh.
 pane=$("$here/scripts/place.sh" "$root" "$role" "${CLOZ_WORKSPACE:-}") || { echo "could not place worker $id in herdr" >&2; exit 1; }
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.

@@ -3,6 +3,7 @@
 # Scans the worker report ($CLOZ_DIR/inbox/<id>.md) and the worker diff (working tree vs ${CLOZ_BASE:-HEAD}, untracked files
 # included; rules/, tests/, .scratch/ plans and .pi/ session logs are skipped) against rules/*.rule, plus the ticket scope: if .scratch/*/issues/<id>.md has a
 # "Scope:" line (comma/space separated paths or globs; a dir prefix covers its files), changed files outside it are hits.
+# No-worktree workers: $CLOZ_DIR/base-<id> (written by spawn.sh) is the base when CLOZ_BASE is unset.
 # Deterministic only; never deletes anything. CLOZ_RULES overrides the rules dir (tests).
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
@@ -12,8 +13,12 @@ rules=${CLOZ_RULES:-$(dirname "$(readlink -f "$0")")/../rules}
 main=$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || echo "$root"); wtenv="$CLOZ_DIR/wt/$id.env"
 base=${CLOZ_BASE:-HEAD}; hits=0
 [ -z "${CLOZ_BASE:-}" ] && [ -f "$wtenv" ] && base=$(. "$wtenv"; echo "$base") # worker worktree: its diff starts where its branch was cut
+snap="$CLOZ_DIR/base-$id"; usesnap=0
+[ -z "${CLOZ_BASE:-}" ] && [ ! -f "$wtenv" ] && [ -s "$snap" ] && { base=$(cat "$snap"); usesnap=1; } # no worktree: diff starts at the spawn-time snapshot
 hit() { echo "$1: $2: $3"; hits=$((hits+1)); }
 cd "$main"; [ -f "$wtenv" ] && cd "$(. "$wtenv"; echo "$path")" # the worker's own worktree when it has one
+# snapshot mode: a temp index holding the current tree, so new files diff against the snapshot and spawn-time untracked ones drop out
+[ $usesnap = 1 ] && { export GIT_INDEX_FILE=$(mktemp -u); trap 'rm -f "$GIT_INDEX_FILE"' EXIT; git read-tree HEAD; git add -A >/dev/null 2>&1; }
 mapfile -t files < <({ git diff --name-only "$base" 2>/dev/null; git ls-files --others --exclude-standard; } | sort -u)
 scan=(); for f in "${files[@]}"; do case $f in rules/*|tests/*|.scratch/*|.pi/*|"") ;; *) scan+=("$f");; esac; done
 text() { # where -> lines to scan, tagged "where<TAB>line"

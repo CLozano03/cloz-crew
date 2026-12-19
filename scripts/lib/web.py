@@ -1,12 +1,9 @@
-import json, os, re, sys
+import json, os, re, subprocess, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.environ.get("CLOZ_HOME") or os.path.expanduser("~/.local/state/cloz")
+HERE = os.path.dirname(os.path.abspath(__file__))
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web.html")
-
-
-def ids(d, strip=""):
-    return {f[: -len(strip)] if strip else f for f in os.listdir(d)} if os.path.isdir(d) else set()
 
 
 def prog(p):
@@ -18,24 +15,19 @@ def prog(p):
     return (lines[0], lines[-1]) if lines else (None, None)
 
 
-def agent(p, i):
-    state = None
-    rep = os.path.join(p, "inbox", i + ".md")
-    if os.path.exists(rep):
-        with open(rep) as f:
-            m = re.search(r"^STATUS: *([A-Z]+)", f.read(), re.M)
-        state = {"DONE": "listo-para-revisar", "FAIL": "bloqueado", "BLOCKED": "bloqueado"}.get(m and m.group(1), "trabajando")
-    elif os.path.exists(os.path.join(p, "panes", i)):
-        state = "trabajando"
-    else:
-        state = "muerto"
-    intent, last = prog(os.path.join(p, "log", i + ".log"))
-    return {"id": i, "state": state, "intent": intent, "last": last}
+def states(p):
+    r = subprocess.run([os.path.join(HERE, "..", "agent-state.sh"), p], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip() or "agent-state.sh failed")
+    return [l.split("\t") for l in r.stdout.splitlines()]
 
 
 def project(p):
-    every = ids(p + "/inbox", ".md") | ids(p + "/panes") | ids(p + "/agents")
-    return {"agents": [agent(p, i) for i in sorted(every)]}
+    out = []
+    for i, st in states(p):  # the six states come from scripts/lib/agent-state.sh, same as status.sh
+        intent, last = prog(os.path.join(p, "log", i + ".log"))
+        out.append({"id": i, "state": st or None, "intent": intent, "last": last})
+    return {"agents": out}
 
 
 def state():

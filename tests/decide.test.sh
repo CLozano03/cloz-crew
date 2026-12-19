@@ -24,6 +24,10 @@ ok "log outcomes act/ignore/human/skipped" '[ "$(jq -r .outcome $L | paste -sd,)
 ok "down logs score null" '[ "$(tail -1 $L | jq .score)" = null ]'
 ok "score <id> on demand works and logs" 'MOCK_SCORE=0.5 "$S/decide.sh" score $id >/dev/null && [ "$(wc -l < $L)" = 5 ]'
 ok "score on missing id fails" '! "$S/decide.sh" score nope 2>/dev/null'
+export CLOZ_DIR=$T/dir; mkdir -p "$CLOZ_DIR"; M=$CLOZ_DIR/messages.jsonl
+id=$(MOCK_SCORE=0.5 mk "t-log"); "$S/decide.sh" answer "$id" "A" >/dev/null
+ok "new logs pending from asker to human" 'jq -se "map(select(.ref==\"$id\"))|.[0]|.from==\"w\" and .to==\"human\" and .status==\"pending\" and .reason==\"t-log\"" "$M" >/dev/null'
+ok "answer logs answer to asker + read line" 'jq -se "map(select(.ref==\"$id\"))|length==3 and (.[1]|.kind==\"answer\" and .to==\"w\" and .reason==\"A\") and (.[2].status==\"read\")" "$M" >/dev/null'
 # --- 30-case evaluation
 rm -f "$L"; n=0; right=0; abst=0; falseno=0; falseyes=0
 while IFS=$'\t' read -r lab sc title; do case $lab in '#'*|'') continue;; esac

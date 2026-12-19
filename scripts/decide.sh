@@ -17,7 +17,8 @@
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 . "$here/lib/names.sh"
-. "$here/lib/jevos-score.sh"
+. "$here/lib/jevos-score.sh"; . "$here/lib/msglog.sh"
+logdir() { [ -n "${CLOZ_DIR:-}" ] || CLOZ_DIR=$(. "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR=; }
 D="${CLOZ_HOME:-$HOME/.local/state/cloz}/decisions"; mkdir -p "$D/done"
 cur_project() { basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; }
 scope() { # PROJECT file...: keep decisions of PROJECT (or unscoped "none"); PROJECT=all keeps everything
@@ -29,7 +30,9 @@ notify() { # id worker: tell the asker its answer is ready (best effort; the ans
     && "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
 close() { # id text by
   local f="$D/$1.md"; sed -i 's/^status: open/status: answered/' "$f"
-  { echo "answer: $2"; echo "answered_by: $3"; echo "answered: $(date -Is)"; } >> "$f"; mv "$f" "$D/done/"; notify "$1" "$(get "$D/done/$1.md" worker)"; }
+  { echo "answer: $2"; echo "answered_by: $3"; echo "answered: $(date -Is)"; } >> "$f"; mv "$f" "$D/done/"
+  logdir; local w; w=$(get "$D/done/$1.md" worker); msglog human "${w:-$(get "$D/done/$1.md" from)}" answer "$2" "$1"; msglog "$(get "$D/done/$1.md" from)" human "$(get "$D/done/$1.md" type)" "$(get "$D/done/$1.md" title)" "$1" read
+  notify "$1" "$(get "$D/done/$1.md" worker)"; }
 sweep() {
   shopt -s nullglob; local now f id exp def urg; now=$(date +%s)
   for f in "$D"/*.md; do
@@ -78,6 +81,7 @@ new)
     echo "preview: ${prev:+$(readlink -f "$prev")}"; echo "title: $title"; echo "---"
     echo "$ctx"; echo; echo "options:"; printf -- '- %s\n' "${opts[@]}"
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
+  logdir; msglog "$from" human "$type" "$title" "$id"
   score "$id" || true
   echo "$id";;
 list)

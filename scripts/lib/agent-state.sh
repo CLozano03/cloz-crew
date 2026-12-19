@@ -1,0 +1,34 @@
+# Pure (no git needed): the ONE derivation of the six agent states. Sourced by lib.sh, status.sh and agent-state.sh (-> cloz-web).
+. "$(dirname "${BASH_SOURCE[0]}")/names.sh"
+# worker_gone <id> -> exit 0 only when the worker is really gone: herdr does not know its agent (looked up by the DERIVED name, so
+# callers holding the raw task-id cannot misjudge it) AND its pane record is older than the start grace. cloz-spawn writes
+# panes/<id> BEFORE the agent exists, and starting takes up to 60 s; without the grace a live worker was declared dead and its pane
+# closed (incident 2026-12-10, 03-decide-escalation-log). CLOZ_DEAD_GRACE seconds, default 90.
+worker_gone() {
+  local f="$CLOZ_DIR/panes/$1"
+  herdr agent get "$(agent_name "$1")" >/dev/null 2>&1 && return 1
+  [ -f "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt "${CLOZ_DEAD_GRACE:-90}" ] && return 1
+  return 0; }
+
+# agent_state <id> [<NN>] -> one of trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto, or "" when
+# no agent was ever spawned for the ticket (no report, pane or agents/ record). Order: report > pane liveness > open decision > pending message.
+agent_state() { # needs CLOZ_DIR and $dec (output of `decide.sh list --no-sweep`, or "none")
+  local id st="" a ids=("$1") MSGS="$CLOZ_DIR/messages.jsonl"
+  [ -n "${2:-}" ] && ids+=("$2" "t$2")
+  for id in "${ids[@]}"; do
+    if [ -s "$CLOZ_DIR/inbox/$id.md" ]; then
+      st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id.md" | head -1)
+      if [ "$st" = DONE ] && [ "$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id-review.md" 2>/dev/null | head -1)" = DONE ]; then continue; fi # reviewed: nothing left to review
+      case $st in DONE) echo listo-para-revisar;; FAIL|BLOCKED) echo bloqueado;; *) echo trabajando;; esac; return; fi
+    if [ -f "$CLOZ_DIR/panes/$id" ]; then
+      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"; then echo muerto; return; fi
+      a=$(agent_name "$id")
+      if echo "$dec" | grep -Eq "\] ($id|$a): "; then echo esperando-humano; return; fi
+      if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to=="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
+        echo esperando-humano; return; fi
+      if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to!="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
+        echo esperando-agente; return; fi
+      echo trabajando; return; fi
+    [ -e "$CLOZ_DIR/agents/$id" ] && { echo muerto; return; }
+  done; }
+

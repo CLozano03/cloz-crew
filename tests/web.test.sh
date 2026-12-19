@@ -10,6 +10,10 @@ echo p > "$a/panes/w1"; printf '10:00 EMPIEZO add login\n10:05 SIGO tests green\
 printf 'STATUS: DONE\n' > "$a/inbox/w2.md"; printf 'STATUS: FAIL\n' > "$b/inbox/w3.md"
 echo x > "$a/agents/w4"
 echo y > "$CLOZ_HOME/bad-3/inbox/w9.md"; chmod 000 "$CLOZ_HOME/bad-3/inbox/w9.md"   # unreadable report = failing source
+# waiting states + a project that is no git repo and has no issues dir (CLOZ_HOME dirs never are)
+echo p > "$a/panes/w5"; echo p > "$a/panes/w6"; echo p > "$a/panes/w7"
+jq -cn '{from:"w5",to:"human",status:"pending"}' >> "$a/messages.jsonl"; jq -cn '{from:"w6",to:"other",status:"pending"}' >> "$a/messages.jsonl"
+mkdir -p "$CLOZ_HOME/decisions"; printf 'status: open\nfrom: w7\nurgency: now\ntype: decision\ntitle: Q\nproject: none\n---\n' > "$CLOZ_HOME/decisions/d1.md"
 "$S/web.sh" & pid=$!
 for _ in $(seq 50); do curl -sf "localhost:$P/state.json" >/dev/null 2>&1 && break; sleep 0.1; done
 j=$(curl -s "localhost:$P/state.json")
@@ -18,6 +22,9 @@ ok "lists projects with inbox only"      '[ "$(echo "$j" | jq -c "[.projects|key
 ok "working agent: state, intent, last"  'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w1\")|.state==\"trabajando\" and .intent==\"add login\" and .last==\"tests green\"" >/dev/null'
 ok "report DONE = listo-para-revisar"    'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w2\")|.state==\"listo-para-revisar\"" >/dev/null'
 ok "agents record only = muerto"         'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w4\")|.state==\"muerto\"" >/dev/null'
+ok "pending msg to human = esperando-humano" 'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w5\")|.state==\"esperando-humano\"" >/dev/null'
+ok "pending msg to agent = esperando-agente" 'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w6\")|.state==\"esperando-agente\"" >/dev/null'
+ok "open decision = esperando-humano"    'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w7\")|.state==\"esperando-humano\"" >/dev/null'
 ok "report FAIL = bloqueado"             'echo "$j" | jq -e ".projects[\"beta-2\"].agents[0].state==\"bloqueado\"" >/dev/null'
 ok "failing source -> error key"         'echo "$j" | jq -e ".projects[\"bad-3\"].error|length>0" >/dev/null && echo "$j" | jq -e ".projects[\"alpha-1\"]|has(\"error\")|not" >/dev/null'
 ok "page served"                         'curl -s "localhost:$P/" | grep -q "state.json"'

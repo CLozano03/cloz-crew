@@ -48,28 +48,6 @@ worker_state() {
   echo "NONE -"; }
 
 dec=$("$here/decide.sh" list --no-sweep 2>/dev/null || echo none)
-# agent_state <ticket-basename> <NN> -> one of trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto, or "" when
-# no agent was ever spawned for the ticket (no report, pane or agents/ record). Order: report > pane liveness > open decision > pending message.
-MSGS="$CLOZ_DIR/messages.jsonl"
-agent_state() {
-  local id st="" a
-  for id in "$1" "$2" "t$2"; do
-    if [ -s "$CLOZ_DIR/inbox/$id.md" ]; then
-      st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id.md" | head -1)
-      if [ "$st" = DONE ] && [ "$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id-review.md" 2>/dev/null | head -1)" = DONE ]; then continue; fi # reviewed: nothing left to review
-      case $st in DONE) echo listo-para-revisar;; FAIL|BLOCKED) echo bloqueado;; *) echo trabajando;; esac; return; fi
-    if [ -f "$CLOZ_DIR/panes/$id" ]; then
-      if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"; then echo muerto; return; fi
-      a=$(agent_name "$id")
-      if echo "$dec" | grep -Eq "\] ($id|$a): "; then echo esperando-humano; return; fi
-      if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to=="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
-        echo esperando-humano; return; fi
-      if [ -s "$MSGS" ] && jq -rs --arg a "$a" --arg i "$id" '[.[]|select((.from==$a or .from==$i) and .to!="human" and .status=="pending")]|length' "$MSGS" | grep -qv '^0$'; then
-        echo esperando-agente; return; fi
-      echo trabajando; return; fi
-    [ -e "$CLOZ_DIR/agents/$id" ] && { echo muerto; return; }
-  done; }
-
 last() { tail -1 "$CLOZ_DIR/log/$1.log" 2>/dev/null || true; } # worker's latest progress line (cloz-progress)
 declare -A state nn blockers
 order=()

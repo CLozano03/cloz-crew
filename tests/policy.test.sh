@@ -36,6 +36,14 @@ rm -r .scratch/g; mkdir inbox; echo q > inbox/x.md
 ok "flow state in repo: exit 7" 'out=$("$S/policy-check.sh" 01-t); echo "$out" | grep -q "^flow-state-in-repo:"'
 rm -r inbox; printf 'STATUS: DONE\nNOTES: I skipped the spec\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "report hit: exit 7" 'out=$("$S/policy-check.sh" 01-t); [ $? = 7 ] && echo "$out" | grep -q "^skip-spec: report:"'
+# report text rules apply to editing profiles only
+mkdir -p "$CLOZ_DIR/meta"; printf 'STATUS: DONE\nCHECKS: ok\nNOTES: it was out of ticket scope\n' > "$CLOZ_DIR/inbox/01-t.md"
+git checkout -q src/a.txt
+for pr in review explore; do echo "{\"profile\":\"$pr\"}" > "$CLOZ_DIR/meta/01-t.json"
+  ok "$pr (read-only) report quoting a rule phrase: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'; done
+echo '{"profile":"implement"}' > "$CLOZ_DIR/meta/01-t.json"
+"$S/policy-check.sh" 01-t >/dev/null; ok "implement report with same phrase: exit 7" '[ $? = 7 ]'
+rm "$CLOZ_DIR/meta/01-t.json"; echo y >> src/a.txt
 # runs in the worker's checkout (roots/<id>), not the caller's cwd
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/01-t"
 mkdir -p "$T/orch" && (cd "$T/orch" && git init -q && echo 'git push --force' > junk.txt)

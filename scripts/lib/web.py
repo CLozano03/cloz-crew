@@ -38,10 +38,11 @@ def kv(f):
 def pending(p, name):
     """Inbox (open decisions + pending msgs to human) and wait edges, from decisions/*.md and messages.jsonl."""
     inbox, waits, refs = [], [], set()
+    repo = re.sub(r"-[0-9]*$", "", name)  # decide.sh writes the repo name; state dir is <repo>-<cksum>
     dd = os.path.join(HOME, "decisions")
     for f in sorted(os.listdir(dd)) if os.path.isdir(dd) else []:
         d = kv(os.path.join(dd, f)) if f.endswith(".md") else {}
-        if d.get("status") == "open" and d.get("project", "none") in (name, "none", ""):
+        if d.get("status") == "open" and d.get("project", "none") in (repo, "none", ""):
             refs.add(f[:-3])
             inbox.append({"kind": "decision", "id": f[:-3], "from": d.get("from"), "title": d.get("title"), "urgency": d.get("urgency")})
     try:

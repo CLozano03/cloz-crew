@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><title>cloz</title>
+<style>body{font:14px sans-serif;margin:1em;background:#111;color:#ddd}h2{margin:.8em 0 .3em}
+.c{display:inline-block;vertical-align:top;width:260px;margin:4px;padding:8px;border:1px solid #444;border-radius:6px}
+.s{font-weight:bold}.trabajando .s{color:#6cf}.listo-para-revisar .s{color:#6c6}.bloqueado .s,.muerto .s{color:#f66}.err{color:#f66}.q{border-left:3px solid #fc6;padding-left:6px;margin:3px 0}</style>
+<div id=b>loading…</div>
+<script>
+const e=s=>String(s??"").replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+async function tick(){
+  try{
+    const j=await (await fetch("state.json")).json();
+    document.getElementById("b").innerHTML=Object.entries(j.projects).map(([n,p])=>
+      "<h2>"+e(n)+"</h2>"+(p.error?"<div class=err>"+e(p.error)+"</div>":
+      "<div id=inbox><b>inbox</b> ("+p.inbox.length+")"+p.inbox.map(i=>"<div class=q>"+e(i.from)+": "+e(i.title)+" <small>"+e(i.kind)+"</small></div>").join("")+"</div>"+
+      "<div id=waits><b>waits</b> "+(p.waits.map(w=>e(w.from)+" → "+e(w.to)).join(", ")||"none")+" <small>nodes: "+p.nodes.map(e).join(", ")+"</small></div>"+p.agents.filter(a=>p.nodes.includes(a.id)).map(a=>
+      "<div class='c "+e(a.state)+"'><b>"+e(a.id)+"</b><div class=s>"+e(a.state)+"</div><div>"+e(a.intent)+"</div><small>"+e(a.last)+"</small></div>").join(""))).join("")||"no projects";
+  }catch(x){document.getElementById("b").textContent="error: "+x}
+}
+tick();setInterval(tick,5000);
+</script>

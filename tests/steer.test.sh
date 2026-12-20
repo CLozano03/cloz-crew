@@ -33,4 +33,24 @@ ok "usage error without message" '! "$S/send.sh" w1 2>/dev/null'
 # done/ack contract as the extension does it (mv + .ack)
 mkdir -p "$D/done"; mv "$D/$f" "$D/done/$f"; date +%s%3N > "$D/done/${f%.md}.ack"
 ok "ack file sits next to done file" '[ -f "$D/done/$f" ] && [ -f "$D/done/${f%.md}.ack" ] && [ ! -e "$D/$f" ]'
+# message log
+M=$CLOZ_DIR/messages.jsonl
+ok "log lines are valid json" 'jq -e . "$M" >/dev/null'
+ok "fallback send: pending then read" '[ "$(jq -sr "map(select(.to==\"w1\" and .reason==\"hello\") | .status) | join(\",\")" "$M")" = pending,read ]'
+ok "mailbox send: pending only, from/to/reason set" '[ "$(jq -sr "map(select(.reason==\"steer me\")) | map(.status+.from+.to+.kind) | join(\",\")" "$M")" = pendingorchestratorw1send ]'
+ok "HERDR_AGENT_NAME is from" 'jq -se "map(select(.reason==\"hi\" and .from==\"w9\")) | length==1" "$M" >/dev/null'
+ok "kinds are all send" '[ "$(jq -sr "map(.kind)|unique|join(\",\")" "$M")" = send ]'
+# worker-mailbox.ts delivery appends a read line (extension run with a fake pi)
+W=$T/w2; mkdir -p "$W/steer/w2"; printf '[from orchestrator] mailbox hi\n' > "$W/steer/w2/1-steer.md"
+printf '[from human] decision d1 answered; read x\n' > "$W/steer/w2/2-steer.md"
+cat > "$T/run.mjs" <<'J'
+import ext from "$S/../pi/extensions/worker-mailbox.ts";
+const h = {}; const pi = { on: (n, f) => (h[n] = f), sendUserMessage() {}, exec: async () => ({ code: 1, stdout: "" }) };
+ext(pi); await h.session_start({}, { cwd: ".", abort() {}, isIdle: () => true });
+await new Promise((r) => setTimeout(r, 2200)); await h.session_shutdown(); process.exit(0);
+J
+sed -i "s#\$S#$S#" "$T/run.mjs"
+CLOZ_WORKER=1 CLOZ_WORKER_ID=w2 CLOZ_DIR=$W node "$T/run.mjs" 2>/dev/null
+ok "extension logs read line: send" 'jq -se "map(select(.to==\"w2\" and .reason==\"mailbox hi\"))|.[0]|.status==\"read\" and .kind==\"send\" and .from==\"orchestrator\"" "$W/messages.jsonl" >/dev/null'
+ok "extension logs read line: decision with ref" 'jq -se "map(select(.ref==\"d1\"))|.[0]|.status==\"read\" and .kind==\"decision\" and .from==\"human\"" "$W/messages.jsonl" >/dev/null'
 exit $fail

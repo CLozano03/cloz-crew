@@ -24,6 +24,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | Command | Does |
 |---|---|
 | `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Gates: budget (exit 3) and spawn quotas (exit 5); if blocked the spawn is **queued (exit 4)**. Else → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
+| `cloz-startup-bench <profile> [runs]` | Times a worker's startup (pane → idle, median of 3) for the full profile, `-ne`, and without each `-e` package/extension; writes `docs/startup-bench-<profile>-<date>.md`. By hand, no model call |
 | `cloz-spawn --drain` / `--queue` | Launch queued spawns oldest first while the gates allow (stops at the first block) / list the queue |
 | `cloz-quota status\|check` | Spawns last hour / 24 h and workers alive vs `MAX_SPAWN_HOUR`, `MAX_SPAWN_DAY`, `MAX_CONCURRENT` |
 | `cloz-usage-now` | Live plan % (5h, 7d) from Anthropic's undocumented usage endpoint, cached 60 s; budget falls back to clozpi's `usage.json` if it fails |

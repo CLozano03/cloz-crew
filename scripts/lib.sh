@@ -7,6 +7,9 @@ CLOZ_DIR="${CLOZ_ORCH_DIR:-${CLOZ_HOME:-$HOME/.local/state/cloz}/$(basename "$ro
 mkdir -p "$CLOZ_DIR/inbox"
 . "$(dirname "${BASH_SOURCE[0]}")/lib/names.sh" # agent_name: task-id -> valid herdr agent name
 
+# snap_tree -> tree id of the current working tree (tracked, dirty and untracked-not-ignored files) without touching the real index.
+snap_tree() { local ix; ix=$(mktemp -u); GIT_INDEX_FILE=$ix git read-tree HEAD 2>/dev/null; GIT_INDEX_FILE=$ix git add -A >/dev/null 2>&1; GIT_INDEX_FILE=$ix git write-tree; rm -f "$ix"; }
+
 # current_issues_dir [feature-name|path] -> prints the issues dir of the feature to work on, so commands need no argument.
 # Order: explicit arg (a path, or a name under .scratch/) > $CLOZ_FEATURE > the only feature > the most recently touched one
 # (newest ticket file), with a note on stderr when it had to choose. Returns 2 with a message when there is none.

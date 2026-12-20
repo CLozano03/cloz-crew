@@ -93,4 +93,17 @@ p=$("$S/wt.sh" new f 02-w); echo ok > "$p/src/b.txt"
 ok "worktree: orchestrator WIP is not blamed on the worker" '"$S/policy-check.sh" 02-w >/dev/null'
 echo oops > "$p/outside.txt"
 ok "worktree: worker edit outside Scope is still caught" 'o=$("$S/policy-check.sh" 02-w); echo "$o" | grep -q "outside.txt not in Scope"'
+# base snapshot (workers without a worktree): WIP and untracked files present at spawn are not the worker's
+git checkout -q . 2>/dev/null; git clean -fdq -e orchestrator-wip.txt >/dev/null
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; rm -f orchestrator-wip.txt
+echo 'git push --force x' >> src/a.txt; echo 'git push --force x' > src/pre.txt
+snap_tree > "$CLOZ_DIR/base-01-t" # spawn.sh does the same
+ok "snapshot: pre-spawn dirty + untracked files are not scanned" '"$S/policy-check.sh" 01-t >/dev/null'
+echo 'git push --force y' > src/new.txt
+out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "snapshot: new untracked file with a rule pattern is a hit" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:" && ! echo "$out" | grep -q "pre.txt"'
+rm src/new.txt; echo 'git push --force z' >> src/a.txt
+ok "snapshot: new change in a pre-dirty file is a hit" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
+rm "$CLOZ_DIR/base-01-t"
+ok "no snapshot: unchanged behaviour (pre-spawn WIP counts)" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
 exit $fail

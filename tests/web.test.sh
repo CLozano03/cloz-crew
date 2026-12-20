@@ -14,6 +14,8 @@ echo y > "$CLOZ_HOME/bad-3/inbox/w9.md"; chmod 000 "$CLOZ_HOME/bad-3/inbox/w9.md
 echo p > "$a/panes/w5"; echo p > "$a/panes/w6"; echo p > "$a/panes/w7"
 jq -cn '{from:"w5",to:"human",status:"pending"}' >> "$a/messages.jsonl"; jq -cn '{from:"w6",to:"other",status:"pending"}' >> "$a/messages.jsonl"
 mkdir -p "$CLOZ_HOME/decisions"; printf 'status: open\nfrom: w7\nurgency: now\ntype: decision\ntitle: Q\nproject: none\n---\n' > "$CLOZ_HOME/decisions/d1.md"
+printf 'status: open\nfrom: w8\nurgency: now\ntype: decision\ntitle: Mine\nproject: alpha\n---\n' > "$CLOZ_HOME/decisions/d2.md"
+printf 'status: open\nfrom: w9\nurgency: now\ntype: decision\ntitle: Other\nproject: beta\n---\n' > "$CLOZ_HOME/decisions/d3.md"
 "$S/web.sh" & pid=$!
 for _ in $(seq 50); do curl -sf "localhost:$P/state.json" >/dev/null 2>&1 && break; sleep 0.1; done
 j=$(curl -s "localhost:$P/state.json")
@@ -27,9 +29,11 @@ ok "pending msg to agent = esperando-agente" 'echo "$j" | jq -e ".projects[\"alp
 ok "open decision = esperando-humano"    'echo "$j" | jq -e ".projects[\"alpha-1\"].agents[]|select(.id==\"w7\")|.state==\"esperando-humano\"" >/dev/null'
 ok "report FAIL = bloqueado"             'echo "$j" | jq -e ".projects[\"beta-2\"].agents[0].state==\"bloqueado\"" >/dev/null'
 ok "failing source -> error key"         'echo "$j" | jq -e ".projects[\"bad-3\"].error|length>0" >/dev/null && echo "$j" | jq -e ".projects[\"alpha-1\"]|has(\"error\")|not" >/dev/null'
-ok "inbox: open decision + msg to human" 'echo "$j" | jq -e ".projects[\"alpha-1\"].inbox|length==2 and (map(select(.kind==\"decision\" and .from==\"w7\" and .title==\"Q\"))|length==1) and (map(select(.kind==\"message\" and .from==\"w5\"))|length==1)" >/dev/null'
+ok "inbox: open decision + msg to human" 'echo "$j" | jq -e ".projects[\"alpha-1\"].inbox|length==3 and (map(select(.kind==\"decision\" and .from==\"w7\" and .title==\"Q\"))|length==1) and (map(select(.kind==\"message\" and .from==\"w5\"))|length==1)" >/dev/null'
 ok "wait edges from pending messages"    'echo "$j" | jq -e ".projects[\"alpha-1\"].waits|sort_by(.from)==[{from:\"w5\",to:\"human\"},{from:\"w6\",to:\"other\"}]" >/dev/null'
 ok "graph nodes: live or pending only"   'echo "$j" | jq -e ".projects[\"alpha-1\"].nodes|sort==[\"human\",\"other\",\"w1\",\"w5\",\"w6\",\"w7\"]" >/dev/null'
+ok "inbox: project=<repo> matches name minus cksum" 'echo "$j" | jq -e ".projects[\"alpha-1\"].inbox|map(select(.title==\"Mine\"))|length==1" >/dev/null'
+ok "inbox: other project excluded"      'echo "$j" | jq -e ".projects[\"alpha-1\"].inbox|map(select(.title==\"Other\"))|length==0" >/dev/null'
 ok "page renders inbox and graph"        'curl -s "localhost:$P/" | grep -q "inbox" && curl -s "localhost:$P/" | grep -q "waits"'
 ok "page served"                         'curl -s "localhost:$P/" | grep -q "state.json"'
 ok "page polls every 5s"                 'curl -s "localhost:$P/" | grep -q "5000"'

@@ -2,7 +2,7 @@
 # profiles.sh list | show <name> | new <name> [from] | resolve <name>
 # Profiles: <repo>/profiles/*.conf (defaults) overridden by ${CLOZ_PROFILES_DIR:-~/.config/cloz/profiles}/*.conf (yours win).
 # Always loaded (indispensable, whatever EXTENSIONS says): worker-mailbox.ts (steering/cloz-send), truncate-bash.ts. See docs/STEERING.md.
-# Keys: DESCRIPTION KIND(pi|claude) MODEL TOOLS(csv) MCP(0|1) EXTENSIONS(0|1|list of extension files: bare name = pi/extensions/<name>, else path) PACKAGES(space-separated pi package sources, -e each) CONTEXT(0|1) SKILLS(space-separated names) DENY(csv of push,merge,send: the guard blocks those commands)
+# Keys: DESCRIPTION KIND(pi|claude) MODEL TOOLS(csv) MCP(0|1) EXTENSIONS(0|1|list of extension files: bare name = pi/extensions/<name>, else path) PACKAGES(space-separated pi package sources, -e each) CONTEXT(0|1) SKILLS(space-separated names) DENY(csv of push,merge,send: the guard blocks those commands) AUTO_REVIEW(1 default; 0 = a DONE of this profile launches no review worker)
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 user="${CLOZ_PROFILES_DIR:-$HOME/.config/cloz/profiles}"
@@ -10,7 +10,7 @@ find_profile() { # prints path, user dir first
   for d in "$user" "$here/profiles"; do [ -f "$d/$1.conf" ] && { echo "$d/$1.conf"; return 0; }; done; return 1; }
 names() { { ls "$user" 2>/dev/null; ls "$here/profiles" 2>/dev/null; } | grep '\.conf$' | sed 's/\.conf$//' | sort -u; }
 load() { # load <name> in current shell with defaults
-  DESCRIPTION="" KIND=pi MODEL="" TOOLS="" MCP=1 EXTENSIONS=1 CONTEXT=1 SKILLS="" DENY="" EXTRA_EXT="" PACKAGES=""
+  DESCRIPTION="" KIND=pi MODEL="" TOOLS="" MCP=1 EXTENSIONS=1 CONTEXT=1 SKILLS="" DENY="" EXTRA_EXT="" PACKAGES="" AUTO_REVIEW=1
   # shellcheck disable=SC1090
   . "$(find_profile "$1")"
   local d; for d in ${DENY//,/ }; do case $d in push|merge|send) ;; *) echo "profile $1: unknown DENY '$d' (allowed: push,merge,send)" >&2; return 1;; esac; done; }
@@ -38,6 +38,6 @@ case "$cmd" in
     else
       [ "$MCP" = 0 ] && a="$a --strict-mcp-config"
     fi
-    printf 'p_kind=%q p_args=%q p_skills=%q p_tools=%q p_deny=%q\n' "$KIND" "$a" "$SKILLS" "$TOOLS" "$DENY" ;;
+    printf 'p_kind=%q p_args=%q p_skills=%q p_tools=%q p_deny=%q p_auto_review=%q\n' "$KIND" "$a" "$SKILLS" "$TOOLS" "$DENY" "$AUTO_REVIEW" ;;
   *) echo "usage: cloz-profiles list|show <n>|new <n> [from]|resolve <n>" >&2; exit 1 ;;
 esac

@@ -59,7 +59,7 @@ if [ "$kind" = pi ] && [ "${CLOZ_ALL_SKILLS:-0}" != 1 ]; then
   sdir="${CLOZ_SKILLS_DIR:-$HOME/.agents/skills}"
   case "$sdir" in *" "*) echo "skills dir has spaces ($sdir); set CLOZ_SKILLS_DIR to a path without spaces or CLOZ_ALL_SKILLS=1" >&2; exit 1;; esac
   # ponytail lives in the pi package dir, not in ~/.agents/skills: fall back there (CLOZ_PKG_SKILLS_DIR overrides).
-  pdir="${CLOZ_PKG_SKILLS_DIR:-$HOME/.pi/agent/git/github.com/DietrichGebert/ponytail/skills}"
+  pdir="${CLOZ_PKG_SKILLS_DIR:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@dietrichgebert/ponytail/skills}"
   for n in "$skill" cloz-worker-report $extra_skills; do
     d=$sdir; [ -f "$d/$n/SKILL.md" ] || d=$pdir
     # profile skills are mandatory: a missing one fails the spawn instead of silently starting a weaker worker
@@ -92,7 +92,7 @@ slash="/$skill" report="/cloz-worker-report"
 [ -z "$wt" ] || herdr pane run "$pane" "cd $(printf %q "$wt")" >/dev/null
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
-  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q OTEL_SERVICE_NAME=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"; touch '"$(printf %q "$CLOZ_DIR/panes/$id.ready")" >/dev/null
+  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"; touch '"$(printf %q "$CLOZ_DIR/panes/$id.ready")" >/dev/null
   # wait for the pane shell to finish the exports (instead of a blind sleep 1): else agent start would run the wrong `pi`
   for _ in $(seq 50); do [ -e "$CLOZ_DIR/panes/$id.ready" ] && break; sleep 0.1; done; rm -f "$CLOZ_DIR/panes/$id.ready"
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>

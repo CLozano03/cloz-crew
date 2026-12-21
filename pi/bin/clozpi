@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 if [ "$all" != 1 ]; then
-  pony="$PI_CODING_AGENT_DIR/git/github.com/DietrichGebert/ponytail/skills"
+  pony="$PI_CODING_AGENT_DIR/npm/node_modules/@dietrichgebert/ponytail/skills"
   flags=(-ns)
   for n in $(grep -v '^#' "$here/config/skills-core.txt") "${extra[@]}"; do
     d="$HOME/.agents/skills/$n"; [ -d "$d" ] || d="$pony/$n"

@@ -12,14 +12,10 @@
   "defaultThinkingLevel": "low",
   "packages": [
     "__PI__",
-    "git:github.com/DietrichGebert/ponytail",
-    "npm:@damngamerz/pi-otel@0.2.3",
     "npm:@dietrichgebert/ponytail",
     "npm:billion-context",
     "npm:pi-background-tasks",
-    "npm:pi-context-view",
     "npm:pi-mcp-adapter",
-    "npm:modern-web-guidance",
     "npm:@juicesharp/rpiv-ask-user-question"
   ],
   "modelThinkingLevels": {

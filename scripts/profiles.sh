@@ -34,7 +34,6 @@ case "$cmd" in
       a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"
       for e in $EXTENSIONS; do case $e in 0|1) ;; */*) a="$a -e $e";; *) a="$a -e $r/$e";; esac; done
       for e in $EXTRA_EXT $PACKAGES; do a="$a -e $e"; done
-      o="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@damngamerz/pi-otel/dist/index.js"; [ "$EXTENSIONS" != 1 ] && [ -f "$o" ] && a="$a -e $o"  # pi-otel loads even with -ne, for Grafana
       [ "$CONTEXT" = 0 ] && a="$a -nc"
     else
       [ "$MCP" = 0 ] && a="$a --strict-mcp-config"

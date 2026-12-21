@@ -59,4 +59,14 @@ printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r5.md"; CLOZ_AUTO_REVIEW=
 ok "CLOZ_AUTO_REVIEW=0 launches none" '[ "$(n)" = 1 ]'
 printf 'STATUS: FAIL\nNOTES: bug in x\n' > "$CLOZ_DIR/inbox/r6-review.md"; out=$("$S/finish.sh" r6-review 2>&1)
 ok "review FAIL creates a decision with the report path" 'grep -rl "inbox/r6-review.md" "$HOME/.local/state/cloz/decisions" "$CLOZ_HOME" 2>/dev/null | grep -q . && ! echo "$out" | grep -q "^NOTIFY"'
+export CLOZ_PROFILES_DIR=$T/uprof; mkdir -p "$CLOZ_PROFILES_DIR"; printf 'AUTO_REVIEW=1\n' > "$CLOZ_PROFILES_DIR/docs.conf"
+: > "$SPAWNS"
+for p in tidy explore triage implement docs; do q=a-$p; echo "{\"id\":\"$q\",\"profile\":\"$p\"}" > "$CLOZ_DIR/meta/$q.json"
+  printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/$q.md"; "$S/finish.sh" $q >/dev/null 2>&1; done
+ok "AUTO_REVIEW=0 profiles (tidy, explore, triage) launch none" '! grep -qE " a-(tidy|explore|triage)-review " "$SPAWNS"'
+ok "implement still launches a review" 'grep -q " a-implement-review " "$SPAWNS"'
+ok "user profile AUTO_REVIEW=1 re-enables (docs)" 'grep -q " a-docs-review " "$SPAWNS"'
+echo '{"id":"a-docs2","profile":"docs"}' > "$CLOZ_DIR/meta/a-docs2.json"; rm "$CLOZ_PROFILES_DIR/docs.conf"; : > "$SPAWNS"
+printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-docs2.md"; "$S/finish.sh" a-docs2 >/dev/null 2>&1
+ok "repo docs profile launches none" '[ ! -s "$SPAWNS" ]'
 exit $fail

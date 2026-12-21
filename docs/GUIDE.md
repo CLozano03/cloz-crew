@@ -204,6 +204,17 @@ Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.con
 `cloz-web` (`scripts/web.sh`, port `CLOZ_WEB_PORT`, default 8787, 127.0.0.1, GET only) serves a page plus `/state.json` over every project under `$CLOZ_HOME` that has an `inbox/`. Per project: `agents` (id, state, intent, last), `inbox` (open decisions of the project or unscoped, and pending messages to `human`), `waits` (`{from,to}` per pending message in `messages.jsonl`) and `nodes` (the graph: agents with a live pane plus anyone on a wait edge; idle, reviewed or dead agents are left out). A failing project returns `error`. Refreshes every 5 s.
 The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado`, `listo-para-revisar`, `muerto` (one derivation, `scripts/lib/agent-state.sh`, shared with `cloz-status`).
 
+### `cloz-heartbeat`: silent workers
+
+A worker that stops writing is not an error, so nothing else notices it. `cloz-heartbeat` (`scripts/heartbeat.sh`, no model) checks every live worker: the newest of its progress log (`cloz-progress`), its spawn time and its worktree edits/commits is the *signal*. No signal for `CLOZ_SILENT_MIN` minutes (default 20) → one `cloz-send` ping per silent window, at most `CLOZ_PING_MAX` (2); after that ONE `whenever` decision ("`<id>` silent for N min") and no more pings. Any new signal resets the count. It skips workers that already reported, are gone, or wait on a human or an agent, and it never kills or closes anything. State: `$CLOZ_DIR/heartbeat/<id>`. If the worker ends, its decision turns STALE (see §4).
+
+Who runs it: the `crew-inbox` extension of the orchestrator, every 5 min while workers run (pings stay between script and worker; only the filed decision is pushed to the orchestrator, to keep its context small). With the orchestrator closed nothing runs it, unless you install the optional per-project systemd timer, same as `cloz-dream`:
+```bash
+cp deploy/cloz-heartbeat@.* ~/.config/systemd/user/
+systemctl --user enable --now "cloz-heartbeat@$(systemd-escape -p "$PWD").timer"   # run inside the project repo
+```
+Tested with a mocked herdr (`tests/heartbeat.test.sh`); not yet with a real silent worker.
+
 ### `cloz-status`: the summary the human reads
 
 `cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it stores nothing and only reads existing state (ROADMAP #3 `cloz-board`).

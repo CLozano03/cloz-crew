@@ -1,6 +1,6 @@
 # Cloz flow reference
 
-Walkthrough and concepts: [docs/GUIDE.md](../../docs/GUIDE.md). This file is the precise reference.
+Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise reference.
 
 ## State and files
 - Per-project dir (outside repos): `${CLOZ_HOME:-~/.local/state/cloz}/<project>-<hash>/`, exported as `$CLOZ_DIR` in scripts and given to every worker as an absolute path. Contains `inbox/<id>.md` (worker reports).
@@ -11,13 +11,14 @@ Report format (worker writes, 15 lines or fewer):
 ```
 STATUS: DONE|FAIL|BLOCKED
 CHANGED: <paths>
-CHECKS: <command → result>
+CHECKS: <command → result>   (EVIDENCE: or COMMIT: also accepted as proof; `finish.sh`)
 NOTES: <only what the orchestrator must know; decision id if BLOCKED>
+NEXT: <optional: the next ticket in scope>
 ```
 
 ## cloz-web
 
-`cloz-web` (`scripts/web.sh`, port `CLOZ_WEB_PORT`, default 8787, 127.0.0.1, GET only) serves a page plus `/state.json` over every project under `$CLOZ_HOME` that has an `inbox/`. Per project: `agents` (id, state, intent, last), `inbox` (open decisions of the project or unscoped, and pending messages to `human`), `waits` (`{from,to}` per pending message in `messages.jsonl`) and `nodes` (the graph: agents with a live pane plus anyone on a wait edge; idle, reviewed or dead agents are left out). A failing project returns `error`. Refreshes every 5 s.
+Read-only board of inbox and waits; the full dashboard is `cloz-panel` (GUIDE.md §5). `cloz-web` (`scripts/web.sh`, port `CLOZ_WEB_PORT`, default 8787, 127.0.0.1, GET only) serves a page plus `/state.json` over every project under `$CLOZ_HOME` that has an `inbox/`. Per project: `agents` (id, state, intent, last), `inbox` (open decisions of the project or unscoped, and pending messages to `human`), `waits` (`{from,to}` per pending message in `messages.jsonl`) and `nodes` (the graph: agents with a live pane plus anyone on a wait edge; idle, reviewed or dead agents are left out). A failing project returns `error`. Refreshes every 5 s.
 The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado`, `listo-para-revisar`, `muerto` (one derivation, `scripts/lib/agent-state.sh`, shared with `cloz-status`).
 
 ## Commands
@@ -34,16 +35,29 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-ticket-check [file\|dir\|feature]...` (none = current feature) | Exit 0 if every ticket is a `.scratch/<feature>/issues/NN-*.md` with `Blocked by` and a `- [ ]` checkbox, else 6 with reasons. `cloz-spawn` runs it first (exit 6). Escape: `CLOZ_ANY_TICKET=1` |
 | `cloz-tutorial setup\|run <cmd>\|scenario <name>\|progress\|clean` | Sandbox and progress for the guided tutorial (`/cloz-tutorial`). Own repo and state, never starts agents. Scenarios: `done NN`, `fail NN`, `decision`, `bad-ticket`, `fix-ticket`, `reset` |
 | `cloz-status [FEATURE\|ISSUES_DIR] [--detail\|--json\|--changed]` | 3-line human summary of a feature (`Estado` / `Necesito de ti` / `Siguiente`) from tickets, inbox, queue and decisions. Paste its output; do not write your own. See GUIDE.md `cloz-status` |
-| `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
-| `cloz-decide pending [--json]` | Open decisions as a ready `ask_user_question` payload after a `NOTIFY HUMAN` line (`cloz-await` prints it too) |
-| `cloz-decide list [--all]` | Runs `sweep` first, then open decisions most urgent first (`STALE` = past expiry); `--all` adds answered/superseded |
-| `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default, mark the rest STALE (never decides `today`/`now`) |
+| `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--why TEXT` and `--example TEXT` (one line each, shown before the question), `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
+| `cloz-decide pending [--json] [--project P]` | Open decisions as ready `ask_user_question` payloads after a `NOTIFY HUMAN` line (`cloz-await` prints it too). `--json`: one JSON line per batch of at most 4 questions; all STALE ones are grouped in ONE question (`dismiss` → `cloz-decide answer <id> obsolete` for each id, or `keep`) |
+| `cloz-decide list [--all] [--no-sweep] [--project P]` | Runs `sweep` first (unless `--no-sweep`), then open decisions most urgent first (`STALE`: see `sweep`); `--all` adds answered/superseded; only decisions of project P (default: this repo, `all` = every one) |
+| `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default; mark STALE (with `stale_reason`) the expired rest, and those whose worker reported DONE after asking or whose pane record is left but the agent is gone. Only marks, never closes or decides `today`/`now` |
+| `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask the local model (jevos) if the decision needs a human (`new` does it too; ≥0.9 → `escalation: act`, ≤0.1 → `ignore`, else untouched; logged in `decisions/log.jsonl`) / set that mark by hand. Never closes |
 | `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
 | `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
 | `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL |
 | `cloz-wt <new, merge, drop, gc, list>` | One worktree+branch per worker, merged into `feat/<feature>` by `finish.sh`; `gc` cleans finished ones (see GATES.md) |
 | `cloz-phase approve <step>` | Approves a `/cloz-plan` step (`spec`, `tickets`); refused unless a form was answered |
-| `cloz-start` | Read-only briefing: budget, decisions, journal, agents, timers, pending reports |
+| `cloz-start` | Read-only briefing: budget, decisions, journal, agents, timers, git hygiene, pending reports |
+| `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker's append-only progress log (`$CLOZ_DIR/log/<id>.log`); the last line shows in `cloz-status` and `cloz-panel` |
+| `cloz-heartbeat` | One pass over live workers: no signal (progress log, spawn time, worktree edits/commits) for `CLOZ_SILENT_MIN` (20) → `cloz-send` ping, up to `CLOZ_PING_MAX` (2), then ONE `whenever` decision. New signal resets. Skips reported, gone and waiting workers; never kills. State `$CLOZ_DIR/heartbeat/<id>`. Runs every 5 min inside the orchestrator's `crew-inbox` (pings stay with the worker; only the filed decision wakes the orchestrator) or from the per-project timer `deploy/cloz-heartbeat@.{service,timer}` (orchestrator closed). See GUIDE.md §5 |
+| `cloz-panel [--port N\|--fg\|stop\|status]` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; see GUIDE.md §5 |
+| `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); systemd timer per project. See docs/DREAMING.md |
+| `cloz-pref "<preference> — <why>"` | Appends a dated preference to `$CLOZ_DIR/prefs.md` |
+| `cloz-export [out.tar]` / `cloz-import` | Move state, own profiles and clozpi settings between machines (no credentials) |
+| `cloz-usage-log snap\|report [N]` | Dataset of what each worker costs (also written by `spawn`/`finish`) |
+| `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Read-only; on SUGGESTED prints a `NOTIFY HUMAN` payload |
+| `cloz-policy-check <id>` | Exit 7 if a worker's report or diff breaks `rules/*.rule` or its ticket `Scope:` (run by `cloz-finish`) |
+| `cloz-jira epic\|sync\|move\|comment ...` | Best-effort Jira mirror; never blocks the flow. See GUIDE.md |
+| `cloz-jevos install\|status\|ask` | Local decision model on 127.0.0.1:8017, free, no API key. See docs/DECISION-MODEL.md |
+| `cloz-place <root> <profile>` / `cloz-agent-state` / `cloz-budget-watch` / `cloz-emit` | Internal helpers (pane placement, the six agent states, one budget check, dashboard event log); normally not run by hand |
 
 `cloz-spawn` also honors `CLOZ_AGENT_ARGS` (extra CLI args for that one worker, e.g. `--permission-mode acceptEdits`).
 
@@ -76,7 +90,7 @@ stateDiagram-v2
   Working --> Blocked: inbox STATUS BLOCKED / herdr blocked
   Blocked --> Working: cloz-send answer path
   Failed --> Working: cloz-send fix hint
-  Done --> [*]: pane closed by cloz-await
+  Done --> [*]: pane closed by cloz-finish
 ```
 
 ## Who talks to whom

@@ -57,7 +57,7 @@ Mientras no cierres esta terminal, nada de lo siguiente toca tu trabajo real.
 
 ### 3.2 La puerta de tickets (`cloz-ticket-check`)
 
-Un worker solo ejecuta tickets que vengan de `cloz-tickets` (dentro de `/cloz-plan`). Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, y al menos un criterio `- [ ]`.
+Un worker solo ejecuta tickets que vengan de `cloz-tickets` (dentro de `/cloz-plan`). Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, al menos un criterio `- [ ]`, un `spec.md` junto a `issues/` y la aprobación humana de `spec` y `tickets` (`.scratch/<feature>/.approved`, que escribe `cloz-phase approve`).
 
 Crea un ticket **malo** (sin `Blocked by`) y uno **bueno**:
 
@@ -66,9 +66,11 @@ printf '# 01: login\n\n- [ ] el usuario entra\n' > .scratch/demo/issues/01-login
 cloz-ticket-check .scratch/demo/issues ; echo "código: $?"
 ```
 
-Verás `no 'Blocked by' line (declare edges, ...)` y `código: 6`. Ese 6 es el mismo que `cloz-spawn` devuelve si el orquestador intenta lanzar un ticket inventado. Ahora arréglalo y añade dos más con dependencias:
+Verás `no spec.md next to issues/`, `spec/tickets not approved` y `no 'Blocked by' line (declare edges, ...)`, y `código: 6`. Ese 6 es el mismo que `cloz-spawn` devuelve si el orquestador intenta lanzar un ticket inventado. Ahora arréglalo y añade dos más con dependencias:
 
 ```bash
+touch .scratch/demo/spec.md                        # el spec (aquí vacío, solo para el sandbox)
+printf 'spec\ntickets\n' > .scratch/demo/.approved   # en real: `cloz-phase approve spec|tickets`, tras tu OK
 cd .scratch/demo/issues
 printf '# 01: login\n\n**Blocked by:** None (can start immediately)\n\n- [ ] el usuario entra\n' > 01-login.md
 printf '# 02: perfil\n\n**Blocked by:** 01\n\n- [ ] ve su perfil\n' > 02-perfil.md

@@ -51,7 +51,7 @@ Hard limits: current repo only; never the default branch history or other people
 
 **Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit) scored by the local model (`cloz-jevos`, see `docs/DECISION-MODEL.md`; score unmeasured). At P >= 0.7 (`THRESHOLD=`) it prints `SUGGESTED`. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section. Without the model it prints the counts only.
 
-Known gap: `cloz-spawn` still requires a valid `cloz-tickets` ticket plus `spec.md` (exit 6), so a tidy run needs a minimal ticket for now.
+`tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate (`scripts/spawn.sh:18-21`).
 
 ## 3. A feature end to end
 
@@ -163,7 +163,7 @@ Other flags: `--rec`, `--ctx`, `--project`, `--worker` (agent to notify, default
 
 **Expiry and STALE.** After `expires_at`, `sweep` answers a `whenever` decision that has a default with that default. Anything else is marked `STALE` in `list` and stays open. `sweep` never decides `today`/`now` for you.
 
-> **Known gap:** a decision becomes STALE only by expiry time. It is not yet detected when its worker is gone or finished. See `docs/ROADMAP.md`.
+> A decision is marked STALE (`stale_reason` in its file) when it expires, when its worker reported DONE after asking, or when the worker's pane record is left but the agent is gone. `sweep` only marks, never closes; `list` and `pending` run it, `--no-sweep` does not.
 
 Round trip:
 

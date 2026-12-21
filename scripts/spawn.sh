@@ -92,7 +92,9 @@ slash="/$skill" report="/cloz-worker-report"
 [ -z "$wt" ] || herdr pane run "$pane" "cd $(printf %q "$wt")" >/dev/null
 if [ "$kind" = pi ]; then
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
-  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q OTEL_SERVICE_NAME=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"' >/dev/null; sleep 1
+  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q OTEL_SERVICE_NAME=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"; touch '"$(printf %q "$CLOZ_DIR/panes/$id.ready")" >/dev/null
+  # wait for the pane shell to finish the exports (instead of a blind sleep 1): else agent start would run the wrong `pi`
+  for _ in $(seq 50); do [ -e "$CLOZ_DIR/panes/$id.ready" ] && break; sleep 0.1; done; rm -f "$CLOZ_DIR/panes/$id.ready"
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
 # A previous run of this id leaves a `done` agent with the same name (herdr has no agent close): free the name by renaming it, else wait never sees idle.
@@ -105,4 +107,6 @@ herdr agent prompt "$agent" "$slash ${extra_skills:+Also apply these skills: $ex
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 "$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)
 spawn_ok=1
+"$here/scripts/emit.sh" worker.started id="$id" agent="$agent" profile="$role" skill="$skill" kind="$kind" model="$(sed -n 's/.*--model \([^ ]*\).*/\1/p' <<<"$p_args")" \
+  ticket="$ticket" feature="${feature:-}" worktree="$wt" branch="${wt:+$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)}" pane="$pane" # dashboard event log (best effort)
 echo "$id $pane"

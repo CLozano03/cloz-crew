@@ -5,7 +5,7 @@ description: Run Cloz autonomously. Orchestrator that plans tickets and launches
 
 You coordinate, never implement. Needs `HERDR_ENV=1`, a git repo, `cloz-spawn jq herdr` (else `~/cloz-crew/install.sh`). Edge cases, forms, Jira, tidy: `docs/ORCHESTRATE-REF.md`.
 
-0. Session start: `cloz-start`. If it prints `DREAM DUE`, run `cloz-dream spawn` via `bg_run` (isAgent:false); when its report is DONE with a patch, `cloz-dream approve <patch>`.
+0. Session start: `cloz-start` (env, tools, profiles, tickets, budget, decisions). Run nothing else to orient yourself (no `which`, `ls docs`, `cloz-profiles list`, `cloz-status`). If it prints `DREAM DUE`, run `cloz-dream spawn` via `bg_run` (isAgent:false); when its report is DONE with a patch, `cloz-dream approve <patch>`.
 1. Plan: `/cloz-plan`.
 2. Spawn READY tickets (`cloz-status`, follow its `Siguiente:` line) only with `cloz-spawn <profile> <skill> <id> <ticket>` via `bg_run` (isAgent:false), cheapest profile (`cloz-profiles list`). Never `herdr`. Exit 4 = queued: no retry.
 3. End your turn; `crew-inbox` wakes you per report. `DONE` → next ticket (`NEXT:` in scope → ticket, else ask). `FAIL` → read NOTES, `cloz-send <id> "<hint>"`. `BLOCKED` → `cloz-decide list`, ask the human, `cloz-decide answer <id> "<choice + why>"`.

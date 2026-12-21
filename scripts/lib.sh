@@ -47,5 +47,12 @@ notify_human() {
 close_worker_pane() { # id -> close its pane: from the live agent, else from the pane recorded at spawn
   local p; p=$(herdr agent get "$(agent_name "$1")" 2>/dev/null | sed -n 's/.*"pane_id":"\([^"]*\)".*/\1/p') || true
   [ -n "$p" ] || p=$(cat "$CLOZ_DIR/panes/$1" 2>/dev/null || true)
-  [ -n "$p" ] && { herdr pane close "$p" >/dev/null 2>&1 || true; } # a pane that is already gone must not abort callers under set -e
+  # Detached: the human may be reading this pane. Close only after it has been unfocused CLOZ_FOCUS_GRACE s in a row; a gone pane ends the loop.
+  [ -n "$p" ] && { ( g=${CLOZ_FOCUS_GRACE:-10}; n=0
+      while [ "$n" -lt "$g" ]; do
+        o=$(herdr pane get "$p" 2>/dev/null) || exit 0
+        case $o in *'"focused":true'*) n=0 ;; *) n=$((n+1)) ;; esac
+        sleep 1
+      done
+      herdr pane close "$p" >/dev/null 2>&1 ) >/dev/null 2>&1 </dev/null & } || true
   rm -f "$CLOZ_DIR/panes/$1" "$CLOZ_DIR/agents/$1"; return 0; }

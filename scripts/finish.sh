@@ -49,9 +49,10 @@ case $st in DONE) ev=completed;; FAIL) ev=failed;; *) ev=blocked;; esac
 close_worker_pane "$id"
 echo "$ver" > "$CLOZ_DIR/done/$id"
 # Auto review (roadmap #8): a DONE that passed both gates launches ONE review worker, once per report version (the done marker above).
-# Never for a review itself (profile or -review id loop guard). CLOZ_AUTO_REVIEW=0 disables. Quota/queue/budget apply (QUEUED is fine).
+# Never for a review itself (-review id loop guard) or a profile with AUTO_REVIEW=0 (unknown/missing profile = 1). CLOZ_AUTO_REVIEW=0 disables. Quota/queue/budget apply (QUEUED is fine).
 prof=$(jq -r '.profile // empty' "$CLOZ_DIR/meta/$id.json" 2>/dev/null || true)
-if [ "$st" = DONE ] && [ "${CLOZ_AUTO_REVIEW:-1}" != 0 ] && [ "$prof" != review ] && [ "${id%-review}" = "$id" ]; then
+ar=$(eval "$("$here/profiles.sh" resolve "${prof:-_}" 2>/dev/null)"; echo "${p_auto_review:-1}") # subshell: leaves our variables alone
+if [ "$st" = DONE ] && [ "${CLOZ_AUTO_REVIEW:-1}" != 0 ] && [ "$ar" != 0 ] && [ "${id%-review}" = "$id" ]; then
   tk=$(ls "$root"/.scratch/*/issues/"$id".md 2>/dev/null | head -1 || true)
   mkdir -p "$CLOZ_DIR/briefs"; b="$CLOZ_DIR/briefs/$id-review.md"
   { echo "Review the work of task $id. Do not fix anything; report findings."

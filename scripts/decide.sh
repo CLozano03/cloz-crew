@@ -83,6 +83,7 @@ new)
     echo "recommended: ${rec:-none}"; echo "default_if_ignored: ${def:-none}"; } > "$D/$id.md"
   logdir; msglog "$from" human decision "$title" "$id"
   score "$id" || true
+  "$(dirname "$(readlink -f "$0")")/emit.sh" decision.opened id="$id" worker="${worker:-$from}" title="$title" urgency="$urg" kind="$type"
   echo "$id";;
 list)
   all=0; sw=1; proj=$(cur_project); while [ $# -gt 0 ]; do case $1 in --all) all=1;; --no-sweep) sw=0;; --project) proj=${2:?project}; shift;; esac; shift; done

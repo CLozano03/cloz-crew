@@ -195,9 +195,9 @@ Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.con
 - Override one spawn with `cloz-spawn --force ...`.
 - The plan % is account-wide; the weighted units are exact but only see this machine.
 
-### `cloz-panel`: read-only web view
+### `cloz-panel` / `cloz-dashboard`: web dashboard
 
-`cloz-panel [--port N]` serves a page with tickets/workers, open decisions, budget and quota, queue and decision log, refreshed every 5 s. Default port 8765; if busy it exits 1 and suggests `--port N`. It binds to 127.0.0.1 only, accepts GET only and never writes state (answer decisions with `cloz-decide`). A failing source shows a warning in its own section. `cloz-panel --json [FEATURE]` prints the same data once.
+`cloz-panel` starts (or just prints the URL of) the dashboard at http://127.0.0.1:8780: Overview, Workers (with detail and final report), Tasks and Activity, live via SSE. It runs in the background; `cloz-panel stop|status`, `--port N`, `--fg` for the foreground. It starts the Postgres container (`postgres-dev`) if it is down. Scripts write events to `$CLOZ_HOME/events.jsonl` (`scripts/emit.sh`); the backend (`dashboard/backend`) ingests them into Postgres. The browser tab shows `(n) Cloz` and a red favicon when something needs you. Read-only: answer decisions with `cloz-decide`. Tests: `tests/dashboard.test.sh`, `tests/emit.test.sh`.
 
 ### `cloz-web`: inbox and wait graph
 

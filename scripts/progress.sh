@@ -7,3 +7,4 @@ id=$1 st=$2; shift 2
 case $st in EMPIEZO|SIGO|ESPERO|TERMINADA) ;; *) echo "state must be EMPIEZO|SIGO|ESPERO|TERMINADA" >&2; exit 2;; esac
 [ -n "${CLOZ_DIR:-}" ] || . "$(dirname "$(readlink -f "$0")")/lib.sh"
 mkdir -p "$CLOZ_DIR/log"; printf '%s %s %s\n' "$(date +%H:%M)" "$st" "$*" >> "$CLOZ_DIR/log/$id.log"
+"$(dirname "$(readlink -f "$0")")/emit.sh" worker.progress id="$id" state="$st" line="$*"

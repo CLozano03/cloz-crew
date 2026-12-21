@@ -25,13 +25,16 @@ case $cmd in
     git show-ref --verify -q "refs/heads/$fb" || git branch "$fb" "$(base_branch)"
     if git show-ref --verify -q "refs/heads/$branch"; then git worktree add -q "$path" "$branch" >&2; else git worktree add -q -b "$branch" "$path" "$fb" >&2; fi
     printf 'feature=%q\nbranch=%q\npath=%q\nbase=%q\n' "$feature" "$branch" "$path" "$(git rev-parse "$fb")" > "$W/$id.env"
+    "$(dirname "$(readlink -f "$0")")/emit.sh" git.branch_created id="$id" feature="$feature" branch="$branch" worktree="$path"
     echo "$path";;
   merge) id=${1:?id}; load "$id"; fb=feat/$feature; iw=$W/_feat-$feature
     if [ -n "$(git -C "$path" status --porcelain)" ]; then # work the worker left uncommitted still counts, so it is committed for it
       git -C "$path" add -A; g -C "$path" commit -q -m "cloz: $id (left uncommitted by the worker)"; fi
     [ -d "$iw" ] || git worktree add -q "$iw" "$fb" >&2
     if ! g -C "$iw" merge --no-ff -q -m "cloz: merge $id into $fb" "$branch" >&2; then
-      git -C "$iw" merge --abort >/dev/null 2>&1 || true; echo "merge conflict: $branch into $fb (worktree kept: $path)"; exit 8; fi
+      git -C "$iw" merge --abort >/dev/null 2>&1 || true; "$(dirname "$(readlink -f "$0")")/emit.sh" git.conflict id="$id" feature="$feature" branch="$branch" into="$fb"
+      echo "merge conflict: $branch into $fb (worktree kept: $path)"; exit 8; fi
+    "$(dirname "$(readlink -f "$0")")/emit.sh" git.merge_completed id="$id" feature="$feature" branch="$branch" into="$fb"
     echo "merged $branch into $fb";;
   drop) id=${1:?id}; force=${2:-}; load "$id"
     if ! merged "$branch" "feat/$feature" && [ "$force" != --force ]; then echo "wt: $branch has unmerged commits (use --force to discard)" >&2; exit 1; fi

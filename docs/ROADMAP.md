@@ -25,7 +25,7 @@ Effort: S / M / L. Status: shipped, decided, proposal, not doing.
 | 12 | Triage in batches | Idea queue + survey. §4 #7 | M | proposal |
 | 13 | Persistent "brain" session | Only one-shot workers today. §4 #8 | L | proposal |
 | 14 | Web research tooling | See open questions. | M | proposal |
-| 15 | Slack, night train, tmux-name permissions, domain skills (panel shipped: `scripts/panel.sh`) | See below. | n/a | **not doing** |
+| 15 | Slack, night train, tmux-name permissions, domain skills (panel shipped: `cloz-panel`, now the `dashboard/` app) | See below. | n/a | **not doing** |
 
 ## Decided
 

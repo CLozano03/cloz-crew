@@ -10,6 +10,7 @@ here=$(dirname "$(readlink -f "$0")")
 if [ "${1:-}" = --dead ]; then id=$2
   worker_gone "$id" || exit 0 # still alive or still starting: say nothing, close nothing (callers may be stale)
   close_worker_pane "$id"
+  "$here/emit.sh" worker.dead id="$id"
   echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; exit 0; fi
 id=$1; f="$CLOZ_DIR/inbox/$id.md"
 [ -s "$f" ] || { echo "$id: no report" >&2; exit 1; }
@@ -43,6 +44,8 @@ case $st in
     "$here/jira.sh" comment "$id" "cloz: worker $([ -n "$why" ] && echo "BLOCKED (policy: $why)" || sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;
 esac
 "$here/usage-log.sh" record "$id" 2>/dev/null || true # usage dataset (best effort)
+case $st in DONE) ev=completed;; FAIL) ev=failed;; *) ev=blocked;; esac
+"$here/emit.sh" worker.$ev id="$id" status="$st" reason="$why" report="$f" # dashboard event log: once per report version
 close_worker_pane "$id"
 echo "$ver" > "$CLOZ_DIR/done/$id"
 # Auto review (roadmap #8): a DONE that passed both gates launches ONE review worker, once per report version (the done marker above).

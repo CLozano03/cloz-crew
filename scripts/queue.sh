@@ -10,6 +10,7 @@ case "${1:-list}" in
     for f in "$Q"/*.json; do [ -f "$f" ] && [ "$(jq -r .id "$f")" = "$id" ] && [ "$(jq -r .root "$f")" = "$root" ] && { echo "already queued: $id"; exit 0; }; done
     jq -cn --arg root "$root" --arg role "$role" --arg skill "$skill" --arg id "$id" --arg ticket "$ticket" --arg reason "$reason" \
       --argjson t "$(date +%s)" '{t:$t,root:$root,role:$role,skill:$skill,id:$id,ticket:$ticket,reason:$reason}' > "$Q/$(date +%s)-$id.json"
+    "$here/emit.sh" worker.queued project="$root" id="$id" profile="$role" skill="$skill" reason="$reason"
     echo "QUEUED $id ($reason). Launch later with: cloz-spawn --drain" ;;
   list) shopt -s nullglob; fs=("$Q"/*.json); [ ${#fs[@]} = 0 ] && { echo "queue empty"; exit 0; }
     for f in "${fs[@]}"; do jq -r '"\(.id)\t\(.role)\t\(.skill)\t\(.root|split("/")|last)\t\(.reason)"' "$f"; done | column -t -s $'\t' ;;

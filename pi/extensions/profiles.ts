@@ -35,12 +35,19 @@ const all = () => [...new Set([...names(USER), ...names(REPO)])].sort();
 const save = (n: string, p: Profile) => { mkdirSync(USER, { recursive: true }); writeFileSync(join(USER, `${n}.conf`), serialize(p)); };
 const OTHER = "Other (type it)";
 const DEFAULT_MODEL = "(default)";
+const SEARCH = "/ Search…";
 // Models pi can use right now (scoped set if configured, else all with auth), so nobody has to remember ids.
 async function pickModel(ctx: ExtensionContext): Promise<string | undefined> {
 	const scoped = ctx.scopedModels.map((s) => s.model);
 	const ids = [...new Set((scoped.length ? scoped : ctx.modelRegistry.getAvailable()).map((m) => m.id))].sort();
-	const pick = await ctx.ui.select("MODEL", [DEFAULT_MODEL, ...ids, OTHER]);
-	return pick === DEFAULT_MODEL ? "" : pick;
+	let shown = ids;
+	for (;;) {
+		const pick = await ctx.ui.select("MODEL", [DEFAULT_MODEL, SEARCH, ...shown, OTHER]);
+		if (pick !== SEARCH) return pick === DEFAULT_MODEL ? "" : pick;
+		const q = (await ctx.ui.input("Search model (substring)", ""))?.trim().toLowerCase() ?? "";
+		shown = ids.filter((i) => i.toLowerCase().includes(q));
+		if (!shown.length) { ctx.ui.notify(`No models match "${q}"`, "warning"); shown = ids; }
+	}
 }
 const label = (n: string) => { const p = load(n); return `${n.padEnd(12)} [${source(n)}]  ${(p.MODEL || "default").padEnd(20)} ${p.DESCRIPTION}`; };
 

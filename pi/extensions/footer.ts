@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import type { ExtensionAPI, ExtensionContext, ReadonlyFooterDataProvider as ExtensionFooterData } from "@earendil-works/pi-coding-agent";
 import { headerRow, tokensLabel, usagePercent, type Totals } from "../lib/header-row.ts";
 import { installPinnedHeader, type PinnedHeader } from "../lib/pinned-header.ts";
+import { crewLine, type CrewLine } from "../lib/crew-line.ts";
 import { usageState } from "../lib/usage-state.ts";
 
 // Header row (gentle-shell style, above the transcript); layout lives in lib/header-row.ts. The footer is replaced
@@ -39,6 +40,11 @@ export default function footer(pi: ExtensionAPI): void {
 	let dirty = 0;
 	let redraw: (() => void) | undefined;
 	let pinned: PinnedHeader | undefined;
+	let crew: CrewLine | null = null;
+	let crewTimer: ReturnType<typeof setInterval> | undefined;
+	// Passive: polls the dashboard (cloz-panel) every 15 s; down or absent = no segment. Never starts a turn. Workers skip it.
+	const pollCrew = () => fetch(`http://127.0.0.1:${process.env.CLOZ_DASHBOARD_PORT ?? 8780}/overview`, { signal: AbortSignal.timeout(1500) })
+		.then((r) => r.json()).then((o) => crewLine(o), () => null).then((c) => { if (JSON.stringify(c) !== JSON.stringify(crew)) { crew = c; redraw?.(); } });
 	const refreshDirty = (cwd: string) => { void countDirty(cwd).then((n) => { dirty = n; redraw?.(); }); };
 	const refresh = (ctx: ExtensionContext) => {
 		totals = sessionTotals(ctx);
@@ -48,11 +54,12 @@ export default function footer(pi: ExtensionAPI): void {
 	};
 	for (const ev of ["turn_end", "agent_settled", "session_compact", "model_select", "thinking_level_select"] as const) pi.on(ev, (_e, ctx) => refresh(ctx));
 	for (const ev of ["turn_end", "agent_settled"] as const) pi.on(ev, (_e, ctx) => refreshDirty(ctx.cwd));
-	pi.on("session_shutdown", () => { pinned?.uninstall(); pinned = undefined; });
+	pi.on("session_shutdown", () => { pinned?.uninstall(); pinned = undefined; clearInterval(crewTimer); crewTimer = undefined; });
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
 		refresh(ctx);
 		refreshDirty(ctx.cwd);
+		if (!process.env.CLOZ_WORKER && !crewTimer) { void pollCrew(); crewTimer = setInterval(() => void pollCrew(), 15_000); crewTimer.unref(); }
 		let data: ExtensionFooterData | undefined;
 		ctx.ui.setFooter((tui, _theme, d) => {
 			data = d;
@@ -71,6 +78,7 @@ export default function footer(pi: ExtensionAPI): void {
 				cost: totals.cost,
 				tokens: tokensLabel(totals),
 				usage: usagePercent(usageState.reading),
+				crew: crew ?? undefined,
 			}, (role, s) => theme.fg(role, s));
 			// Fullscreen + audited pi-tui: row 0 is reserved (never scrolls) and setHeader renders nothing.
 			// Otherwise the header is the regular (scrolling) setHeader component.

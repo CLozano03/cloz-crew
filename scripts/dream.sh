@@ -62,6 +62,10 @@ case $cmd in
     else log nothing-repeats "$D/digest.md"; fi ;;
   approve) p=${1:?usage: dream.sh approve <patch>}; [ -s "$p" ] || { echo "empty or missing patch: $p" >&2; exit 1; }
     git -C "$root" apply --check "$p" || { echo "patch does not apply cleanly: $p" >&2; exit 1; }
+    # cap: a patch may not grow AGENTS.md past ${AGENTS_MAX:-40} lines (it must prune to make room)
+    read -r a r _ < <(git -C "$root" apply --numstat "$p" | awk '$3=="AGENTS.md"'; echo "0 0") 
+    n=$(( $(wc -l < "$root/AGENTS.md" 2>/dev/null || echo 0) + a - r ))
+    [ "$a" -le "$r" ] || [ "$n" -le "${AGENTS_MAX:-40}" ] || { echo "patch grows AGENTS.md to $n lines (max ${AGENTS_MAX:-40}): prune rules in the same patch" >&2; exit 1; }
     "$here/decide.sh" new --from dream --type approval --urgency whenever --title "Dream proposal: apply $(basename "$p")?" \
       --ctx "Out-of-band memory proposal. Apply with: git -C $root apply $p" --opt "apply: git apply it" --opt "reject: discard" --preview "$p" ;;
   *) sed -n 2,6p "$0" | cut -c3-; exit 2 ;;

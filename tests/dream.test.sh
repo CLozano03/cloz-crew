@@ -24,6 +24,9 @@ chmod +x "$T/fakepi"; export PI_CMD="$T/fakepi" DREAM_PATCH="$D/proposal.patch"
 "$S/dream.sh" run >/dev/null 2>&1; ck "run logs pending" "$(cut -f2 "$D/log.tsv" | tail -1)" pending
 ck "run stamps last" "$(test -e "$D/last" && echo y)" y
 "$S/dream.sh" run >/dev/null 2>&1; ck "run skips when not due" "$(wc -l < "$D/log.tsv")" 1
+# AGENTS.md cap: a patch that grows it past AGENTS_MAX is rejected
+seq 3 > AGENTS.md; git add AGENTS.md; git -c user.email=a@b -c user.name=n commit -qm a; seq 3 > AGENTS.md; echo x >> AGENTS.md; git diff > "$T/cap.patch"; git checkout -q AGENTS.md
+AGENTS_MAX=3 "$S/dream.sh" approve "$T/cap.patch" >/dev/null 2>&1; ck "AGENTS.md cap rejects growth" "$?" 1
 # incremental: sessions are marked seen; due again but nothing new -> unchanged, no worker
 ck "run marks sessions seen" "$(wc -l < "$D/seen.txt")" 3
 rm -f "$D/last"; "$S/dream.sh" run >/dev/null 2>&1; ck "run skips unchanged digest" "$(cut -f2 "$D/log.tsv" | tail -1)" unchanged

@@ -102,7 +102,15 @@ herdr agent get "$agent" >/dev/null 2>&1 && herdr agent rename "$agent" "old$(da
 # shellcheck disable=SC2086
 start_out=$(herdr agent start "$agent" --kind "$kind" --pane "$pane" -- $args 2>&1) || true # startup may report blocked
 herdr agent wait "$agent" --until idle --timeout 60000 >/dev/null || { echo "worker $id (agent $agent) did not become idle in 60s. start output: $start_out" >&2; exit 1; }
-herdr agent prompt "$agent" "$slash ${extra_skills:+Also apply these skills: $extra_skills. }Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse." >/dev/null
+# pi reports idle while its startup (update notices, extensions) still swallows input: wait for interactive_ready, send the prompt and confirm
+# the agent started working (else the prompt was lost: resend, up to 3 times).
+for _ in $(seq 100); do [ "$(herdr agent get "$agent" 2>/dev/null | jq -r '.result.agent.interactive_ready')" = true ] && break; sleep 0.1; done
+msg="$slash ${extra_skills:+Also apply these skills: $extra_skills. }Read $ticket. When done, write $CLOZ_DIR/inbox/$id.md per $report (need a human decision? see $report). Be terse."
+for try in 1 2 3; do
+  herdr agent prompt "$agent" "$msg" >/dev/null
+  for _ in $(seq 100); do [ "$(herdr agent get "$agent" 2>/dev/null | jq -r '.result.agent.agent_status')" != idle ] && break 2; sleep 0.1; done
+  [ "$try" = 3 ] && { echo "worker $id (agent $agent) never started working after 3 prompts" >&2; exit 1; }
+done
 "$here/scripts/quota.sh" record "$agent" "$role" 2>/dev/null || true
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 "$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)

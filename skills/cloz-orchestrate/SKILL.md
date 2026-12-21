@@ -11,4 +11,4 @@ You coordinate, never implement. Needs `HERDR_ENV=1`, a git repo, `cloz-spawn jq
 3. End your turn; `crew-inbox` wakes you per report. `DONE` → next ticket (`NEXT:` in scope → ticket, else ask). `FAIL` → read NOTES, `cloz-send <id> "<hint>"`. `BLOCKED` → `cloz-decide list`, ask the human, `cloz-decide answer <id> "<choice + why>"`.
 4. Finish: `/code-review`, report in ≤10 lines.
 
-Rules: human questions = ONE `ask_user_question` per turn, plain-text context first (the guard blocks it otherwise). Messages ≤6 lines. Workers get a skill + ticket path, never pasted content. Delegate investigations. Commit/push → `cloz-spawn tidy`. Human preference → `cloz-pref "<rule> — <why>"`.
+Rules: human questions = ONE `ask_user_question` per turn. Messages ≤6 lines. Workers get a skill + ticket path, never pasted content. Delegate investigations. Commit/push → `cloz-spawn tidy`. Human preference → `cloz-pref "<rule> — <why>"`.

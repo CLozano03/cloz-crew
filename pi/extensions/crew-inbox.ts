@@ -139,7 +139,9 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				if (Date.now() - lastBeat >= BEAT_EVERY_MS && ls(join(dir, "panes")).length > 0) {
 					lastBeat = Date.now();
 					const h = await pi.exec("bash", [join(SCRIPTS, "heartbeat.sh")], { cwd: ctx.cwd, timeout: 60_000 });
-					if (h.stdout.trim()) push("cloz-heartbeat", h.stdout.trim());
+					// pings stay between script and worker; only the filed decision wakes the orchestrator (keeps its context small)
+					const filed = h.stdout.split("\n").filter((l) => l.includes("decision filed")).join("\n");
+					if (filed) push("cloz-heartbeat", `${filed}\nSee cloz-decide list.`);
 				}
 				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p) && !foreign(dir, p))) {
 					if (Date.now() - mtime(join(dir, "panes", id)) < SPAWN_GRACE_MS) continue;

@@ -13,7 +13,7 @@
 Session start: `cloz-tidy-check`; on `NOTIFY HUMAN` ask; on yes `cloz-spawn tidy cloz-tidy <id>`. Phase 1 ends BLOCKED and the worker dies: after approval `cloz-decide answer`, then write ticket `Apply approved plan: <CLOZ_DIR>/tidy-plan.md` and `cloz-spawn tidy cloz-tidy <id>-apply <ticket>`.
 
 ## Forms
-Anything to read goes as plain text BEFORE the call. Question 1 sentence, options label + ≤160 chars, detail in `preview`. `unreadable_form` → fix and re-send. If the human can't see the form or the answer is empty/cancelled: ask as plain text (numbered, recommendation first), then back to forms.
+Question 1 sentence, options label + short description, detail in `preview` or a `.md` file (chat text may not reach the human). `unreadable_form` → fix and re-send. If the human can't see the form or the answer is empty/cancelled: ask as plain text (numbered, recommendation first), then back to forms.
 
 ## Triage / delegation
 - Inbox: spawn the `triage` profile; `cloz-decide list|pending` is per project (`--project P`); `mark <id> act|ignore` only at score ≥0.9 or ≤0.1.

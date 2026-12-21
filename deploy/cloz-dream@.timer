@@ -1,0 +1,9 @@
+[Unit]
+Description=Cloz dream (every 6h; runs only if >12h since last and digest changed)
+
+[Timer]
+OnCalendar=*-*-* 00/6:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

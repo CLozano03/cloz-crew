@@ -1,0 +1,7 @@
+[Unit]
+Description=Cloz dream (out-of-band memory consolidation) for %f
+
+[Service]
+Type=oneshot
+WorkingDirectory=%f
+ExecStart=%h/.local/bin/cloz-dream run

@@ -11,4 +11,20 @@ echo hi > f; git add f; git -c user.email=a@b -c user.name=n commit -qm i
 echo "garbage" > bad.patch; "$S/dream.sh" approve bad.patch >/dev/null 2>&1; ck "bad patch rejected" "$?" 1
 "$S/dream.sh" due; ck "due when never ran" "$?" 0
 mkdir -p "$(. "$S/lib.sh" >/dev/null; echo "$CLOZ_DIR")/dream"; touch "$(. "$S/lib.sh" >/dev/null; echo "$CLOZ_DIR")/dream/last"; "$S/dream.sh" due; ck "not due after stamp" "$?" 1
+# corrections are collected from user messages
+echo '{"message":{"role":"user","content":[{"text":"no, usa cloz-spawn"}]}}' > "$sd/s3.jsonl"
+ck "collects corrections" "$(grep -c 'no, usa cloz-spawn' "$("$S/dream.sh" collect 7)")" 1
+# run: fake worker writes a patch -> pending in log, stamp set; second run is not due
+D=$(. "$S/lib.sh" >/dev/null; echo "$CLOZ_DIR")/dream; rm -f "$D/last"
+cat > "$T/fakepi" <<'F'
+#!/bin/sh
+printf -- '--- a/f\n+++ b/f\n@@ -1 +1 @@\n-hi\n+hello\n' > "$DREAM_PATCH"
+F
+chmod +x "$T/fakepi"; export PI_CMD="$T/fakepi" DREAM_PATCH="$D/proposal.patch"
+"$S/dream.sh" run >/dev/null 2>&1; ck "run logs pending" "$(cut -f2 "$D/log.tsv" | tail -1)" pending
+ck "run stamps last" "$(test -e "$D/last" && echo y)" y
+"$S/dream.sh" run >/dev/null 2>&1; ck "run skips when not due" "$(wc -l < "$D/log.tsv")" 1
+# incremental: sessions are marked seen; due again but nothing new -> unchanged, no worker
+ck "run marks sessions seen" "$(wc -l < "$D/seen.txt")" 3
+rm -f "$D/last"; "$S/dream.sh" run >/dev/null 2>&1; ck "run skips unchanged digest" "$(cut -f2 "$D/log.tsv" | tail -1)" unchanged
 exit $fail

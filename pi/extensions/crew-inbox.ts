@@ -90,6 +90,8 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		const probe = await pi.exec("bash", ["-c", `cd "$1" && unset CLOZ_ORCH_DIR && . "$2/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR"`, "_", ctx.cwd, SCRIPTS]);
 		const dir = probe.code === 0 ? probe.stdout.trim() : "";
 		if (!dir) return; // not a git repo: nothing to watch
+		// name the herdr tab after the project so several orchestrators are told apart (best effort)
+		void pi.exec("bash", ["-c", 'herdr tab rename "$HERDR_TAB_ID" "orchestrate-$(basename "$(git -C "$1" rev-parse --show-toplevel)")"', "_", ctx.cwd]).catch(() => undefined);
 		process.env.CLOZ_ORCH_DIR = dir; // cross-project spawns from this session keep their state (and report) here
 		process.env.CLOZ_PUSH = "1"; // children (cloz-await) see that reports are pushed and refuse to block
 		const mine = ++gen;

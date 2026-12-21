@@ -45,7 +45,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL |
 | `cloz-wt <new, merge, drop, gc, list>` | One worktree+branch per worker, merged into `feat/<feature>` by `finish.sh`; `gc` cleans finished ones (see GATES.md) |
 | `cloz-phase approve <step>` | Approves a `/cloz-plan` step (`spec`, `tickets`); refused unless a form was answered |
-| `cloz-start` | Read-only briefing: budget, decisions, journal, agents, timers, git hygiene, pending reports |
+| `cloz-start` | Briefing (renames the herdr tab to `orchestrate-<repo>`; changes nothing else): budget, decisions, journal, agents, timers, git hygiene, pending reports |
 | `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker's append-only progress log (`$CLOZ_DIR/log/<id>.log`); the last line shows in `cloz-status` and `cloz-panel` |
 | `cloz-heartbeat` | One pass over live workers: no signal (progress log, spawn time, worktree edits/commits) for `CLOZ_SILENT_MIN` (20) → `cloz-send` ping, up to `CLOZ_PING_MAX` (2), then ONE `whenever` decision. New signal resets. Skips reported, gone and waiting workers; never kills. State `$CLOZ_DIR/heartbeat/<id>`. Runs every 5 min inside the orchestrator's `crew-inbox` (pings stay with the worker; only the filed decision wakes the orchestrator) or from the per-project timer `deploy/cloz-heartbeat@.{service,timer}` (orchestrator closed). See GUIDE.md §5 |
 | `cloz-panel [--port N\|--fg\|stop\|status]` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; see GUIDE.md §5 |

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# start.sh -> read-only briefing: where am I after a reboot / from scratch? Changes nothing.
+# start.sh -> read-only briefing: where am I after a reboot / from scratch? Changes nothing but this tab's label (orchestrate-<repo>).
 S="${CLOZ_HOME:-$HOME/.local/state/cloz}"
+[ "${HERDR_ENV:-}" = 1 ] && [ -n "${HERDR_TAB_ID:-}" ] && [ -z "${CLOZ_WORKER:-}" ] && repo=$(git rev-parse --show-toplevel 2>/dev/null) \
+  && herdr tab rename "$HERDR_TAB_ID" "orchestrate-$(basename "$repo")" >/dev/null 2>&1 # so several orchestrators are told apart; best effort
 echo "== Env"; echo "HERDR_ENV=${HERDR_ENV:-unset}"; for c in cloz-spawn pi herdr jq; do command -v $c >/dev/null && echo "ok $c" || echo "MISSING $c"; done
 echo "== Profiles"; cloz-profiles list 2>&1 | head -10
 echo "== Tickets"; cloz-status 2>&1 | head -8

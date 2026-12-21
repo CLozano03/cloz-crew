@@ -5,6 +5,7 @@
  * Every few seconds it looks at the project's cloz state dir:
  *   - inbox/<id>.md that is new or changed  -> `finish.sh <id>` (prints report, Jira, usage, closes pane) -> pushed to the agent
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
+ *   - every 5 min while workers run: heartbeat.sh (ping silent workers, then one decision)
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
@@ -21,6 +22,7 @@ import { phaseFor, target, type Trigger } from "../lib/model-phase.ts";
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
 const TICK_MS = 4000;
 const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
+const BEAT_EVERY_MS = 300_000; // heartbeat.sh: ping silent workers (its own windows decide who is silent)
 const SPAWN_GRACE_MS = 90_000; // spawn.sh writes panes/<id> up to 60 s before herdr sees the agent: not dead yet
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
@@ -99,6 +101,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let busy = false;
 		let tick = 0;
 		let lastBudget = Date.now();
+		let lastBeat = Date.now();
 
 		const push = async (customType: Trigger, text: string) => {
 			if (mine !== gen) return;
@@ -132,6 +135,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					lastBudget = Date.now();
 					const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
 					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
+				}
+				if (Date.now() - lastBeat >= BEAT_EVERY_MS && ls(join(dir, "panes")).length > 0) {
+					lastBeat = Date.now();
+					const h = await pi.exec("bash", [join(SCRIPTS, "heartbeat.sh")], { cwd: ctx.cwd, timeout: 60_000 });
+					if (h.stdout.trim()) push("cloz-heartbeat", h.stdout.trim());
 				}
 				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p) && !foreign(dir, p))) {
 					if (Date.now() - mtime(join(dir, "panes", id)) < SPAWN_GRACE_MS) continue;

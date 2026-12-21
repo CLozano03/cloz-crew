@@ -15,8 +15,8 @@ Effort: S / M / L. Status: shipped, decided, proposal, not doing.
 | 3c | Ticket gate + `cloz-plan` wrapper skill | Matt's planning skills are model-invisible, so tickets were improvised. | S | **shipped**: `scripts/ticket-check.sh`, gate in `scripts/spawn.sh`, `skills/cloz-plan/`, `tests/ticket-check.test.sh` |
 | 3d | Guided tutor tour with sandbox script, human sets the pace | The static tutorial was a wall of text; a live tour in a sandbox, with a menu per lesson, is easier to follow. | S | **shipped**: `skills/cloz-tutorial/` (`SKILL.md`, `LESSONS.md`), `scripts/tutorial.sh`, `tests/tutorial.test.sh` |
 | 4 | Intermediate status line | Live progress (`EMPIEZO/SIGO/ESPERO/TERMINADA`). | S | **shipped**: `scripts/progress.sh`, last line in `status.sh` (and so `cloz-panel`) |
-| 5 | Stale-decision sweep by script | Decisions outlive their worker. §6 | S | **decided**; `decide.sh sweep` only handles expiry today |
-| 6 | Decision survey format | Short why + example per question, batches ≤4. §4 #7 | S | **decided**; `decide.sh new` has no `--why`/`--example` yet |
+| 5 | Stale-decision sweep by script | Decisions outlive their worker. §6 | S | **shipped**: `decide.sh sweep` marks STALE + `stale_reason` (worker gone or DONE after asking) |
+| 6 | Decision survey format | Short why + example per question, batches ≤4. §4 #7 | S | **shipped**: `--why`/`--example`, `pending --json` in batches of 4, stale grouped |
 | 7 | Per-role permission hooks | No enforcement by role. §4 #1 | S | **shipped** (`DENY=` in profiles, enforced by the guard) |
 | 8 | Automatic reviewers, silent on OK | Reviews are manual today. §4 #2 | M | **shipped** (`finish.sh` launches `review`; `CLOZ_AUTO_REVIEW=0` opts out) |
 | 9 | Working/away mode (`cloz-mode`) | Batch decisions while human is away. §4 #5 | M | proposal |

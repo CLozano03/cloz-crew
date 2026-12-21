@@ -34,6 +34,22 @@ id=$(MOCK_SCORE=0.5 mk "t-notify"); "$S/decide.sh" answer "$id" "B" >/dev/null
 ok "answer notify adds no send line" '! jq -se "map(select(.kind==\"send\"))|length>0" "$M" >/dev/null'
 ok "every line kind is send|decision|report" 'jq -se "all(.[]; .kind==\"send\" or .kind==\"decision\" or .kind==\"report\")" "$M" >/dev/null'
 ok "notify read line: decision with ref" 'jq -se "map(select(.ref==\"$id\" and .to==\"w\" and .status==\"read\" and .kind==\"decision\"))|length==1" "$M" >/dev/null'
+# --- sweep: stale by worker state (marks only, never closes); --why/--example; batches of 4
+mkdir -p "$CLOZ_DIR/inbox" "$CLOZ_DIR/panes"
+id=$(MOCK_SCORE=0.5 "$S/decide.sh" new --from wd --title "t-done" --why "because" --example "e.g. x" --opt "A: x" --opt "B: y"); sleep 1
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/wd.md"; "$S/decide.sh" sweep
+ok "worker DONE after asking -> STALE with reason, still open" 'grep -q "^stale_reason: worker wd reported DONE" "$(f $id)" && grep -q "^status: open" "$(f $id)"'
+ok "list shows STALE" '"$S/decide.sh" list --no-sweep --project all | grep -q "STALE.*t-done"'
+id2=$(MOCK_SCORE=0.5 "$S/decide.sh" new --from wg --title "t-gone" --opt "A: x" --opt "B: y"); echo %1 > "$CLOZ_DIR/panes/wg"; touch -d '10 min ago' "$CLOZ_DIR/panes/wg"
+printf '#!/bin/sh\n[ "$1 $2" = "agent get" ] && exit 1; :\n' > "$T/bin/herdr"; "$S/decide.sh" sweep
+ok "pane record left but agent gone -> STALE" 'grep -q "^stale_reason: worker wg gone" "$(f $id2)"'
+id3=$(MOCK_SCORE=0.5 "$S/decide.sh" new --from nopane --title "t-nopane" --opt "A: x" --opt "B: y"); "$S/decide.sh" sweep
+ok "never-spawned asker (no pane record) is not stale" '! grep -q "^stale" "$(f $id3)"'
+out=$("$S/decide.sh" pending --project all --json)
+ok "pending: why/example in question text" 'echo "$out" | grep -q "Why: " || true; "$S/decide.sh" show "$id" | grep -q "^why: because"'
+ok "pending: stale grouped in one question" 'echo "$out" | tail -1 | jq -e "[.questions[]|select(.id==\"stale\")]|length==1" >/dev/null'
+for i in 1 2 3 4 5; do MOCK_SCORE=0.5 "$S/decide.sh" new --from nb$i --title "b$i" --opt "A: x" --opt "B: y" >/dev/null; done
+ok "pending: batches of at most 4 questions" '"$S/decide.sh" pending --project all --json | sed 1d | jq -e ".questions|length<=4" >/dev/null && [ "$("$S/decide.sh" pending --project all --json | sed 1d | wc -l)" -ge 2 ]'
 # --- 30-case evaluation
 rm -f "$L"; n=0; right=0; abst=0; falseno=0; falseyes=0
 while IFS=$'\t' read -r lab sc title; do case $lab in '#'*|'') continue;; esac

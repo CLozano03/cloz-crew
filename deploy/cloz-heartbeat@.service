@@ -1,0 +1,7 @@
+[Unit]
+Description=Cloz heartbeat (ping silent workers) for %f
+
+[Service]
+Type=oneshot
+WorkingDirectory=%f
+ExecStart=%h/.local/bin/cloz-heartbeat

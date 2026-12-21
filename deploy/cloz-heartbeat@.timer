@@ -1,0 +1,9 @@
+[Unit]
+Description=Cloz heartbeat every 5 min (works with the orchestrator closed)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

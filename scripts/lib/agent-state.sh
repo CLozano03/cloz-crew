@@ -1,4 +1,4 @@
-# Pure (no git needed): the ONE derivation of the six agent states. Sourced by lib.sh, status.sh and agent-state.sh (-> cloz-web).
+# Pure (no git needed): the ONE derivation of the six agent states. Sourced by lib.sh, status.mts and agent-state.sh (-> cloz-web).
 . "$(dirname "${BASH_SOURCE[0]}")/names.sh"
 # worker_gone <id> -> exit 0 only when the worker is really gone: herdr does not know its agent (looked up by the DERIVED name, so
 # callers holding the raw task-id cannot misjudge it) AND its pane record is older than the start grace. cloz-spawn writes

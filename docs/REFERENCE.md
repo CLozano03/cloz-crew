@@ -6,6 +6,7 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 - Per-project dir (outside repos): `${CLOZ_HOME:-~/.local/state/cloz}/<project>-<hash>/`, exported as `$CLOZ_DIR` in scripts and given to every worker as an absolute path. Contains `inbox/<id>.md` (worker reports).
 - Global decisions: `${CLOZ_HOME:-~/.local/state/cloz}/decisions/<id>.md` (open) and `decisions/done/<id>.md` (answered).
 - Budget config: `~/.config/cloz/budget.conf`. Profiles: `~/cloz-crew/profiles/*.conf`, overridden by `~/.config/cloz/profiles/` (`cloz-profiles list`, `/profiles` in clozpi).
+- `/corte` notice: when a ticket is reported DONE and merged with the orchestrator's context at or above the threshold, the report message gains one line with the token count, telling it to suggest `/corte`. Default 80000 tokens; `ROTATE_AT=<n>` in `budget.conf`, overridden by env `CLOZ_ROTATE_AT`; 0 = off. Never on review, FAIL or BLOCKED reports, nor when usage is unknown.
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review set 0).
 
 Report format (worker writes, 15 lines or fewer):

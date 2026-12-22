@@ -11,10 +11,12 @@
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
  * Model per phase (lib/model-phase.ts): DONE reports run on CLOZ_MODEL_ROUTINE (default claude-sonnet-5-6); your messages,
  * FAIL/BLOCKED/dead/budget run on CLOZ_MODEL_THINK (default claude-opus-5-5). Only switches inside that pair; off by default, CLOZ_MODEL_SWITCH=1 = on.
+ * A merged DONE report gains one line suggesting `/corte` when the context reaches CLOZ_ROTATE_AT (default 80000).
  * `/corte` pauses delivery (event cloz:reports): the report in hand is finished, the rest wait on disk for the next session.
  * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -26,6 +28,18 @@ const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
 const BEAT_EVERY_MS = 300_000; // heartbeat.sh: ping silent workers (its own windows decide who is silent)
 const SPAWN_GRACE_MS = 90_000; // spawn.sh writes panes/<id> up to 60 s before herdr sees the agent: not dead yet
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
+
+/** Context tokens from which a merged report suggests /corte: CLOZ_ROTATE_AT, else ROTATE_AT in budget.conf, else 80000; 0 = off. */
+const rotateAt = (): number => {
+	if (process.env.CLOZ_ROTATE_AT) return Number(process.env.CLOZ_ROTATE_AT) || 0;
+	try {
+		const m = /^ROTATE_AT=(\d+)/m.exec(readFileSync(join(homedir(), ".config", "cloz", "budget.conf"), "utf8"));
+		if (m) return Number(m[1]);
+	} catch {
+		// no config: default
+	}
+	return 80_000;
+};
 
 const mtime = (f: string): number => {
 	try {
@@ -122,6 +136,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				// ctx went stale mid-await (session replaced/reloaded): drop; the new session rescans
 			}
 		};
+		const cutNotice = (): string => {
+			const at = rotateAt();
+			const tokens = mine === gen ? ctx.getContextUsage()?.tokens : undefined; // stale ctx after a session switch
+			return at > 0 && tokens != null && tokens >= at ? `\nContext is at ${tokens} tokens: suggest /corte to the human.` : "";
+		};
 		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 120_000 });
 
 		const scan = async () => {
@@ -132,8 +151,12 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				const m = mtime(join(dir, "inbox", `${id}.md`));
 				if (seen.get(id) === m) continue;
 				seen.set(id, m);
+				const hadWorktree = existsSync(join(dir, "wt", `${id}.env`)); // before finish.sh drops it
 				const r = await finish(id);
-				if (r.code === 0 && r.stdout.trim()) await push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}`);
+				if (r.code === 0 && r.stdout.trim()) {
+					const merged = hadWorktree && !id.endsWith("-review") && /^STATUS: *DONE/m.test(r.stdout) && !/^STATUS: *BLOCKED/m.test(r.stdout);
+					await push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}${merged ? cutNotice() : ""}`);
+				}
 				// never swallow a failed finish: the pane stays open and nobody hears of the report
 				else if (r.code !== 0) await push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
 			}

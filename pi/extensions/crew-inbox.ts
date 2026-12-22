@@ -33,7 +33,7 @@ const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than t
 const rotateAt = (): number => {
 	if (process.env.CLOZ_ROTATE_AT) return Number(process.env.CLOZ_ROTATE_AT) || 0;
 	try {
-		const m = /^ROTATE_AT=(\d+)/m.exec(readFileSync(join(homedir(), ".config", "cloz", "budget.conf"), "utf8"));
+		const m = /^ROTATE_AT=["']?(\d+)/m.exec(readFileSync(join(homedir(), ".config", "cloz", "budget.conf"), "utf8"));
 		if (m) return Number(m[1]);
 	} catch {
 		// no config: default

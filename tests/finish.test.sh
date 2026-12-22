@@ -28,6 +28,8 @@ printf 'CHANGED: x\n' > "$CLOZ_DIR/inbox/g2.md"; out=$("$S/finish.sh" g2 2>&1)
 ok "report without STATUS -> BLOCKED (policy) + NOTIFY" 'echo "$out" | grep -q "^STATUS: BLOCKED (policy: missing or invalid STATUS" && echo "$out" | grep -q "^NOTIFY HUMAN"'
 printf 'STATUS: DONE\nEVIDENCE: commit abc123\n' > "$CLOZ_DIR/inbox/g3.md"; out=$("$S/finish.sh" g3 2>&1)
 ok "DONE with EVIDENCE passes silently" '! echo "$out" | grep -q "NOTIFY\|policy"'
+printf 'STATUS: DONE' > "$CLOZ_DIR/inbox/g4.md"; out=$("$S/finish.sh" g4 2>&1)
+ok "no trailing newline: BLOCKED still starts its own line" 'echo "$out" | grep -q "^STATUS: BLOCKED (policy"'
 # --- --dead must not kill a live or just-started worker (stub herdr: alive = names listed in $STUB_ALIVE)
 mkdir -p "$T/bin"; cat > "$T/bin/herdr" <<'H'
 #!/usr/bin/env bash

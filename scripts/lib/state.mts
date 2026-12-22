@@ -1,5 +1,6 @@
 // Reading cloz state files (decisions, reports). Pure file access, no decision logic: shared by cloz-decide and cloz-status.
-import { readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { closeSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const cache = new Map<string, string>();
@@ -14,12 +15,44 @@ export function read(path: string): string {
 	return text;
 }
 
-/** Read-modify-write from the current content on disk, so a file another process moved away is never recreated. */
-export function update(path: string, change: (text: string) => string): void {
-	const text = change(readFileSync(path, "utf8"));
+let lockFd: number | undefined;
+
+/** Exclusive lock for changing state files, held until unlock(); the kernel drops it if the process dies. */
+export function lock(path: string): void {
+	if (lockFd !== undefined) return;
+	const fd = openSync(path, "a");
+	// flock locks the open file we share with it, so the lock outlives the flock process.
+	if (spawnSync("flock", ["-w", "120", "3"], { stdio: ["ignore", "ignore", "inherit", fd] }).status !== 0) throw new Error(`cannot lock ${path}`);
+	lockFd = fd;
+	cache.clear(); // what was read before the lock may be stale
+}
+
+export function unlock(): void {
+	if (lockFd !== undefined) closeSync(lockFd);
+	lockFd = undefined;
+}
+
+/** Sorted as the shell's `sort` and globs do (the user's locale), with one process. */
+export function localeSort(lines: string[]): string[] {
+	if (lines.length < 2) return lines;
+	const r = spawnSync("sort", ["-z"], { input: lines.map((l) => `${l}\0`).join(""), encoding: "utf8", maxBuffer: Infinity });
+	if (r.status !== 0) throw new Error("sort failed");
+	return r.stdout.split("\0").slice(0, -1);
+}
+
+/** Write through a rename, so no reader sees half a file. */
+export function write(path: string, text: string): void {
 	writeFileSync(`${path}.tmp`, text);
 	renameSync(`${path}.tmp`, path);
 	cache.set(path, text);
+}
+
+/** A header value as stored: continuation lines are indented, so none reads as a field or as `---`. */
+export const headerValue = (value: string): string => value.replaceAll("\n", "\n ");
+
+/** Read-modify-write from the current content on disk, so a file another process moved away is never recreated. */
+export function update(path: string, change: (text: string) => string): void {
+	write(path, change(readFileSync(path, "utf8")));
 }
 
 export function move(from: string, to: string): void {
@@ -54,7 +87,7 @@ export function fullField(text: string, key: string): string {
 	if (at < 0) return "";
 	let end = at + 1;
 	while (end < lines.length && !KEY.test(lines[end])) end++;
-	return [lines[at].slice(key.length + 2), ...lines.slice(at + 1, end)].join("\n").replace(/\n+$/, "");
+	return [lines[at].slice(key.length + 2), ...lines.slice(at + 1, end).map((l) => l.replace(/^ /, ""))].join("\n").replace(/\n+$/, "");
 }
 
 /** Last `key: value` anywhere: the footer lines follow the body. */

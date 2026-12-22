@@ -1,9 +1,9 @@
 // cloz-decide (usage in ../decide.sh). Messages, scoring, events and worker liveness stay in the shell scripts.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { field, footer, fullField, markdownFiles, move, read, reportStatus, update } from "./state.mts";
+import { field, footer, fullField, headerValue, localeSort, lock, markdownFiles, move, read, reportStatus, unlock, update, write } from "./state.mts";
 
 const lib = import.meta.dirname;
 const scripts = dirname(lib);
@@ -60,6 +60,18 @@ const append = (f: string, lines: string) => update(f, (t) => t + lines);
 
 const MSG = '. "$1/msglog.sh"; CLOZ_DIR=$2; ';
 
+/** Take the decisions lock; false when another process moved this decision away meanwhile. */
+function claim(f: string): boolean {
+	lock(join(D, ".lock"));
+	return existsSync(f);
+}
+// Messages wait until the lock is released: sending to a worker can be slow.
+const notices: (() => void)[] = [];
+function release(): void {
+	unlock();
+	for (const notice of notices.splice(0)) notice();
+}
+
 function close(id: string, text: string, by: string): void {
 	const f = openFile(id);
 	setStatus(f, "answered");
@@ -68,15 +80,17 @@ function close(id: string, text: string, by: string): void {
 	move(f, done);
 	const t = read(done);
 	const from = field(t, "from");
+	notices.push(() => {
 	// Message log, then tell the asker its answer is ready (best effort; the answer file is the source of truth).
 	bash(MSG + `. "$1/names.sh"
 msglog human "\${3:-$4}" decision "$5" "$6"; msglog "$4" human decision "$7" "$6" read
 [ -n "$3" ] && [ "$3" != none ] && herdr agent get "$(agent_name "$3")" >/dev/null 2>&1 \\
   && CLOZ_MSG_REF=$6 "$8/send.sh" "$3" "decision $6 answered; read $9 and continue" || true`,
 		[lib, clozDir(), field(t, "worker"), from, text, id, field(t, "title"), scripts, done], "inherit");
+	});
 }
 
-const markStale = (f: string, reason: string) => { if (!has(f, "stale")) addHeader(f, `stale: yes\nstale_reason: ${reason}`); };
+const markStale = (f: string, reason: string) => { if (!has(f, "stale") && claim(f) && !has(f, "stale")) addHeader(f, `stale: yes\nstale_reason: ${headerValue(reason)}`); };
 
 /** A STALE decision created 3+ days ago leaves the list, unanswered (no message, no answer recorded). */
 function archive(f: string): void {
@@ -84,7 +98,7 @@ function archive(f: string): void {
 	const created = field(read(f), "created");
 	if (!/^\d{4}-\d\d-\d\dT/.test(created)) return;
 	const at = Date.parse(created);
-	if (Number.isNaN(at) || Date.now() - at < 3 * 86400_000) return;
+	if (Number.isNaN(at) || Date.now() - at < 3 * 86400_000 || !claim(f)) return;
 	setStatus(f, "unanswered");
 	move(f, join(DONE, basename(f)));
 	process.stderr.write(`sweep: ${idOf(f)} archived unanswered\n`);
@@ -125,8 +139,10 @@ function sweep(): void {
 		const exp = field(t, "expires_at");
 		if (/^\d+$/.test(exp) && now >= Number(exp)) {
 			if (field(t, "urgency") === "whenever" && hasDefault) {
-				close(idOf(f), `DEFAULT (expired, nobody answered): ${def}`, "default");
-				process.stderr.write(`sweep: ${idOf(f)} answered with its default\n`);
+				if (claim(f)) {
+					close(idOf(f), `DEFAULT (expired, nobody answered): ${def}`, "default");
+					process.stderr.write(`sweep: ${idOf(f)} answered with its default\n`);
+				}
 			} else {
 				markStale(f, "expired");
 				if (!hasDefault) archive(f);
@@ -136,6 +152,7 @@ function sweep(): void {
 		staleByWorker(f, files);
 		archive(f);
 	}
+	release();
 }
 
 /** Shadow-score an open decision; mark or leave, never close. */
@@ -145,13 +162,14 @@ function score(id: string): void {
 	const t = read(f);
 	const lines = t.replace(/\n$/, "").split("\n");
 	const start = lines.indexOf("---");
-	const end = lines.findIndex((l, i) => i > start && l.startsWith("options:"));
-	const context = start < 0 ? [] : lines.slice(start + 1, end < 0 ? -1 : end);
+	const end = lines.lastIndexOf("options:");
+	const context = start < 0 ? [] : lines.slice(start + 1, end < start ? -1 : end);
 	const input = `${fullField(t, "title")} | ${context.map((l) => `${l} `).join("")}`;
 	const sc = bash('. "$1/jevos-score.sh"; jevos_score "$2" "$3"', [lib, input, "Does this decision need a human to decide?"]);
 	const n = sc ? Number(sc) : null;
 	const outcome = n === null ? "skipped" : n >= 0.9 ? "act" : n <= 0.1 ? "ignore" : "human";
-	if ((outcome === "act" || outcome === "ignore") && !has(f, "escalation")) addHeader(f, `escalation: ${outcome}`);
+	if ((outcome === "act" || outcome === "ignore") && claim(f) && !has(f, "escalation")) addHeader(f, `escalation: ${outcome}`);
+	release();
 	appendFileSync(join(D, "log.jsonl"), `${JSON.stringify({ ts: isoNow(), id, input, score: n, outcome })}\n`);
 }
 
@@ -185,17 +203,18 @@ function create(argv: string[]): void {
 	const stamp = isoNow().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
 	const id = `${stamp}-${from}-${Math.floor(Math.random() * 32768)}`;
 	const old = a.supersedes ? openFile(a.supersedes) : "";
-	if (old && existsSync(old)) { // newer decision replaces an older open one
+	if (old && claim(old)) { // newer decision replaces an older open one
 		setStatus(old, "superseded");
 		append(old, `superseded_by: ${id}\n`);
 		move(old, join(DONE, basename(old)));
 	}
+	release();
 	const preview = !a.preview ? "" : existsSync(a.preview) ? realpathSync(a.preview) : resolve(a.preview);
 	const worker = a.worker || from;
-	writeFileSync(openFile(id), [
-		`id: ${id}`, `from: ${from}`, `worker: ${worker}`, `type: ${type}`, `project: ${project}`,
+	write(openFile(id), [
+		`id: ${id}`, `from: ${headerValue(from)}`, `worker: ${headerValue(worker)}`, `type: ${type}`, `project: ${headerValue(project)}`,
 		`urgency: ${urgency}`, "status: open", `created: ${isoNow()}`, `expires_at: ${expires}`,
-		`preview: ${preview}`, `why: ${a.why ?? ""}`, `example: ${a.example ?? ""}`, `title: ${title}`, "---",
+		`preview: ${headerValue(preview)}`, `why: ${headerValue(a.why ?? "")}`, `example: ${headerValue(a.example ?? "")}`, `title: ${headerValue(title)}`, "---",
 		a.ctx ?? "", "", "options:", ...opts.map((o) => `- ${o}`),
 		`recommended: ${a.rec || "none"}`, `default_if_ignored: ${a.default || "none"}`, "",
 	].join("\n"));
@@ -226,10 +245,9 @@ function list(argv: string[]): void {
 		const rank = urgency === "now" ? 1 : urgency === "today" ? 2 : 3;
 		const status = field(t, "status");
 		const marks = (field(t, "stale") ? " STALE" : "") + (status === "open" ? "" : ` ${status}`);
-		return { key: `${rank} ${idOf(f)}`, line: `${idOf(f)} [${urgency}/${field(t, "type") || "decision"}${marks}] ${field(t, "from")}: ${field(t, "title")}` };
+		return `${rank} ${idOf(f)} [${urgency}/${field(t, "type") || "decision"}${marks}] ${field(t, "from")}: ${field(t, "title")}`;
 	});
-	rows.sort((x, y) => (x.key < y.key ? -1 : 1));
-	process.stdout.write(rows.map((r) => `${r.line}\n`).join(""));
+	process.stdout.write(localeSort(rows).map((r) => `${r.slice(2)}\n`).join(""));
 }
 
 /** The "- label: text" entries between the last "options:" line and the footer; an entry may span several lines. */
@@ -246,9 +264,9 @@ function options(text: string): string[] {
 function pending(argv: string[]): void { // open decisions as ready-to-use ask_user_question payloads (--json), else one line each
 	const { project, set } = projectArg(argv, ["--json"]);
 	sweep();
-	const files = markdownFiles(D).filter((f) => read(f) && inScope(project)(f));
+	const files = localeSort(markdownFiles(D)).filter((f) => read(f) && inScope(project)(f));
 	if (files.length === 0) return;
-	if (!set.has("--json")) return void process.stdout.write(files.map((f) => `${idOf(f)}: ${fullField(read(f), "title")}\n`).join(""));
+	if (!set.has("--json")) return void process.stdout.write(files.map((f) => `${idOf(f)}: ${field(read(f), "title")}\n`).join(""));
 	const stale = files.filter((f) => has(f, "stale"));
 	const questions: object[] = files.filter((f) => !has(f, "stale")).map((f) => {
 		const t = read(f);
@@ -264,7 +282,7 @@ function pending(argv: string[]): void { // open decisions as ready-to-use ask_u
 		};
 	});
 	if (stale.length) { // all obsolete ones in ONE question
-		const items = stale.map((f) => `${idOf(f)}: ${fullField(read(f), "title")} [${field(read(f), "stale_reason")}]`);
+		const items = stale.map((f) => `${idOf(f)}: ${field(read(f), "title")} [${field(read(f), "stale_reason")}]`);
 		questions.push({
 			id: "stale", question: `Obsolete decisions, dismiss them?\n${items.join("\n")}`, header: "Stale", multiSelect: false, preview: "",
 			options: [{ label: "dismiss (Recommended)", description: 'answer each "obsolete"' }, { label: "keep", description: "leave them open" }],
@@ -289,20 +307,22 @@ function main([cmd, ...argv]: string[]): void {
 		case "pending": return pending(argv);
 		case "show": {
 			const id = need(argv[0], "id");
-			const f = [openFile(id), join(DONE, `${id}.md`)].find((p) => existsSync(p));
-			if (!f) throw new Exit(`no decision ${id}`);
-			return void process.stdout.write(readFileSync(f));
+			const text = read(openFile(id)) || read(join(DONE, `${id}.md`)); // open first: a file only moves to done/
+			if (!text) throw new Exit(`no decision ${id}`);
+			return void process.stdout.write(text);
 		}
 		case "answer": {
 			const id = need(argv[0], "id");
-			if (!existsSync(openFile(id))) throw new Exit(`no open decision ${id}`);
-			close(id, need(argv[1], "text"), "human");
+			const text = need(argv[1], "text");
+			if (!claim(openFile(id))) throw new Exit(`no open decision ${id}`);
+			close(id, text, "human");
+			release();
 			return console.log("ok");
 		}
 		case "score": score(need(argv[0], "id")); return console.log("ok");
 		case "mark": {
 			const id = need(argv[0], "id");
-			if (!existsSync(openFile(id))) throw new Exit(`no open decision ${id}`);
+			if (!claim(openFile(id))) throw new Exit(`no open decision ${id}`);
 			const mark = need(argv[1], "act|ignore");
 			if (mark !== "act" && mark !== "ignore") throw new Exit("mark must be act|ignore", 2);
 			if (!has(openFile(id), "escalation")) addHeader(openFile(id), `escalation: ${mark}`);
@@ -318,4 +338,4 @@ try { main(process.argv.slice(2)); }
 catch (e) {
 	process.stderr.write(`${(e as Error).message}\n`);
 	process.exitCode = e instanceof Exit ? e.code : 1;
-}
+} finally { release(); } // a sweep that failed halfway still sends what it closed

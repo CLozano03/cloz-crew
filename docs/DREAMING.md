@@ -11,8 +11,8 @@ Un job aparte lee muchas sesiones juntas, busca lo que se repite y propone cambi
 |---|---|
 | `due`, `collect`, `spawn`, `approve` | Implementado (commits `28258f7`, `7d5db46`) |
 | Aviso `DREAM DUE` en `cloz-start` | Implementado (`scripts/start.sh`); apunta a la instalación del timer |
-| Ejecución real de un dream | **Nunca**: solo hay un `digest.md` manual del 18-dic y no existe `dream/last` |
-| `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; falta instalar el timer |
+| Ejecución real de un dream | Fuera del timer: hay parches en el estado de cloz-crew y platform-packages (22-dic). Ninguna ejecución correcta desde el timer verificada |
+| `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; timers instalados para cloz-crew y platform-packages |
 | Digest con correcciones humanas (B1) | Implementado (heurística de palabras clave) |
 | Memoria con índice `memory/` (B2) | Implementado: `memory/INDEX.md`, línea en `AGENTS.md`, skill y brief actualizados |
 | Registro `log.tsv` + lock + stamp tras spawn (C1, C3) | Implementado; tests en `tests/dream.test.sh` |

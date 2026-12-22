@@ -50,12 +50,12 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker's append-only progress log (`$CLOZ_DIR/log/<id>.log`); the last line shows in `cloz-status` and `cloz-panel` |
 | `cloz-heartbeat` | One pass over live workers: no signal (progress log, spawn time, worktree edits/commits) for `CLOZ_SILENT_MIN` (20) → `cloz-send` ping, up to `CLOZ_PING_MAX` (2), then ONE `whenever` decision. New signal resets. Skips reported, gone and waiting workers; never kills. State `$CLOZ_DIR/heartbeat/<id>`. Runs every 5 min inside the orchestrator's `crew-inbox` (pings stay with the worker; only the filed decision wakes the orchestrator) or from the per-project timer `deploy/cloz-heartbeat@.{service,timer}` (orchestrator closed). See GUIDE.md §5 |
 | `cloz-panel [--port N\|--fg\|stop\|status]` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; see GUIDE.md §5 |
-| `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); systemd timer per project. See docs/DREAMING.md |
+| `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); launched only by the per-project systemd timer (`spawn` stays manual). See docs/DREAMING.md |
 | `cloz-pref "<preference> — <why>"` | Appends a dated preference to `$CLOZ_DIR/prefs.md` |
 | `cloz-export [out.tar]` / `cloz-import` | Move state, own profiles and clozpi settings between machines (no credentials) |
 | `cloz-usage-log snap\|report [N]` | Dataset of what each worker costs (also written by `spawn`/`finish`) |
 | `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Read-only; on SUGGESTED prints a `NOTIFY HUMAN` payload |
-| `cloz-policy-check <id>` | Exit 7 if a worker's report or diff breaks `rules/*.rule` or its ticket `Scope:` (run by `cloz-finish`) |
+| `cloz-policy-check <id>` | Exit 7 only if a worker's report or diff hits a blocking rule in `rules/*.rule`; `level: warn` rules (including edits outside the ticket `Scope:`) print a `warn: ` line and exit 0 (run by `cloz-finish`) |
 | `cloz-jira epic\|sync\|move\|comment ...` | Best-effort Jira mirror; never blocks the flow. See GUIDE.md |
 | `cloz-jevos install\|status\|ask` | Local decision model on 127.0.0.1:8017, free, no API key. See docs/DECISION-MODEL.md |
 | `cloz-place <root> <profile>` / `cloz-agent-state` / `cloz-budget-watch` / `cloz-emit` | Internal helpers (pane placement, the six agent states, one budget check, dashboard event log); normally not run by hand |

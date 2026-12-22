@@ -69,4 +69,17 @@ ok "user profile AUTO_REVIEW=1 re-enables (docs)" 'grep -q " a-docs-review " "$S
 echo '{"id":"a-docs2","profile":"docs"}' > "$CLOZ_DIR/meta/a-docs2.json"; rm "$CLOZ_PROFILES_DIR/docs.conf"; : > "$SPAWNS"
 printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-docs2.md"; "$S/finish.sh" a-docs2 >/dev/null 2>&1
 ok "repo docs profile launches none" '[ ! -s "$SPAWNS" ]'
+# --- policy levels: warnings are printed and the DONE goes on to the merge; a blocking hit blocks and only it is the reason
+git config user.email t@t; git config user.name t
+mkdir -p .scratch/f/issues src; printf 'Scope: src/\n' | tee .scratch/f/issues/w1.md > .scratch/f/issues/w2.md
+echo x > src/a.txt; git add src && git commit -qm init
+p=$("$S/wt.sh" new f w1); echo ok > "$p/other.txt"; git -C "$p" add -A; git -C "$p" commit -qm w1
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/w1.md"; out=$(CLOZ_AUTO_REVIEW=0 "$S/finish.sh" w1 2>&1)
+ok "warn only: warning printed, not blocked" 'echo "$out" | grep -q "^warn: edit-outside-ticket-scope:" && ! echo "$out" | grep -q "BLOCKED\|NOTIFY"'
+ok "warn only: merged" 'git cat-file -e feat/f:other.txt'
+p=$("$S/wt.sh" new f w2); echo ok > "$p/more.txt"
+printf 'STATUS: DONE\nCHECKS: ok\nNOTES: AKIAIOSFODNN7EXAMPLE\n' > "$CLOZ_DIR/inbox/w2.md"; out=$("$S/finish.sh" w2 2>&1)
+why=$(echo "$out" | grep "^STATUS: BLOCKED (policy:")
+ok "mixed: blocked, reason lists only the blocking hit" 'echo "$why" | grep -q "secrets:" && ! echo "$why" | grep -q "edit-outside\|warn:"'
+ok "mixed: warning still printed" 'echo "$out" | grep -q "^warn: edit-outside-ticket-scope:"'
 exit $fail

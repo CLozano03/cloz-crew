@@ -10,9 +10,9 @@ Un job aparte lee muchas sesiones juntas, busca lo que se repite y propone cambi
 | Pieza | Estado |
 |---|---|
 | `due`, `collect`, `spawn`, `approve` | Implementado (commits `28258f7`, `7d5db46`) |
-| Aviso `DREAM DUE` en `cloz-start` | Implementado (`scripts/start.sh:14`) |
-| Ejecución real de un dream | **Nunca**: solo hay un `digest.md` manual del 18-dic y no existe `dream/last` |
-| `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; falta instalar el timer |
+| Aviso `DREAM DUE` en `cloz-start` | Implementado (`scripts/start.sh`); apunta a la instalación del timer |
+| Ejecución real de un dream | Fuera del timer: hay parches en el estado de cloz-crew y platform-packages (22-dic). Ninguna ejecución correcta desde el timer verificada |
+| `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; timers instalados para cloz-crew y platform-packages |
 | Digest con correcciones humanas (B1) | Implementado (heurística de palabras clave) |
 | Memoria con índice `memory/` (B2) | Implementado: `memory/INDEX.md`, línea en `AGENTS.md`, skill y brief actualizados |
 | Registro `log.tsv` + lock + stamp tras spawn (C1, C3) | Implementado; tests en `tests/dream.test.sh` |
@@ -29,17 +29,14 @@ Un job aparte lee muchas sesiones juntas, busca lo que se repite y propone cambi
 
 ## Flujo actual
 
+El dream lo lanza solo el timer del proyecto (ver [Diseño actual de `run`](#diseño-actual-de-run)). El orquestador no lo lanza: solo presenta las decisiones pendientes.
+
 ```mermaid
 flowchart TD
-    S[cloz-start] -->|due: ¿pasaron 24 h sin dream/last?| D{DREAM DUE}
-    D -->|no| FIN[nada]
-    D -->|sí| O[orquestador lee el paso 0 de su skill]
-    O --> SP[cloz-dream spawn]
-    SP --> C[collect: digest.md]
-    C --> W[worker explore + skill cloz-dream]
-    W --> P[proposal.patch]
-    P --> A[cloz-dream approve]
-    A --> DEC[(buzón de decisiones)]
+    T[timer del proyecto] --> R[cloz-dream run]
+    R --> DEC[(buzón de decisiones)]
+    S[cloz-start] -->|due: ¿12 h sin dream/last?| AV[aviso DREAM DUE: instalar el timer]
+    O[orquestador] -->|presenta pendientes| DEC
     DEC -->|humano aplica| G[git apply]
     DEC -->|humano rechaza| X[descartado]
 ```
@@ -51,15 +48,15 @@ Entradas de `collect` (determinista, sin IA):
 
 El worker solo actúa sobre patrones con ≥2 repeticiones o ≥2 sesiones, abre la evidencia y escribe el diff mínimo. No aplica nada.
 
-### Por qué nunca corrió
+### Por qué el orquestador ya no lo lanza
 
-El disparo depende de que el orquestador obedezca el paso 0 de `skills/cloz-orchestrate/SKILL.md`. No hay cron ni hook. Además `spawn` hacía `touch dream/last` antes de lanzar el worker, y un fallo dejaba el dream marcado como hecho durante 24 h. Corregido: ahora el stamp va después del lanzamiento.
+Los dreams caían en sesiones sin relación. Sin timer instalado, un repo no tiene dream automático.
 
 ## Diseño actual de `run`
 
 ```mermaid
 flowchart TD
-    T[systemd user timer, cada 24 h] --> R[dream.sh run]
+    T[systemd user timer, cada 6 h; due a las 12 h] --> R[dream.sh run]
     R --> L{lock y due}
     L -->|ocupado o reciente| FIN[salir]
     L -->|libre| C[collect]
@@ -144,7 +141,7 @@ Qué existe ya (verificado): `memory/INDEX.md` vacío, línea en `AGENTS.md`, `s
 
 ## Instalar el timer
 
-Un timer por proyecto; la instancia es la ruta del repo escapada.
+Un timer por proyecto; la instancia es la ruta del repo escapada. La unit fija `PATH` con `~/.local/bin` (ahí vive `pi`); tras cambiarla, repetir `cp` y `daemon-reload`.
 
 ```bash
 mkdir -p ~/.config/systemd/user && cp deploy/cloz-dream@.* ~/.config/systemd/user/

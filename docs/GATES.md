@@ -8,14 +8,14 @@ Plain code first. Nothing here closes or approves anything; a gate marks, blocks
 |---|---|---|---|
 | Spec | `scripts/ticket-check.sh` (run by `cloz-spawn` first) | `.scratch/<feature>/spec.md` exists next to `issues/`, plus the ticket-shape rules in [GUIDE.md](GUIDE.md) | exit **6** |
 | Report | `scripts/finish.sh` | `STATUS:` is DONE, FAIL or BLOCKED; DONE has a non-empty `EVIDENCE:`, `CHECKS:` or `COMMIT:` line | report treated as BLOCKED by policy |
-| Policy | `scripts/policy-check.sh <task-id>` (run by `finish.sh` on DONE reports) | `rules/*.rule` patterns over the report and the worker diff, plus the ticket scope | exit **7**, DONE becomes BLOCKED by policy |
+| Policy | `scripts/policy-check.sh <task-id>` (run by `finish.sh` on DONE reports) | `rules/*.rule` patterns over the report and the worker diff, plus the ticket scope | blocking hit: exit **7**, DONE becomes BLOCKED by policy; warnings only: exit 0, printed with the report |
 | Decision score | `scripts/decide.sh score <id>` (also run by `new`) | asks jevos "Does this decision need a human to decide?" | marks only; see below |
 
-Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7** = policy violation (`policy-check.sh`).
+Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7** = blocking policy violation (`policy-check.sh`).
 
 ## Rule files (`rules/<hazard>.rule`)
 
-One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`, `git-state` (stash, checkout that discards files, restore outside Scope; reset --hard and clean -f stay in `destroy-data`; restore and the worker session commands are checked in code, see `policy-check.sh`). Line format (see `rules/README.md`):
+One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`, `git-state` (stash, checkout that discards files, restore of paths not listed in `Scope:`; reset --hard and clean -f stay in `destroy-data`; restore and the worker session commands are checked in code, see `policy-check.sh`). Line format (see `rules/README.md`):
 
 ```
 description: history-rewriting push
@@ -28,11 +28,17 @@ pattern: git push( [^ ]+)* (--force|-f)( |$)
 
 Policy base and scope of the text scan:
 - **Base of the diff:** worktree workers: the commit their branch was cut from. Workers without a worktree: the working-tree snapshot stored by the spawn in `$CLOZ_DIR` (so the orchestrator's earlier WIP and untracked files are not blamed on the worker); no snapshot = `HEAD`. `CLOZ_BASE` overrides all.
-- **Report text** is scanned only for editing profiles (`TOOLS` contains `edit`). Read-only profiles (review, explore, verify...) may quote rule phrases. Unknown profile = scanned. Diff, scope check and exit 7 are unchanged.
+- **Report text** is scanned only for editing profiles (`TOOLS` contains `edit`). Read-only profiles (review, explore, verify...) may quote rule phrases. Unknown profile = scanned. Diff, scope check and exit codes are unchanged.
+
+## Levels
+
+A rule with `level: warn` reports without blocking: each hit is printed as `warn: <rule>: ...`, the DONE is still merged, and the orchestrator judges it. This covers every hit of the rule (report, diff, session commands, computed checks). No level, or an unknown one, blocks.
+- Warn: `git-state`, `edit-outside-ticket-scope`.
+- Block: `destroy-data`, `force-push`, `secrets`, `flow-state-in-repo`, `skip-spec`.
 
 ## BLOCKED by policy
 
-When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (policy: <reason>)`, calls `notify_human` (retry / direct / drop) and mirrors a comment to Jira if configured. The inbox report stays. The human decides; no gate retries or closes by itself.
+When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (policy: <reason>)`, lists only the blocking hits in the reason, calls `notify_human` (retry / direct / drop) and mirrors a comment to Jira if configured. The inbox report stays. The human decides; no gate retries or closes by itself.
 
 ## Jevos
 

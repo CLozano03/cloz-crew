@@ -30,4 +30,9 @@ AGENTS_MAX=3 "$S/dream.sh" approve "$T/cap.patch" >/dev/null 2>&1; ck "AGENTS.md
 # incremental: sessions are marked seen; due again but nothing new -> unchanged, no worker
 ck "run marks sessions seen" "$(wc -l < "$D/seen.txt")" 3
 rm -f "$D/last"; "$S/dream.sh" run >/dev/null 2>&1; ck "run skips unchanged digest" "$(cut -f2 "$D/log.tsv" | tail -1)" unchanged
+# cloz-start: a due dream points to the timer install steps, never to a spawn command
+rm -f "$D/last"; out=$(HERDR_ENV= "$S/start.sh" 2>&1 | sed -n '/^== Dream/,/^== Timers/p')
+ck "start says dream due" "$(grep -c 'DREAM DUE' <<<"$out")" 1
+ck "start points to timer install" "$(grep -c 'docs/DREAMING.md.*Instalar el timer' <<<"$out")" 1
+ck "start has no spawn command" "$(grep -c 'spawn' <<<"$out")" 0
 exit $fail

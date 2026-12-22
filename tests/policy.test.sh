@@ -29,7 +29,13 @@ out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "force push in diff: exit 7 with rule line" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'
 git checkout -q src/a.txt; echo z > other.txt
 out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "file outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^edit-outside-ticket-scope: diff: other.txt"'
+ok "file outside Scope: warn, exit 0" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: edit-outside-ticket-scope: diff: other.txt"'
+echo 'git push --force x' >> src/a.txt; out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "warn + blocking: exit 7, both printed" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:" && echo "$out" | grep -q "^warn: edit-outside"'
+git checkout -q src/a.txt
+mkdir "$T/rules"; printf 'pattern: zzz-none\n' > "$T/rules/none.rule"
+for lv in '' 'level: bogus'; do printf '%s\npattern: ^FILE: other\n' "$lv" > "$T/rules/x.rule"
+  ok "level '${lv:-missing}' blocks" 'CLOZ_RULES=$T/rules "$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'; done
 rm other.txt; mkdir -p .scratch/g; printf '## Out of scope\n' > .scratch/g/spec.md
 ok "untracked .scratch plan: no hit" '"$S/policy-check.sh" 01-t >/dev/null'
 rm -r .scratch/g; mkdir inbox; echo q > inbox/x.md
@@ -40,9 +46,9 @@ ok "report hit: exit 7" 'out=$("$S/policy-check.sh" 01-t); [ $? = 7 ] && echo "$
 mkdir -p "$CLOZ_DIR/meta"; printf 'STATUS: DONE\nCHECKS: ok\nNOTES: it was out of ticket scope\n' > "$CLOZ_DIR/inbox/01-t.md"
 git checkout -q src/a.txt
 for pr in review explore; do echo "{\"profile\":\"$pr\"}" > "$CLOZ_DIR/meta/01-t.json"
-  ok "$pr (read-only) report quoting a rule phrase: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'; done
+  ok "$pr (read-only) report quoting a rule phrase: silent" 'o=$("$S/policy-check.sh" 01-t) && [ -z "$o" ]'; done
 echo '{"profile":"implement"}' > "$CLOZ_DIR/meta/01-t.json"
-"$S/policy-check.sh" 01-t >/dev/null; ok "implement report with same phrase: exit 7" '[ $? = 7 ]'
+out=$("$S/policy-check.sh" 01-t); ok "implement report with same phrase: warned" 'echo "$out" | grep -q "^warn: edit-outside-ticket-scope: report:"'
 rm "$CLOZ_DIR/meta/01-t.json"; echo y >> src/a.txt
 # runs in the worker's checkout (roots/<id>), not the caller's cwd
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/01-t"
@@ -64,10 +70,15 @@ CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; r2=$?
 ok "shadow: violation still exit 7 either way" '[ $r1 = 7 ] && [ $r2 = 7 ]'
 git checkout -q src/a.txt; unset CLOZ_JEVOS_CMD
 # git-state: forbidden commands in the report text exit 7; reset --hard/clean come from destroy-data
-for c in 'git stash' 'git stash pop' 'git reset --hard HEAD' 'git checkout -- src/a.txt' 'git checkout .' 'git clean -fd'; do
+for c in 'git stash' 'git stash pop' 'git checkout -- src/a.txt' 'git checkout .'; do
   printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
   out=$("$S/policy-check.sh" 01-t); rc=$?
-  ok "git-state report: exit 7: $c" '[ $rc = 7 ] && echo "$out" | grep -Eq "^(git-state|destroy-data): report:"'
+  ok "git-state report: warn, exit 0: $c" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: report:"'
+done
+for c in 'git reset --hard HEAD' 'git clean -fd'; do
+  printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
+  out=$("$S/policy-check.sh" 01-t); rc=$?
+  ok "destroy-data report: exit 7: $c" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: report:"'
 done
 for c in 'git status' 'git diff' 'git stash list' 'git stash show' 'git checkout -b br' 'git restore src/a.txt'; do
   printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
@@ -75,16 +86,16 @@ for c in 'git status' 'git diff' 'git stash list' 'git stash show' 'git checkout
 done
 printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran git restore other.txt\n' > "$CLOZ_DIR/inbox/01-t.md"
 out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "git restore outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: report: .*other.txt"'
+ok "git restore outside Scope: warn" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: report: .*other.txt"'
 # worker session commands (found by the inbox path in the first user message, like usage-log.sh)
 export PI_CODING_AGENT_DIR=$T/pi; mkdir -p "$PI_CODING_AGENT_DIR/sessions/p"
 sess() { jq -cn --arg c "$1" --arg p "<skill x> write $CLOZ_DIR/inbox/01-t.md" '{message:{role:"user",content:$p}},{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:$c}}]}}' > "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"; }
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
 sess 'cd x && git stash -u'; out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "session command stash: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: session:"'
+ok "session command stash: warn" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: session:"'
 sess 'git restore src/a.txt && git status'; ok "session restore in Scope: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
 sess 'git restore --staged other.txt'; out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "session restore outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: session: .*other.txt"'
+ok "session restore outside Scope: warn" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: session: .*other.txt"'
 sess 'git reset --hard'; out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "session reset --hard: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'
 rm -rf "$PI_CODING_AGENT_DIR"/sessions/p; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
@@ -100,7 +111,7 @@ cp .scratch/f/issues/01-t.md .scratch/f/issues/02-w.md; printf 'STATUS: DONE\nCH
 p=$("$S/wt.sh" new f 02-w); echo ok > "$p/src/b.txt"
 ok "worktree: orchestrator WIP is not blamed on the worker" '"$S/policy-check.sh" 02-w >/dev/null'
 echo oops > "$p/outside.txt"
-ok "worktree: worker edit outside Scope is still caught" 'o=$("$S/policy-check.sh" 02-w); echo "$o" | grep -q "outside.txt not in Scope"'
+ok "worktree: worker edit outside Scope is still reported" 'o=$("$S/policy-check.sh" 02-w); echo "$o" | grep -q "outside.txt not in Scope"'
 # base snapshot (workers without a worktree): WIP and untracked files present at spawn are not the worker's
 git checkout -q . 2>/dev/null; git clean -fdq -e orchestrator-wip.txt >/dev/null
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; rm -f orchestrator-wip.txt

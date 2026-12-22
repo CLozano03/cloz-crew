@@ -62,23 +62,30 @@ export default function corte(pi: ExtensionAPI): void {
 				clearTimeout(slow);
 				const dir = stateDir(ctx.cwd);
 				const confirmed = new Set<string>();
-				/** Asks about running tasks not confirmed yet, or about going on blind. False = the human said no. */
+				/**
+				 * Asks about running tasks not confirmed yet, or about going on blind. False = the human said no.
+				 * A turn may start while a question is open, so every answer leads to idle and a new listing.
+				 */
 				const mayKill = async () => {
-					let tasks: Task[];
-					try {
-						tasks = await runningTasks(pi);
-					} catch (error) {
-						return ctx.ui.confirm("Cannot list background tasks, and the cut kills any that run. Continue?", (error as Error).message);
+					let blind = false;
+					for (;;) {
+						await ctx.waitForIdle();
+						let tasks: Task[];
+						try {
+							tasks = await runningTasks(pi);
+						} catch (error) {
+							if (blind) return true;
+							blind = await ctx.ui.confirm("Cannot list background tasks, and the cut kills any that run. Continue?", (error as Error).message);
+							if (!blind) return false;
+							continue;
+						}
+						const unseen = tasks.filter((t) => !confirmed.has(t.id));
+						if (!unseen.length) return true;
+						if (!(await ctx.ui.confirm("The cut kills these background tasks. Continue?", unseen.map((t) => t.command).join("\n")))) return false;
+						for (const t of unseen) confirmed.add(t.id);
 					}
-					const unseen = tasks.filter((t) => !confirmed.has(t.id));
-					if (!unseen.length) return true;
-					if (!(await ctx.ui.confirm("The cut kills these background tasks. Continue?", unseen.map((t) => t.command).join("\n")))) return false;
-					for (const t of unseen) confirmed.add(t.id);
-					return true;
 				};
-				await ctx.waitForIdle();
 				if (!(await mayKill())) return;
-				await ctx.waitForIdle(); // a turn may have started while the question was open
 				const path = join(dir, "relevo.md");
 				const askedAt = Date.now() - 50; // file mtimes use a coarser clock and can trail Date.now()
 				// Not waitForIdle: it can resolve before the run that sendUserMessage starts has begun.

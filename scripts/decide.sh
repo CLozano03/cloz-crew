@@ -14,7 +14,8 @@
 #                               Every input, score, outcome -> $CLOZ_HOME/decisions/log.jsonl. CLOZ_JEVOS_CMD overrides jevos.sh (tests).
 #   sweep                       past expiry: urgency whenever + a default -> answered with the default; anything else -> marked STALE.
 #                               Also marks STALE (+ stale_reason) when its worker's pane record is left but the agent is gone, or the worker
-#                               reported DONE after asking. Never closes or decides by itself.
+#                               reported DONE after asking. A STALE one created 3+ days ago is archived (done/, status: unanswered; not one expired
+#                               with a default). Never answers or decides by itself.
 #   --why/--example: one short line each, shown before the question by `pending --json` (batches of <=4; stale ones grouped in one question).
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
@@ -37,21 +38,29 @@ close() { # id text by
   notify "$1" "$(get "$D/done/$1.md" worker)"; }
 mark_stale() { grep -q '^stale: ' "$1" || sed -i "0,/^---\$/s//stale: yes\nstale_reason: $2\n---/" "$1"; }
 sweep() {
-  shopt -s nullglob; local now f id exp def urg w c r; now=$(date +%s); logdir
+  shopt -s nullglob; local now f id exp def urg; now=$(date +%s); logdir
   for f in "$D"/*.md; do
     id=$(basename "$f" .md); urg=$(get "$f" urgency); def=$(get "$f" default_if_ignored); exp=$(get "$f" expires_at)
     if [ -n "$exp" ] && [ "$exp" != none ] && [ "$now" -ge "$exp" ]; then
       if [ "$urg" = whenever ] && [ -n "$def" ] && [ "$def" != none ]; then
         close "$id" "DEFAULT (expired, nobody answered): $def" default; echo "sweep: $id answered with its default" >&2
-      else mark_stale "$f" expired; fi
+      else mark_stale "$f" expired; [ -n "$def" ] && [ "$def" != none ] || archive "$f"; fi
       continue; fi
-    [ -n "${CLOZ_DIR:-}" ] || continue; w=$(get "$f" worker); [ -n "$w" ] && [ "$w" != none ] || continue
-    c=$(date -d "$(get "$f" created)" +%s 2>/dev/null || echo "$now")
+    stale_by_worker "$f"; archive "$f"
+  done; }
+stale_by_worker() { # file: mark STALE when its worker is gone or reported DONE after asking
+    local f=$1 w c r
+    [ -n "${CLOZ_DIR:-}" ] || return 0; w=$(get "$f" worker); [ -n "$w" ] && [ "$w" != none ] || return 0
+    c=$(date -d "$(get "$f" created)" +%s 2>/dev/null || date +%s)
     r=$CLOZ_DIR/inbox/$w.md   # DONE written after the question was asked: the question is moot
     if [ -s "$r" ] && [ "$(stat -c %Y "$r")" -gt "$c" ] && [ "$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$r" | head -1)" = DONE ]; then mark_stale "$f" "worker $w reported DONE"
     # panes/<w> only exists for spawned workers (finish.sh removes it); herdr missing = cannot tell, so skip
-    elif [ -f "$CLOZ_DIR/panes/$w" ] && command -v herdr >/dev/null 2>&1 && worker_gone "$w"; then mark_stale "$f" "worker $w gone"; fi
-  done; }
+    elif [ -f "$CLOZ_DIR/panes/$w" ] && command -v herdr >/dev/null 2>&1 && worker_gone "$w"; then mark_stale "$f" "worker $w gone"; fi; }
+archive() { # file: a STALE decision created 3+ days ago leaves the list, unanswered (no message, no answer recorded)
+  local c; grep -q '^stale: ' "$1" || return 0
+  c=$(get "$1" created); [[ $c == ????-??-??T* ]] && c=$(date -d "$c" +%s 2>/dev/null) || return 0
+  [ $(( $(date +%s) - c )) -ge $((3*86400)) ] || return 0
+  sed -i 's/^status: open/status: unanswered/' "$1"; mv "$1" "$D/done/"; echo "sweep: $(basename "$1" .md) archived unanswered" >&2; }
 score() { # id: shadow-score an open decision; mark or leave, never close. Always returns 0.
   local f="$D/$1.md" input sc out=human
   [ -f "$f" ] || { echo "no open decision $1" >&2; return 1; }
@@ -137,5 +146,5 @@ mark) f="$D/${1:?id}.md"; [ -f "$f" ] || { echo "no open decision $1" >&2; exit 
   case ${2:?act|ignore} in act|ignore) ;; *) echo "mark must be act|ignore" >&2; exit 2;; esac
   grep -q '^escalation: ' "$f" || sed -i "0,/^---\$/s//escalation: $2\n---/" "$f"; echo "ok";;
 sweep) sweep;;
-*) sed -n '2,20p' "$0"; exit 2;;
+*) sed -n '2,21p' "$0"; exit 2;;
 esac

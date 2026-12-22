@@ -36,7 +36,7 @@ warn() { echo "jira: $*" >&2; }
 # never just any NN-* in the map (that could be another feature's). <id>-review resolves like <id>.
 getkey() { local k; k=$(awk -F'\t' -v k="$1" '$1==k{print $2; exit}' "$map"); [ -n "$k" ] && { echo "$k"; return; }
   [ "${1%-review}" = "$1" ] || { getkey "${1%-review}"; return; }
-  local t; t=$(cat "$CLOZ_DIR/tickets/$1" 2>/dev/null) || return 0
+  local t; t=$(ticket_of "$1"); [ -n "$t" ] || return 0
   awk -F'\t' -v k="$(basename "$t" .md)" '$1==k{print $2; exit}' "$map"; }
 putkey() { printf '%s\t%s\n' "$1" "$2" >> "$map"; }
 # jira-cli prints "... https://x/browse/SCRUM-12" on create: take the last KEY-N.

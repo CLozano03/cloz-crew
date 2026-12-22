@@ -55,6 +55,8 @@ ok "alias with no spawn record is ignored" '[ -z "$("$J" key 01)" ]'
 ok "review id finds its ticket's key"     '[ "$("$J" key 01-x-review)" = "$k" ] && [ "$("$J" key 01-review)" = "$k" ]'
 ok "exact id finds the key"               '[ -n "$k" ]'
 ok "alias tNN finds the same key"         '[ "$("$J" key t01)" = "$k" ] && [ "$("$J" key 01)" = "$k" ] && [ "$("$J" key t1)" = "$k" ]'
+mkdir -p "$CLOZ_DIR/wt"; echo feature=new > "$CLOZ_DIR/wt/t001.env"; echo feature=nope > "$CLOZ_DIR/wt/001.env"
+ok "wt env proves a short id without a record" '[ "$("$J" key t001)" = "$k" ] && [ -z "$("$J" key 001)" ]'
 ok "unknown alias finds nothing"          '[ -z "$("$J" key t09)" ]'
 : > "$STUB_LOG"; "$J" move t01 review "cloz: worker DONE"
 ok "move via tNN transitions the real issue" 'grep -q "^issue move $k In Review" "$STUB_LOG"'

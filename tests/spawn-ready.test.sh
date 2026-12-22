@@ -54,6 +54,24 @@ CLOZ_DEAD_GRACE=31 CLOZ_READY_TIMEOUT=600 spawn 3 r7; sleep 3
 ok "timeout above the start grace is capped"  '[ $rc != 0 ] && echo "$out" | grep -q "not ready after 1s"'
 t0=$(date +%s); CLOZ_DEAD_GRACE=33 spawn 2 r9
 ok "grace restarts once the pane is ready"    '[ $rc = 0 ] && [ $(( $(stat -c %Y "$CLOZ_DIR/panes/r9") - t0 )) -ge 2 ]'
+CLOZ_DEAD_GRACE=30 spawn 2 r10
+ok "grace of 30 or less still waits for the pane" '[ $rc = 0 ] && grep -q "^agent start" "$STUB_LOG"'
+# respawn: the previous run's report is archived, only when the spawn goes through
+old() { printf 'STATUS: DONE\nCHECKS: old run\n' > "$CLOZ_DIR/inbox/r1.md"; touch -d '1 hour ago' "$CLOZ_DIR/inbox/r1.md"; mkdir -p "$CLOZ_DIR/done"; stat -c %Y "$CLOZ_DIR/inbox/r1.md" > "$CLOZ_DIR/done/r1"; }
+kept() { grep -q 'old run' "$CLOZ_DIR/inbox/r1.md" && [ "$(cat "$CLOZ_DIR/done/r1")" = "$(stat -c %Y "$CLOZ_DIR/inbox/r1.md")" ] && ! grep -qr 'old run' "$CLOZ_DIR/archive" 2>/dev/null; }
+old; CLOZ_SKILLS_DIR=$T/none CLOZ_PKG_SKILLS_DIR=$T/none spawn 0 r1
+ok "refused respawn keeps the report"          '[ $rc != 0 ] && kept'
+printf 'MAX_SPAWN_HOUR=0\n' > "$HOME/.config/cloz/budget.conf"; out=$("$S/spawn.sh" implement tdd r1 .scratch/f/issues/01-a.md 2>&1); rc=$?; : > "$HOME/.config/cloz/budget.conf"; rm -f "$CLOZ_HOME"/queue/*.json
+ok "queued respawn keeps the report"           '[ $rc = 4 ] && kept'
+CLOZ_READY_TIMEOUT=1 spawn never r1
+ok "failed respawn puts the report back"       '[ $rc != 0 ] && kept'
+old; spawn 0 r1
+ok "respawn archives the old report"           '[ $rc = 0 ] && [ ! -e "$CLOZ_DIR/inbox/r1.md" ] && grep -qr "old run" "$CLOZ_DIR/archive"'
+: > "$STUB_LOG"; out=$("$S/finish.sh" r1 2>&1); rc=$?
+ok "old report is not delivered, live pane kept" '[ $rc != 0 ] && ! grep -q "old run" <<<"$out" && ! grep -q "^pane close" "$STUB_LOG" && [ -f "$CLOZ_DIR/panes/r1" ]'
+printf 'STATUS: FAIL\nNOTES: new run\n' > "$CLOZ_DIR/inbox/r1.md"
+a=$("$S/finish.sh" r1 2>&1); b=$("$S/finish.sh" r1 2>&1)
+ok "new report is delivered once"              'grep -q "new run" <<<"$a" && [ -z "$b" ]'
 touch -d '1 hour ago' "$CLOZ_DIR/panes/old.ready"
 out=$("$S/finish.sh" --dead old.ready 2>&1)
 ok "leftover panes/*.ready: no dead notice, file removed" '[ -z "$out" ] && [ ! -e "$CLOZ_DIR/panes/old.ready" ]'

@@ -186,7 +186,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre completo del ticket (o `NN`/`tNN`) como id |
 | Jira no se mueve | Antes, ids tipo `tNN` no coincidían con el mapa de Jira | Ya se resuelven; `cloz-jira sync` dice si hubo sprint (`(sprint N)` o `(no sprint: ...)`) |
 | `cloz-status` o `cloz-ticket-check` sin argumento | Varias features en el repo | Usan la más reciente y avisan por stderr; fija otra con `CLOZ_FEATURE=<nombre>` |
-| Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Se sobrescribe cuando el worker nuevo termina |
+| Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Al relanzar el mismo id, `cloz-spawn` lo mueve a `$CLOZ_DIR/archive/` |
 | El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
 | clozpi te pide confirmar un `rm` | Solo se confirman los `rm` fuera de cwd, `/tmp`, `node_modules`, `dist`, `build` | Define `CLOZ_RM_SAFE=/tmp:node_modules:dist:build:<otro>` antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
 | Claude Code pregunta por un "external directory" | El directorio no está permitido | Añádelo a `config/claude-dirs.json` y ejecuta `cloz-claude-dirs` (los repos git de `~` ya entran) |

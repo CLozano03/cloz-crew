@@ -26,8 +26,10 @@ def kv(f):
     d = {}
     try:
         for l in open(f):
-            if l.strip() == "---":
+            if l.rstrip("\n") == "---":
                 break
+            if l.startswith(" "):  # continuation of a multi-line value
+                continue
             k, _, v = l.partition(":")
             d[k.strip()] = v.strip()
     except OSError:

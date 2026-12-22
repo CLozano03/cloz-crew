@@ -31,5 +31,5 @@ a=$(start pa t2); ok "EXTENSIONS=1 -> no -ne"            '! grep -q " -ne" <<<"$
 ok "EXTENSIONS=1: mailbox loaded"                        'grep -q "worker-mailbox.ts" <<<"$a"'
 a=$(start pk t3); ok "PACKAGES -> -e <source> each"      'grep -q -- "-e npm:pkg-a" <<<"$a" && grep -q -- "-e git:x/y" <<<"$a"'
 rm -f "$CLOZ_PROFILES_DIR"/*; a=$(start implement t4)
-ok "implement keeps its flags"                           '[[ $a == *"--no-mcp -ne -e "*"/pi/extensions/worker-mailbox.ts -e "*"/pi/extensions/truncate-bash.ts"* ]]'
+ok "implement: context7 only, no extra extensions" '[[ $a == *"-ne -e "*"/pi/extensions/worker-mailbox.ts -e "*"/pi/extensions/truncate-bash.ts -e builtin:mcp -e builtin:tool-search"* && $a == *mcp__context7__* && $a != *--no-mcp* ]]'
 exit $fail

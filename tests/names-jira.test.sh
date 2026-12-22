@@ -50,6 +50,9 @@ ok "sprint add was really called"         'grep -q "^sprint add 42 SCRUM-" "$STU
 before=$(grep -c "sprint add" "$STUB_LOG"); "$J" sync new .scratch/new/issues/01-x.md >/dev/null
 ok "re-sync is idempotent (no second sprint add)" '[ "$(grep -c "sprint add" "$STUB_LOG")" = "$before" ]'
 k=$("$J" key 01-x)
+ok "alias with no spawn record is ignored" '[ -z "$("$J" key 01)" ]'
+. "$S/lib.sh"; mkdir -p "$CLOZ_DIR/tickets"; for i in 01 t01 t1; do realpath .scratch/new/issues/01-x.md > "$CLOZ_DIR/tickets/$i"; done
+ok "review id finds its ticket's key"     '[ "$("$J" key 01-x-review)" = "$k" ] && [ "$("$J" key 01-review)" = "$k" ]'
 ok "exact id finds the key"               '[ -n "$k" ]'
 ok "alias tNN finds the same key"         '[ "$("$J" key t01)" = "$k" ] && [ "$("$J" key 01)" = "$k" ] && [ "$("$J" key t1)" = "$k" ]'
 ok "unknown alias finds nothing"          '[ -z "$("$J" key t09)" ]'

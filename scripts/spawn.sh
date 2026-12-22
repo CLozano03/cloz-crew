@@ -81,6 +81,7 @@ rm -f "$CLOZ_DIR/base-$id"; [ -n "$wt" ] || (cd "$root" && snap_tree > "$CLOZ_DI
 # Placement (workspace per project, tab worker-<profile>, pane cap) is deterministic: scripts/place.sh.
 pane=$("$here/scripts/place.sh" "$root" "$role" "${CLOZ_WORKSPACE:-}") || { echo "could not place worker $id in herdr" >&2; exit 1; }
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
+mkdir -p "$CLOZ_DIR/tickets"; echo "$tk" > "$CLOZ_DIR/tickets/$id" # proves whose a short id is (lib/agent-state.sh owns)
 mkdir -p "$CLOZ_DIR/roots" "$CLOZ_DIR/done"; echo "$root" > "$CLOZ_DIR/roots/$id"; rm -f "$CLOZ_DIR/done/$id" # an old run's done marker must not hide the new report
 mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"; mkdir -p "$CLOZ_DIR/agents"; echo "$agent" > "$CLOZ_DIR/agents/$id"
 mkdir -p "$CLOZ_DIR/orchs"; echo "${HERDR_PANE_ID:-}" > "$CLOZ_DIR/orchs/$id" # orchestrator pane: only its crew-inbox gets the report

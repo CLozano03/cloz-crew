@@ -32,10 +32,12 @@ s_start=${CLOZ_JIRA_S_START:-En curso} s_review=${CLOZ_JIRA_S_REVIEW:-In Review}
 me=${CLOZ_JIRA_ASSIGNEE:-}
 need_me() { [ -n "$me" ] || me=$(jira me 2>/dev/null | head -1); }  # lazy: one network call only when assigning
 warn() { echo "jira: $*" >&2; }
-# Exact id first; else a short alias (NN, tNN, t01) matches the ticket whose basename starts with NN- (workers may be spawned as t01).
+# Exact id first; else a short alias (NN, tNN, t01; workers may be spawned as t01) means the ticket cloz-spawn recorded for it,
+# never just any NN-* in the map (that could be another feature's). <id>-review resolves like <id>.
 getkey() { local k; k=$(awk -F'\t' -v k="$1" '$1==k{print $2; exit}' "$map"); [ -n "$k" ] && { echo "$k"; return; }
-  case $1 in t[0-9]*|[0-9]*) local n=${1#t}; n=${n%%[!0-9]*}; [ -n "$n" ] && n=$(printf %02d "$((10#$n))")
-    awk -F'\t' -v p="$n" '$1 !~ /^(epic|sprint):/ && ($1==p || index($1, p "-")==1){print $2; exit}' "$map";; esac; }
+  [ "${1%-review}" = "$1" ] || { getkey "${1%-review}"; return; }
+  local t; t=$(cat "$CLOZ_DIR/tickets/$1" 2>/dev/null) || return 0
+  awk -F'\t' -v k="$(basename "$t" .md)" '$1==k{print $2; exit}' "$map"; }
 putkey() { printf '%s\t%s\n' "$1" "$2" >> "$map"; }
 # jira-cli prints "... https://x/browse/SCRUM-12" on create: take the last KEY-N.
 parsekey() { grep -oE "$proj-[0-9]+" | tail -1; }

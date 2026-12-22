@@ -69,6 +69,7 @@ flowchart LR
 | Command | Does |
 |---|---|
 | `cloz-spawn <role> <skill> <id> <ticket>` | Start a worker in the workers tab (budget and quota gates; `--drain` launches queued spawns) |
+| `cloz-serve <name> <command>` \| `list` \| `stop <name>` | Long-lived servers in their own pane (tab `servers`); survive a session change |
 | `cloz-await <id>...` | Wait for each worker's report, print it, close the pane |
 | `cloz-send [--now\|--after] <agent> <msg>` | Agent-to-agent message (one line or a path). Live pi workers get it through a mailbox; `--now` interrupts. See [docs/STEERING.md](docs/STEERING.md). In clozpi: `/steer <id> [--now\|--after] <text>` |
 | `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |

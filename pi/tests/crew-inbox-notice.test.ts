@@ -1,10 +1,12 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import crewInbox from "../extensions/crew-inbox.ts";
 
+const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 /** One report through the inbox with a fake Pi; returns every message sent. */
@@ -69,6 +71,35 @@ test("CLOZ_ROTATE_AT wins over ROTATE_AT; 0 turns it off", async () => {
 	assert.equal(await notice({ tokens: 1000, conf, env: "2000" }), undefined);
 	assert.equal(await notice({ tokens: 500_000, conf, env: "0" }), undefined);
 	assert.equal(await notice({ tokens: 500_000, conf: "ROTATE_AT=0\n" }), undefined);
+});
+
+/** What the real finish.sh prints for this report. */
+function finishOutput(report: string): string {
+	const dir = mkdtempSync(join(tmpdir(), "finish-"));
+	try {
+		writeFileSync(join(dir, "herdr"), "#!/bin/sh\nexit 1\n", { mode: 0o755 }); // never touch real panes
+		const env = { PATH: `${dir}:${process.env.PATH}`, HOME: dir, CLOZ_HOME: dir, CLOZ_AUTO_REVIEW: "0" };
+		execFileSync("git", ["init", "-q", dir], { env });
+		const state = execFileSync("bash", ["-c", '. "$0"; printf %s "$CLOZ_DIR"', join(SCRIPTS, "lib.sh")], { cwd: dir, env, encoding: "utf8" });
+		writeFileSync(join(state, "inbox", "01-a.md"), report);
+		return execFileSync("bash", [join(SCRIPTS, "finish.sh"), "01-a"], { cwd: dir, env, encoding: "utf8" });
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+test("a report without trailing newline that finish.sh blocks gets no line", async () => {
+	const out = finishOutput("STATUS: DONE"); // no evidence
+	assert.match(out, /BLOCKED \(policy: DONE without evidence/);
+	assert.equal(await notice({ tokens: 500_000, out }), undefined);
+});
+
+test("quoted ROTATE_AT in budget.conf, as the shell reads it", async () => {
+	for (const q of ['"', "'"]) {
+		assert.equal(await notice({ tokens: 500_000, conf: `ROTATE_AT=${q}0${q}\n` }), undefined);
+		assert.equal(await notice({ tokens: 999, conf: `ROTATE_AT=${q}1000${q}\n` }), undefined);
+		assert.ok(await notice({ tokens: 1000, conf: `ROTATE_AT=${q}1000${q}\n` }));
+	}
 });
 
 test("no line: unknown usage, review, FAIL, BLOCKED by policy, nothing merged", async () => {

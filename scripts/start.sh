@@ -13,7 +13,8 @@ echo "== Journal (last session)"; [ -f "$S/journal.md" ] && tail -n 15 "$S/journ
 echo "== Agents/panes alive"
 if [ "${HERDR_ENV:-}" = 1 ]; then herdr agent list 2>/dev/null | jq -r '.result.agents[]|"\(.agent) \(.agent_status) \(.cwd)"' || echo "herdr unreachable"; else echo "not inside herdr"; fi
 echo "== Git hygiene"; "$(dirname "$(readlink -f "$0")")/tidy-check.sh" 2>&1
-echo "== Dream"; "$(dirname "$(readlink -f "$0")")/dream.sh" due && echo "DREAM DUE (>12h): run cloz-dream spawn" || echo "done in the last 12h"
+here=$(dirname "$(readlink -f "$0")")
+echo "== Dream"; "$here/dream.sh" due && echo "DREAM DUE (>12h): the project timer runs it; to install it see ${here%/scripts}/docs/DREAMING.md, \"Instalar el timer\"" || echo "done in the last 12h"
 echo "== Timers (pulso, CI watcher)"; systemctl --user list-timers --no-legend 2>/dev/null | grep -i cloz || echo "none installed"
 echo "== Projects with pending work"
 for d in "$S"/*-[0-9]*/; do [ -d "$d" ] || continue; n=$(ls "$d/inbox" 2>/dev/null | wc -l); echo "$(basename "$d"): $n reports"; done | head

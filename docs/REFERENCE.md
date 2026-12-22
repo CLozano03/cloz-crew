@@ -50,7 +50,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker's append-only progress log (`$CLOZ_DIR/log/<id>.log`); the last line shows in `cloz-status` and `cloz-panel` |
 | `cloz-heartbeat` | One pass over live workers: no signal (progress log, spawn time, worktree edits/commits) for `CLOZ_SILENT_MIN` (20) → `cloz-send` ping, up to `CLOZ_PING_MAX` (2), then ONE `whenever` decision. New signal resets. Skips reported, gone and waiting workers; never kills. State `$CLOZ_DIR/heartbeat/<id>`. Runs every 5 min inside the orchestrator's `crew-inbox` (pings stay with the worker; only the filed decision wakes the orchestrator) or from the per-project timer `deploy/cloz-heartbeat@.{service,timer}` (orchestrator closed). See GUIDE.md §5 |
 | `cloz-panel [--port N\|--fg\|stop\|status]` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; see GUIDE.md §5 |
-| `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); systemd timer per project. See docs/DREAMING.md |
+| `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); launched only by the per-project systemd timer (`spawn` stays manual). See docs/DREAMING.md |
 | `cloz-pref "<preference> — <why>"` | Appends a dated preference to `$CLOZ_DIR/prefs.md` |
 | `cloz-export [out.tar]` / `cloz-import` | Move state, own profiles and clozpi settings between machines (no credentials) |
 | `cloz-usage-log snap\|report [N]` | Dataset of what each worker costs (also written by `spawn`/`finish`) |

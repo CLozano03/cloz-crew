@@ -246,7 +246,7 @@ How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `
 
 Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). The argument is a path or a feature name (`cloz-status app-roles-push`). With no argument: `$CLOZ_FEATURE`, else the only feature, else the **most recently touched** one (newest ticket file), and stderr says which was chosen and how to override it. `cloz-ticket-check` follows the same rule.
 
-Limits: a re-spawned ticket keeps its old `inbox/<id>.md` until the new report overwrites it, so a retried FAIL shows as FAIL until then. Delete the old report to avoid it. Test: `tests/status.test.sh`.
+Re-spawning an id moves its old `inbox/<id>.md` to `$CLOZ_DIR/archive/<id>.<time>.md` (a refused, queued or failed spawn leaves it in place). Workers older than `tickets/<id>` are proven by `$CLOZ_DIR/wt/<id>.env` (same feature). Test: `tests/status.test.sh`.
 
 ## 6. After a reboot
 
@@ -285,7 +285,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 
 | Path | Written by | Holds | Lifetime |
 |---|---|---|---|
-| `$CLOZ_DIR/inbox/<id>.md` | worker | Its report | Kept; never deleted by the scripts. `cloz-await` only reads it. `cloz-start` counts these |
+| `$CLOZ_DIR/inbox/<id>.md` | worker | Its report | Kept; never deleted by the scripts (a re-spawn of the id moves it to `archive/`). `cloz-await` only reads it. `cloz-start` counts these |
 | `$CLOZ_DIR/status.last` | `cloz-status --changed` | Checksum of the last summary printed | Overwritten |
 | `$CLOZ_DIR/meta/<id>.json` | `cloz-spawn` (via `usage-log start`) | Profile, skill, plan % at spawn | Kept |
 | `$S/decisions/<id>.md` | `cloz-decide new` | Open decision | Until answered, superseded or swept |

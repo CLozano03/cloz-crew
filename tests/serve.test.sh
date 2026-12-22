@@ -9,6 +9,7 @@ ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cat > "$T/bin/herdr" <<'S'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
+[ ! -f "$STUB_PANES.down" ] || { echo '{"error":{"code":"server_not_running","message":"down"}}' >&2; exit 1; }
 new() { local n=$(($(ls "$STUB_PANES" | wc -l)+$(cat "$STUB_PANES.n" 2>/dev/null || echo 0)+1)); echo idle > "$STUB_PANES/p$n"; echo "p$n"; }
 case "$1 $2" in
   "workspace list") echo '{"result":{"workspaces":[{"label":"repo","workspace_id":"w1"}]}}';;
@@ -16,9 +17,9 @@ case "$1 $2" in
   "tab create") touch "$STUB_PANES.tab"; new >/dev/null; echo '{"result":{"tab":{"tab_id":"t1"}}}';;
   "pane list") for f in "$STUB_PANES"/*; do [ -f "$f" ] && echo "{\"tab_id\":\"t1\",\"pane_id\":\"${f##*/}\"}"; done | jq -sc '{result:{panes:.}}';;
   "pane split") echo "{\"result\":{\"pane\":{\"pane_id\":\"$(new)\"}}}";;
-  "pane get") [ -f "$STUB_PANES/$3" ];;
+  "pane get") [ -f "$STUB_PANES/$3" ] || { echo '{"error":{"code":"pane_not_found"}}' >&2; exit 1; };;
   "pane run") echo busy > "$STUB_PANES/$3";;
-  "pane send-keys") [ -f "$STUB_PANES.stubborn" ] || echo idle > "$STUB_PANES/$3";;
+  "pane send-keys") [ ! -f "$STUB_PANES.dies" ] || touch "$STUB_PANES.unreadable"; [ -f "$STUB_PANES.stubborn" ] || echo idle > "$STUB_PANES/$3";;
   "pane process-info") [ ! -f "$STUB_PANES.unreadable" ] || exit 1; g=1; [ "$(cat "$STUB_PANES/$4")" = busy ] && g=2; echo "{\"result\":{\"process_info\":{\"shell_pid\":1,\"foreground_process_group_id\":$g}}}";;
   "pane close") rm -f "$STUB_PANES/$3";;
 esac
@@ -52,6 +53,18 @@ ok "unreadable pane: fails with a clear message" '[ $rc != 0 ] && echo "$out" | 
 ok "unreadable pane: nothing is typed"      '! grep -qE "^pane (run|send-keys)" "$STUB_LOG"'
 ok "list shows an unreadable pane as unknown" 'grep -qE "^demo +$pane +unknown " <<<"$(serve list)"'
 rm "$STUB_PANES.unreadable"
+touch "$STUB_PANES.dies"; echo busy > "$STUB_PANES/$pane"; : > "$STUB_LOG"
+out=$(CLOZ_SERVE_STOP_TRIES=2 serve demo npm start); rc=$?
+ok "unreadable after ctrl+c: says ctrl+c was sent" '[ $rc != 0 ] && grep -q "ctrl+c sent" <<<"$out" && ! grep -q "nothing typed" <<<"$out"'
+rm "$STUB_PANES.dies" "$STUB_PANES.unreadable"
+touch "$STUB_PANES.down"; : > "$STUB_LOG"
+out=$(serve demo npm start); rc=$?
+ok "herdr down: fails with a clear message"  '[ $rc != 0 ] && grep -q "cannot tell whether pane $pane" <<<"$out"'
+ok "herdr down: opens and types nothing"     '! grep -qE "^(pane (run|send-keys|split)|tab create|workspace create)" "$STUB_LOG"'
+out=$(serve stop demo); rc=$?
+ok "herdr down: stop fails and keeps the record" '[ $rc != 0 ] && [ -f "$(echo "$CLOZ_HOME"/*/servers/demo)" ]'
+ok "herdr down: list shows unknown"          'grep -qE "^demo +$pane +unknown " <<<"$(serve list)"'
+rm "$STUB_PANES.down"
 . "$S/lib.sh"
 ok "no worker records"                      '[ ! -e "$CLOZ_DIR/panes" ] && [ ! -e "$CLOZ_DIR/agents" ] && [ ! -e "$CLOZ_HOME/spawns.jsonl" ]'
 serve stop demo >/dev/null; rc=$?

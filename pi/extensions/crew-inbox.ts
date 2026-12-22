@@ -26,7 +26,7 @@ const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scrip
 const TICK_MS = 4000;
 const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
 const BEAT_EVERY_MS = 300_000; // heartbeat.sh: ping silent workers (its own windows decide who is silent)
-const SPAWN_GRACE_MS = 90_000; // spawn.sh writes panes/<id> up to 60 s before herdr sees the agent: not dead yet
+const SPAWN_GRACE_MS = 90_000; // counted from the last touch of panes/<id>: spawn.sh refreshes it until the pane is ready, then starts the agent
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
 /** Context tokens from which a merged report suggests /corte: CLOZ_ROTATE_AT, else ROTATE_AT in budget.conf, else 80000; 0 = off. */
@@ -118,7 +118,8 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		process.env.CLOZ_PUSH = "1"; // children (cloz-await) see that reports are pushed and refuse to block
 		const mine = ++gen;
 		const blocked = new Set<string>();
-		// Reports already on disk at startup are history, except those of workers still running (they have a pane).
+		// At startup a report with no panes/<id> is history (finish.sh closed it). One with a pane (still running, or not handled yet,
+		// e.g. held back by /corte) goes to finish.sh, which prints nothing for a version it already handled.
 		const seen = new Map<string, number>();
 		const live = new Set(ls(join(dir, "panes")));
 		for (const f of ls(join(dir, "inbox"))) if (f.endsWith(".md") && !live.has(f.slice(0, -3))) seen.set(f.slice(0, -3), mtime(join(dir, "inbox", f)));
@@ -149,6 +150,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				if (paused) return;
 				if (foreign(dir, id)) continue;
 				const m = mtime(join(dir, "inbox", `${id}.md`));
+				if (!m) continue; // archived by a respawn since the listing
 				if (seen.get(id) === m) continue;
 				seen.set(id, m);
 				const hadWorktree = existsSync(join(dir, "wt", `${id}.env`)); // before finish.sh drops it

@@ -39,7 +39,10 @@ case $cmd in
   drop) id=${1:?id}; force=${2:-}; load "$id"
     if ! merged "$branch" "feat/$feature" && [ "$force" != --force ]; then echo "wt: $branch has unmerged commits (use --force to discard)" >&2; exit 1; fi
     git worktree remove --force "$path" >/dev/null 2>&1 || rm -rf "$path"; git worktree prune
-    git branch -D "$branch" >/dev/null 2>&1 || true; rm -f "$W/$id.env"; echo "dropped $id";;
+    git branch -D "$branch" >/dev/null 2>&1 || true
+    if [ ! -f "$CLOZ_DIR/tickets/$id" ] && t=$(ticket_of "$id") && [ -n "$t" ]; then # keep the proof of a pre-tickets/ short id
+      mkdir -p "$CLOZ_DIR/tickets"; echo "$t" > "$CLOZ_DIR/tickets/$id"; touch -r "$W/$id.env" "$CLOZ_DIR/tickets/$id"; fi
+    rm -f "$W/$id.env"; echo "dropped $id";;
   gc) # finished workers whose work is merged, then feature branches fully merged into the base branch with no live worker
     for f in "$W"/*.env; do [ -f "$f" ] || continue; i=$(basename "$f" .env); load "$i"
       [ -f "$CLOZ_DIR/done/$i" ] && merged "$branch" "feat/$feature" && "$0" drop "$i"; done

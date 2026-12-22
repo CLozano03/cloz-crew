@@ -80,13 +80,19 @@ fi
 rm -f "$CLOZ_DIR/base-$id"; [ -n "$wt" ] || (cd "$root" && snap_tree > "$CLOZ_DIR/base-$id") 2>/dev/null || rm -f "$CLOZ_DIR/base-$id"
 # Placement (workspace per project, tab worker-<profile>, pane cap) is deterministic: scripts/place.sh.
 pane=$("$here/scripts/place.sh" "$root" "$role" "${CLOZ_WORKSPACE:-}") || { echo "could not place worker $id in herdr" >&2; exit 1; }
+# A previous run's report must never pass for this one's (it would close the live pane): archive it now that nothing can refuse
+# or queue the spawn; a failed spawn puts it back.
+arch=$CLOZ_DIR/archive/$id.$(date +%s%N); spawn_ok=0
+trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1 || true; rm -f "$CLOZ_DIR/panes/$id" "$CLOZ_DIR/agents/$id" "$CLOZ_DIR/orchs/$id" "${ready:-}"
+  [ ! -e "$arch.md" ] || mv -n "$arch.md" "$CLOZ_DIR/inbox/$id.md"; [ ! -e "$arch.done" ] || mv -n "$arch.done" "$CLOZ_DIR/done/$id"; }' EXIT
+mkdir -p "$CLOZ_DIR/archive"
+[ ! -e "$CLOZ_DIR/inbox/$id.md" ] || mv "$CLOZ_DIR/inbox/$id.md" "$arch.md"
+[ ! -e "$CLOZ_DIR/done/$id" ] || mv "$CLOZ_DIR/done/$id" "$arch.done"
 # Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
 mkdir -p "$CLOZ_DIR/tickets"; echo "$tk" > "$CLOZ_DIR/tickets/$id" # proves whose a short id is (lib/agent-state.sh owns)
-mkdir -p "$CLOZ_DIR/roots" "$CLOZ_DIR/done"; echo "$root" > "$CLOZ_DIR/roots/$id"; rm -f "$CLOZ_DIR/done/$id" # an old run's done marker must not hide the new report
+mkdir -p "$CLOZ_DIR/roots" "$CLOZ_DIR/done"; echo "$root" > "$CLOZ_DIR/roots/$id"
 mkdir -p "$CLOZ_DIR/panes"; echo "$pane" > "$CLOZ_DIR/panes/$id"; mkdir -p "$CLOZ_DIR/agents"; echo "$agent" > "$CLOZ_DIR/agents/$id"
 mkdir -p "$CLOZ_DIR/orchs"; echo "${HERDR_PANE_ID:-}" > "$CLOZ_DIR/orchs/$id" # orchestrator pane: only its crew-inbox gets the report
-spawn_ok=0
-trap '[ "$spawn_ok" = 1 ] || { herdr pane close "$pane" >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/$id" "$CLOZ_DIR/agents/$id" "$CLOZ_DIR/orchs/$id" "${ready:-}"; }' EXIT
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
 slash="/$skill" report="/cloz-worker-report"
@@ -101,8 +107,9 @@ if [ "$kind" = pi ]; then
   wait_s=${CLOZ_READY_TIMEOUT:-30}
   # Capped below the start grace (lib/agent-state.sh): no agent exists yet, so a longer wait would get a live spawn declared dead.
   max_s=$(( ${CLOZ_DEAD_GRACE:-90} - 30 ))
+  [ "$max_s" -ge 1 ] || max_s=30 # a grace of 30 or less leaves no room below it: wait anyway, the touch below keeps the spawn alive
   [ "$wait_s" -le "$max_s" ] || wait_s=$max_s
-  for _ in $(seq $((wait_s * 10))); do [ -e "$ready" ] && break; sleep 0.1; done
+  for i in $(seq $((wait_s * 10))); do [ -e "$ready" ] && break; [ $((i % 10)) != 0 ] || touch "$CLOZ_DIR/panes/$id"; sleep 0.1; done
   [ -e "$ready" ] || { echo "worker $id not spawned: pane $pane not ready after ${wait_s}s (shell slow or 'clozpi --print-env' failed; CLOZ_READY_TIMEOUT=<s> to wait longer, max ${max_s}s)" >&2; exit 1; }
   rm -f "$ready"
   touch "$CLOZ_DIR/panes/$id" # restart the start grace: agent start still has to happen

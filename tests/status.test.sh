@@ -104,4 +104,17 @@ rm -f "$CLOZ_HOME"/queue/*.json; "$S/queue.sh" add "$root" implement tdd 04 "$I/
 ok "own short id queued counts"             '"$S/status.sh" "$I" --json | jq -e ".tickets[3].state==\"QUEUED\"" >/dev/null'
 
 ok "no issues dir -> exit 2"                '"$S/status.sh" "$T/nope" 2>/dev/null; [ $? = 2 ]'
+
+# --- short id from before tickets/<id> existed: wt/<id>.env proves the feature
+I=.scratch/old/issues; mkdir -p "$I" "$CLOZ_DIR/wt"; for n in 31 32 33 34; do tk $n "None (can start immediately)"; done
+for n in 31 32 33; do echo p > "$CLOZ_DIR/panes/t$n"; done
+echo feature=old > "$CLOZ_DIR/wt/t31.env"; echo feature=other > "$CLOZ_DIR/wt/t32.env"
+echo feature=old > "$CLOZ_DIR/wt/t34.env"; printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/t34.md"
+out=$("$S/status.sh" "$I")
+ok "wt env of this feature proves a short id"  'echo "$out" | grep -q "1 en curso (31)" && echo "$out" | grep -q "1/4 listos"'
+ok "no proof or other feature: ignored"        'echo "$out" | grep -q "lanzar 32, 33"'
+ok "agent_state uses the same proof"           '"$S/status.sh" "$I" --json | jq -e "(.tickets[]|select(.ticket|startswith(\"31\"))|.agent_state)==\"trabajando\"" >/dev/null'
+git -c user.name=t -c user.email=t@t commit -q --allow-empty -m i; "$S/wt.sh" new old t33 >/dev/null; rm "$CLOZ_DIR/tickets/t33" 2>/dev/null
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/t33.md"; "$S/wt.sh" drop t33 >/dev/null
+ok "proof survives the worktree drop"          '"$S/status.sh" "$I" | grep -q "2/4 listos"'
 exit $fail

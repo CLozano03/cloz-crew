@@ -10,15 +10,23 @@ worker_gone() {
   [ -f "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt "${CLOZ_DEAD_GRACE:-90}" ] && return 1
   return 0; }
 
-# agent_state <id> [<NN>] -> one of trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto, or "" when
+# owns <short-id> <ticket-file> [<report>] -> true when cloz-spawn recorded that ticket for the id and the report (if given) is not
+# older than that spawn. Short ids (NN, tNN) are reused across features; without this proof their traces are ignored.
+owns() {
+  local r="$CLOZ_DIR/tickets/$1"
+  [ "$(cat "$r" 2>/dev/null)" = "$(realpath "$2")" ] && { [ -z "${3:-}" ] || [ ! "$3" -ot "$r" ]; }; }
+
+# agent_state <id> [<NN> <ticket-file>] -> one of trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto, or "" when
 # no agent was ever spawned for the ticket (no report, pane or agents/ record). Order: report > pane liveness > open decision > pending message.
 agent_state() { # needs CLOZ_DIR and $dec (output of `decide.sh list --no-sweep`, or "none")
-  local id st="" a ids=("$1") MSGS="$CLOZ_DIR/messages.jsonl"
+  local id st="" a r short ids=("$1") MSGS="$CLOZ_DIR/messages.jsonl"
   [ -n "${2:-}" ] && ids+=("$2" "t$2")
   for id in "${ids[@]}"; do
-    if [ -s "$CLOZ_DIR/inbox/$id.md" ]; then
+    short=; [ "$id" = "$1" ] || { short=1; owns "$id" "$3" || continue; }
+    if [ -s "$CLOZ_DIR/inbox/$id.md" ] && { [ -z "$short" ] || owns "$id" "$3" "$CLOZ_DIR/inbox/$id.md"; }; then
       st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id.md" | head -1)
-      if [ "$st" = DONE ] && [ "$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id-review.md" 2>/dev/null | head -1)" = DONE ]; then continue; fi # reviewed: nothing left to review
+      r="$CLOZ_DIR/inbox/$id-review.md"; [ -z "$short" ] || owns "$id" "$3" "$r" || r=/dev/null
+      if [ "$st" = DONE ] && [ "$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$r" 2>/dev/null | head -1)" = DONE ]; then continue; fi # reviewed: nothing left to review
       case $st in DONE) echo listo-para-revisar;; FAIL|BLOCKED) echo bloqueado;; *) echo trabajando;; esac; return; fi
     if [ -f "$CLOZ_DIR/panes/$id" ]; then
       if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"; then echo muerto; return; fi

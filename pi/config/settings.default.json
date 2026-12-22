@@ -15,7 +15,6 @@
     "npm:@dietrichgebert/ponytail",
     "npm:billion-context",
     "npm:pi-background-tasks",
-    "npm:pi-mcp-adapter",
     "npm:@juicesharp/rpiv-ask-user-question"
   ],
   "modelThinkingLevels": {

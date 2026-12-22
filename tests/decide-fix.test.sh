@@ -26,6 +26,7 @@ for n in B-2 a-b; do dec $n "$(date -Is)" none today; sed -i "s/^expires_at: .*/
 ok "list order follows the locale" '[ "$("$S/decide.sh" list | cut -d" " -f1 | paste -sd,)" = a-b,B-2 ]'
 ok "pending text: locale order, first title line only" '[ "$("$S/decide.sh" pending)" = $'\''a-b: first a-b\nB-2: first B-2'\'' ]'
 ok "pending json: locale order" '[ "$("$S/decide.sh" pending --json | sed 1d | jq -r "[.questions[].id]|join(\",\")")" = a-b,B-2 ]'
+ok "pending json: first title line only" '[ "$("$S/decide.sh" pending --json | sed 1d | jq -r ".questions[0].question")" = "first a-b" ]'
 # --- lines of --why / --ctx that look like a field or a separator
 rm -f "$D"/*.md
 why=$'r\nexample: fake\n---\nstatus: closed\ntitle: fake\nstale: yes\nescalation: act'

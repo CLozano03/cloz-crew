@@ -273,7 +273,7 @@ function pending(argv: string[]): void { // open decisions as ready-to-use ask_u
 		const why = fullField(t, "why"), example = fullField(t, "example"), rec = footer(t, "recommended");
 		return {
 			id: idOf(f),
-			question: [fullField(t, "title"), ...(why ? [`Why: ${why}`] : []), ...(example ? [`Example: ${example}`] : [])].join("\n"),
+			question: [field(t, "title"), ...(why ? [`Why: ${why}`] : []), ...(example ? [`Example: ${example}`] : [])].join("\n"),
 			header: "Decision", multiSelect: false, preview: field(t, "preview"),
 			options: options(t).map((o) => {
 				const label = o.split(": ")[0];

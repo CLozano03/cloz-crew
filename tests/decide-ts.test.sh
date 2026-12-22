@@ -8,7 +8,7 @@ cd "$T" && git init -q repo && cd repo
 evil=$'say "hi" \'x\' $(touch '"$T"$'/pwned) `touch '"$T"$'/pwned` \\n \\\nline2'
 id=$("$S/decide.sh" new --from w --title "$evil" --ctx "$evil" --why "$evil" --opt "A: $evil" --opt "B: y" --rec A)
 j=$("$S/decide.sh" pending --json | sed 1d)
-ok "title and why shown unchanged" '[ "$(jq -r ".questions[0].question" <<<"$j")" = "$evil"$'\''\n'\''"Why: $evil" ]'
+ok "first title line and whole why shown unchanged" '[ "$(jq -r ".questions[0].question" <<<"$j")" = "${evil%%$'\''\n'\''*}"$'\''\n'\''"Why: $evil" ]'
 ok "option shown unchanged" '[ "$(jq -r ".questions[0].options[0].description" <<<"$j")" = "A: $evil" ]'
 ok "ctx stored unchanged" '[[ "$("$S/decide.sh" show "$id")" == *$'\''---\n'\''"$evil"$'\''\n\noptions:'\''* ]]'
 "$S/decide.sh" answer "$id" "$evil" >/dev/null

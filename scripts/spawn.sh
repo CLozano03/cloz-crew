@@ -95,13 +95,17 @@ if [ "$kind" = pi ]; then
   # Ready signal: outside panes/ (every file there is a worker) and unique per spawn, so an earlier run's touch never counts.
   mkdir -p "$CLOZ_DIR/ready"; ready=$CLOZ_DIR/ready/$id.$$; rm -f "$ready"
   # herdr starts the `pi` found on PATH: make this pane's shell resolve it to the cloz-pi runtime and config (see clozpi --print-env).
-  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'eval "$(clozpi --print-env)"; touch '"$(printf %q "$ready")" >/dev/null
+  herdr pane run "$pane" "$(printf 'export CLOZ_WORKER=1 CLOZ_READONLY=%q CLOZ_DENY=%q CLOZ_WORKER_ID=%q CLOZ_DIR=%q; ' "$ro" "$p_deny" "$agent" "$CLOZ_DIR")""${CLOZPI_HOME:+export CLOZPI_HOME=$CLOZPI_HOME; }"'cloz_env=$(clozpi --print-env) && eval "$cloz_env" && touch '"$(printf %q "$ready")" >/dev/null
   # wait for the pane shell to finish the exports (instead of a blind sleep 1): else agent start would run the wrong `pi`
   # 30 s: a slow shell start (rc files, version managers, clozpi --print-env) passes the old 5 s; only a broken pane waits it out.
   wait_s=${CLOZ_READY_TIMEOUT:-30}
+  # Capped below the start grace (lib/agent-state.sh): no agent exists yet, so a longer wait would get a live spawn declared dead.
+  max_s=$(( ${CLOZ_DEAD_GRACE:-90} - 30 ))
+  [ "$wait_s" -le "$max_s" ] || wait_s=$max_s
   for _ in $(seq $((wait_s * 10))); do [ -e "$ready" ] && break; sleep 0.1; done
-  [ -e "$ready" ] || { echo "worker $id not spawned: pane $pane not ready after ${wait_s}s (shell slow or 'clozpi --print-env' failed; CLOZ_READY_TIMEOUT=<s> to wait longer)" >&2; exit 1; }
+  [ -e "$ready" ] || { echo "worker $id not spawned: pane $pane not ready after ${wait_s}s (shell slow or 'clozpi --print-env' failed; CLOZ_READY_TIMEOUT=<s> to wait longer, max ${max_s}s)" >&2; exit 1; }
   rm -f "$ready"
+  touch "$CLOZ_DIR/panes/$id" # restart the start grace: agent start still has to happen
   slash="/skill:$skill" report="/skill:cloz-worker-report" # pi exposes skills as /skill:<name>
 fi
 # A previous run of this id leaves a `done` agent with the same name (herdr has no agent close): free the name by renaming it, else wait never sees idle.

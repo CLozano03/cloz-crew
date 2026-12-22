@@ -2,8 +2,10 @@
 . "$(dirname "${BASH_SOURCE[0]}")/names.sh"
 # worker_gone <id> -> exit 0 only when the worker is really gone: herdr does not know its agent (looked up by the DERIVED name, so
 # callers holding the raw task-id cannot misjudge it) AND its pane record is older than the start grace. cloz-spawn writes
-# panes/<id> BEFORE the agent exists, and starting takes up to 60 s; without the grace a live worker was declared dead and its pane
-# closed (incident 2026-12-10, 03-decide-escalation-log). CLOZ_DEAD_GRACE seconds, default 90.
+# panes/<id> BEFORE the agent exists; without the grace a live worker was declared dead and its pane
+# closed (incident 2026-12-10, 03-decide-escalation-log). Before the agent exists spawn waits for the pane at most grace - 30 s
+# (60 s), then touches panes/<id> again, so `agent start` gets the whole grace (the whole spawn can take more than 90 s).
+# CLOZ_DEAD_GRACE seconds, default 90.
 worker_gone() {
   local f="$CLOZ_DIR/panes/$1"
   herdr agent get "$(agent_name "$1")" >/dev/null 2>&1 && return 1

@@ -11,6 +11,7 @@
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
  * Model per phase (lib/model-phase.ts): DONE reports run on CLOZ_MODEL_ROUTINE (default claude-sonnet-5-6); your messages,
  * FAIL/BLOCKED/dead/budget run on CLOZ_MODEL_THINK (default claude-opus-5-5). Only switches inside that pair; off by default, CLOZ_MODEL_SWITCH=1 = on.
+ * `/corte` pauses delivery (event cloz:reports): the report in hand is finished, the rest wait on disk for the next session.
  * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -64,6 +65,13 @@ export default function crewInbox(pi: ExtensionAPI): void {
 	if (process.env.CLOZ_WORKER === "1" || process.env.HERDR_ENV !== "1") return;
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let gen = 0; // bumps on shutdown: a scan still in flight must not touch the stale pi/ctx
+	let paused = false;
+	let scanning: Promise<void> | undefined;
+	const unpause = pi.events.on("cloz:reports", (data) => {
+		const e = data as { paused: boolean; idle?: Promise<void> };
+		paused = e.paused;
+		e.idle = scanning; // the sender waits for the report in hand
+	});
 	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-5", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-6" };
 	let switchOn = process.env.CLOZ_MODEL_SWITCH === "1";
 	pi.registerCommand("model-switch", {
@@ -100,7 +108,6 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		const seen = new Map<string, number>();
 		const live = new Set(ls(join(dir, "panes")));
 		for (const f of ls(join(dir, "inbox"))) if (f.endsWith(".md") && !live.has(f.slice(0, -3))) seen.set(f.slice(0, -3), mtime(join(dir, "inbox", f)));
-		let busy = false;
 		let tick = 0;
 		let lastBudget = Date.now();
 		let lastBeat = Date.now();
@@ -118,56 +125,56 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 120_000 });
 
 		const scan = async () => {
-			if (busy) return;
-			busy = true;
-			try {
-				const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
-				for (const id of inbox) {
-					if (foreign(dir, id)) continue;
-					const m = mtime(join(dir, "inbox", `${id}.md`));
-					if (seen.get(id) === m) continue;
-					seen.set(id, m);
-					const r = await finish(id);
-					if (r.code === 0 && r.stdout.trim()) push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}`);
-					// never swallow a failed finish: the pane stays open and nobody hears of the report
-					else if (r.code !== 0) push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
-				}
-				if (tick++ % LIVENESS_EVERY !== 0) return;
-				if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
-					lastBudget = Date.now();
-					const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
-					if (b.stdout.trim()) push("cloz-budget", b.stdout.trim());
-				}
-				if (Date.now() - lastBeat >= BEAT_EVERY_MS && ls(join(dir, "panes")).length > 0) {
-					lastBeat = Date.now();
-					const h = await pi.exec("bash", [join(SCRIPTS, "heartbeat.sh")], { cwd: ctx.cwd, timeout: 60_000 });
-					// pings stay between script and worker; only the filed decision wakes the orchestrator (keeps its context small)
-					const filed = h.stdout.split("\n").filter((l) => l.includes("decision filed")).join("\n");
-					if (filed) push("cloz-heartbeat", `${filed}\nSee cloz-decide list.`);
-				}
-				for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p) && !foreign(dir, p))) {
-					if (Date.now() - mtime(join(dir, "panes", id)) < SPAWN_GRACE_MS) continue;
-					const name = agentName(dir, id);
-					const g = await pi.exec("herdr", ["agent", "get", name], { timeout: 5000 });
-					const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;
-					if (!status) {
-						const r = await finish("--dead", id);
-						if (r.stdout.trim()) push("cloz-dead", r.stdout.trim());
-					} else if (status === "blocked" && !blocked.has(id)) {
-						blocked.add(id);
-						push("cloz-blocked", `Worker ${id} is BLOCKED (dialog or decision). Run cloz-decide list; if empty, herdr agent read ${name} --lines 30.`);
-					} else if (status !== "blocked") blocked.delete(id);
-				}
-			} finally {
-				busy = false;
+			const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
+			for (const id of inbox) {
+				if (paused) return;
+				if (foreign(dir, id)) continue;
+				const m = mtime(join(dir, "inbox", `${id}.md`));
+				if (seen.get(id) === m) continue;
+				seen.set(id, m);
+				const r = await finish(id);
+				if (r.code === 0 && r.stdout.trim()) await push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}`);
+				// never swallow a failed finish: the pane stays open and nobody hears of the report
+				else if (r.code !== 0) await push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
+			}
+			if (paused || tick++ % LIVENESS_EVERY !== 0) return;
+			if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
+				lastBudget = Date.now();
+				const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
+				if (b.stdout.trim()) await push("cloz-budget", b.stdout.trim());
+			}
+			if (paused) return;
+			if (Date.now() - lastBeat >= BEAT_EVERY_MS && ls(join(dir, "panes")).length > 0) {
+				lastBeat = Date.now();
+				const h = await pi.exec("bash", [join(SCRIPTS, "heartbeat.sh")], { cwd: ctx.cwd, timeout: 60_000 });
+				// pings stay between script and worker; only the filed decision wakes the orchestrator (keeps its context small)
+				const filed = h.stdout.split("\n").filter((l) => l.includes("decision filed")).join("\n");
+				if (filed) await push("cloz-heartbeat", `${filed}\nSee cloz-decide list.`);
+			}
+			for (const id of ls(join(dir, "panes")).filter((p) => !inbox.includes(p) && !foreign(dir, p))) {
+				if (paused) return;
+				if (Date.now() - mtime(join(dir, "panes", id)) < SPAWN_GRACE_MS) continue;
+				const name = agentName(dir, id);
+				const g = await pi.exec("herdr", ["agent", "get", name], { timeout: 5000 });
+				const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;
+				if (!status) {
+					const r = await finish("--dead", id);
+					if (r.stdout.trim()) await push("cloz-dead", r.stdout.trim());
+				} else if (status === "blocked" && !blocked.has(id)) {
+					blocked.add(id);
+					await push("cloz-blocked", `Worker ${id} is BLOCKED (dialog or decision). Run cloz-decide list; if empty, herdr agent read ${name} --lines 30.`);
+				} else if (status !== "blocked") blocked.delete(id);
 			}
 		};
-		timer = setInterval(() => void scan().catch(() => undefined), TICK_MS);
+		timer = setInterval(() => {
+			if (!paused) scanning ??= scan().catch(() => undefined).finally(() => (scanning = undefined));
+		}, TICK_MS);
 		timer.unref?.();
 	});
 
 	pi.on("session_shutdown", async () => {
 		gen++;
+		unpause();
 		if (timer) clearInterval(timer);
 		timer = undefined;
 	});

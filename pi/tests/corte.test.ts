@@ -44,7 +44,7 @@ async function cut({ tasks = [] as object[], answer = true, agent = (_file: stri
 		registerCommand: (_n: string, o: { handler: Function }) => (command = o.handler),
 		events: {
 			on: (c: string, f: Function) => ((bus[c] = f), () => {}),
-			emit: (_c: string, req: { request_id: string }) => bus["pi-background-tasks:response:v1"]({ request_id: req.request_id, ok: true, result: { tasks } }),
+			emit: (_c: string, req: { request_id: string }) => bus["pi-background-tasks:response:v1"]?.({ request_id: req.request_id, ok: true, result: { tasks } }),
 		},
 		sendUserMessage: (m: string) => {
 			log.sent.push(m);

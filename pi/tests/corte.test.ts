@@ -32,7 +32,7 @@ test("first message of the new session", () => {
 // `list` answers each task listing (undefined: no answer); `reports` is the report in hand.
 type Reply = { ok: boolean; error?: string; result?: { tasks: object[] } } | undefined;
 const running = (...commands: string[]): Reply => ({ ok: true, result: { tasks: commands.map((command) => ({ id: command, status: "running", command })) } });
-async function cut({ tasks = [] as object[], answer = true as boolean | boolean[], agent = ((_file: string) => {}) as ((file: string) => void) | null, worker = false, list = undefined as undefined | (() => Reply), reports = undefined as Promise<void> | undefined, twice = false, onIdle = () => {} } = {}) {
+async function cut({ tasks = [] as object[], answer = true as boolean | boolean[], agent = ((_file: string) => {}) as ((file: string) => void) | null, worker = false, list = undefined as undefined | (() => Reply), reports = undefined as Promise<void> | undefined, twice = false, again = false, stuck = 0, onIdle = () => {} } = {}) {
 	const home = mkdtempSync(join(tmpdir(), "corte-"));
 	const log = { asked: [] as string[], sent: [] as string[], errors: [] as string[], notices: [] as string[], paused: [] as boolean[], kickoff: "", parent: "" };
 	const on: Record<string, Function> = {};
@@ -59,7 +59,7 @@ async function cut({ tasks = [] as object[], answer = true as boolean | boolean[
 		},
 		sendUserMessage: (m: string) => {
 			log.sent.push(m);
-			if (agent) setImmediate(() => { agent(join(home, "relevo.md")); on.agent_settled({ aborted: false }); });
+			if (agent && log.sent.length > stuck) setImmediate(() => { agent(join(home, "relevo.md")); on.agent_settled({ aborted: false }); });
 		},
 	} as never);
 	const ctx = {
@@ -81,6 +81,7 @@ async function cut({ tasks = [] as object[], answer = true as boolean | boolean[
 		const first = command?.("", ctx);
 		if (twice) await command?.("", ctx);
 		await first;
+		if (again) await command?.("", ctx);
 	} finally {
 		process.env = env;
 	}
@@ -125,16 +126,34 @@ test("tasks are listed once the session is idle", async () => {
 	assert.deepEqual(r.sent, []);
 });
 test("a task started during the summary turn is asked about; 'no' keeps the session and resumes reports", async () => {
-	let calls = 0;
-	const list = () => (++calls === 1 ? running("old") : running("old", "new"));
-	const r = await cut({ list, answer: [true, false], agent: writes });
+	let summarized = false;
+	const list = () => (summarized ? running("old", "new") : running("old"));
+	const agent = (f: string) => ((summarized = true), writes(f));
+	const r = await cut({ list, answer: [true, false], agent });
 	assert.ok(r.asked[1].includes("new") && !r.asked[1].includes("old"));
 	assert.equal(r.parent, "");
 	assert.deepEqual(r.paused, [true, false]);
-	calls = 0;
-	assert.equal((await cut({ list, agent: writes })).parent, "/t/old.jsonl");
+	summarized = false;
+	assert.equal((await cut({ list, agent })).parent, "/t/old.jsonl");
 });
 test("confirmed tasks are not asked about twice", async () => assert.equal((await cut({ list: () => running("dev"), agent: writes })).asked.length, 1));
+test("a task started while a question is open is asked about before going on", async () => {
+	let calls = 0;
+	let idles = 0;
+	const list = () => (++calls === 1 ? running("old") : running("old", "new"));
+	const r = await cut({ list, answer: [true, false], agent: writes, onIdle: () => idles++ });
+	assert.ok(r.asked[1].includes("new") && !r.asked[1].includes("old"));
+	assert.equal(idles, 2); // once before each listing
+	assert.deepEqual(r.sent, []);
+});
+test("a blind 'yes' is asked once per point, and a list that comes back is checked", async () => {
+	const down = { ok: false, error: "boom" };
+	assert.equal((await cut({ list: () => down, agent: writes })).asked.length, 2); // before the summary, before the switch
+	let calls = 0;
+	const r = await cut({ list: () => (++calls === 1 ? down : running("late")), answer: [true, false], agent: writes });
+	assert.match(r.asked[1], /late/);
+	assert.deepEqual(r.sent, []);
+});
 test("a task list that errors is not taken as empty", async () => {
 	const list = () => ({ ok: false, error: "boom" });
 	const r = await cut({ list, answer: false, agent: writes });
@@ -152,6 +171,11 @@ test("a summary turn that never starts ends in a visible error", async (t) => {
 	assert.match(r.errors[0], /never started/);
 	assert.equal(r.parent, "");
 	assert.deepEqual(r.paused, [true, false]);
+});
+test("/corte works again after a summary turn that never started", async (t) => {
+	const r = await onFakeClock(t, { agent: writes, stuck: 1, again: true });
+	assert.match(r.errors[0], /never started/);
+	assert.equal(r.parent, "/t/old.jsonl");
 });
 test("a second /corte says one is running", async () => {
 	const r = await cut({ agent: writes, twice: true });

@@ -19,7 +19,7 @@ case "$1 $2" in
   "pane get") [ -f "$STUB_PANES/$3" ];;
   "pane run") echo busy > "$STUB_PANES/$3";;
   "pane send-keys") [ -f "$STUB_PANES.stubborn" ] || echo idle > "$STUB_PANES/$3";;
-  "pane process-info") g=1; [ "$(cat "$STUB_PANES/$4")" = busy ] && g=2; echo "{\"result\":{\"process_info\":{\"shell_pid\":1,\"foreground_process_group_id\":$g}}}";;
+  "pane process-info") [ ! -f "$STUB_PANES.unreadable" ] || exit 1; g=1; [ "$(cat "$STUB_PANES/$4")" = busy ] && g=2; echo "{\"result\":{\"process_info\":{\"shell_pid\":1,\"foreground_process_group_id\":$g}}}";;
   "pane close") rm -f "$STUB_PANES/$3";;
 esac
 S
@@ -46,6 +46,12 @@ pane=${out#demo }; : > "$STUB_LOG"; touch "$STUB_PANES.stubborn"
 out=$(CLOZ_SERVE_STOP_TRIES=2 serve demo npm start); rc=$?
 ok "server ignoring ctrl+c: fails, not typed into it" '[ $rc != 0 ] && ! grep -q "^pane run" "$STUB_LOG"'
 rm "$STUB_PANES.stubborn"
+touch "$STUB_PANES.unreadable"; : > "$STUB_LOG"
+out=$(serve demo npm start); rc=$?
+ok "unreadable pane: fails with a clear message" '[ $rc != 0 ] && echo "$out" | grep -q "cannot read the state of pane $pane"'
+ok "unreadable pane: nothing is typed"      '! grep -qE "^pane (run|send-keys)" "$STUB_LOG"'
+ok "list shows an unreadable pane as unknown" 'grep -qE "^demo +$pane +unknown " <<<"$(serve list)"'
+rm "$STUB_PANES.unreadable"
 . "$S/lib.sh"
 ok "no worker records"                      '[ ! -e "$CLOZ_DIR/panes" ] && [ ! -e "$CLOZ_DIR/agents" ] && [ ! -e "$CLOZ_HOME/spawns.jsonl" ]'
 serve stop demo >/dev/null; rc=$?

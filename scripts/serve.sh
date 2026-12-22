@@ -8,8 +8,13 @@ usage() { echo "usage: cloz-serve <name> <command> | list | stop <name>" >&2; ex
 [ "${HERDR_ENV:-}" = 1 ] || { echo "not inside herdr" >&2; exit 1; }
 dir=$CLOZ_DIR/servers
 alive() { herdr pane get "$1" >/dev/null 2>&1; }
-# running = something other than the pane's shell is in the foreground
-running() { herdr pane process-info --pane "$1" | jq -e '.result.process_info|.foreground_process_group_id != .shell_pid' >/dev/null; }
+# running = something other than the pane's shell is in the foreground; unknown = herdr could not tell (never type then)
+state_of() {
+  local s
+  s=$(herdr pane process-info --pane "$1" 2>/dev/null | jq -r '.result.process_info | select(.shell_pid and .foreground_process_group_id)
+    | if .foreground_process_group_id != .shell_pid then "running" else "stopped" end' 2>/dev/null) || s=
+  echo "${s:-unknown}"
+}
 
 case ${1:-} in
   "") usage ;;
@@ -17,7 +22,7 @@ case ${1:-} in
     for f in "$dir"/*; do
       [ -f "$f" ] || continue
       { read -r pane; read -r cmd; } < "$f"
-      state=gone; if alive "$pane"; then state=stopped; if running "$pane"; then state=running; fi; fi
+      state=gone; if alive "$pane"; then state=$(state_of "$pane"); fi
       printf '%-16s %-8s %-8s %s\n' "${f##*/}" "$pane" "$state" "$cmd"
     done ;;
   stop)
@@ -34,14 +39,19 @@ case ${1:-} in
     [[ $cmd != *$'\n'* ]] || { echo "command must be one line" >&2; exit 2; }
     pane=""; [ ! -f "$dir/$name" ] || read -r pane < "$dir/$name"
     if [ -n "$pane" ] && alive "$pane"; then
-      if running "$pane"; then
+      state=$(state_of "$pane")
+      if [ "$state" = running ]; then
         herdr pane send-keys "$pane" ctrl+c >/dev/null
         n=${CLOZ_SERVE_STOP_TRIES:-50}
-        while running "$pane"; do
-          n=$((n-1)); [ $n -gt 0 ] || { echo "server '$name' did not stop on ctrl+c (pane $pane): cloz-serve stop $name, then start it again" >&2; exit 1; }
+        while state=$(state_of "$pane"); [ "$state" != stopped ]; do
+          n=$((n-1)); [ $n -gt 0 ] || break
           sleep 0.1
         done
       fi
+      case $state in
+        running) echo "server '$name' did not stop on ctrl+c (pane $pane): cloz-serve stop $name, then start it again" >&2; exit 1 ;;
+        unknown) echo "cannot read the state of pane $pane: nothing typed; retry, or cloz-serve stop $name and start it again" >&2; exit 1 ;;
+      esac
     else
       pane=$(CLOZ_TAB=servers "$here/scripts/place.sh" "$PWD" servers "${CLOZ_WORKSPACE:-}")
       [ -n "$pane" ] || { echo "could not open a pane for '$name'" >&2; exit 1; }

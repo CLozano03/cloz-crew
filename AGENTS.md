@@ -6,3 +6,4 @@
 - Long explanations go in a normal chat message before the form, with a short summary in `preview`. Never give only a `.md` path: the human does not read raw markdown.
 - Before non-trivial work, read `memory/INDEX.md` and open only the matching entries.
 - Enforce limits in code (script, test, guard), not in prose. Keep unavoidable prose rules short and say what they guard against.
+- Run the shell tests with `tests/run.sh`, once, at the end; never loop over `tests/*.test.sh`. While working, run only the tests of the command you change.

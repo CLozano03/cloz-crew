@@ -63,5 +63,5 @@ else warn "no pi runtime: guard tests skipped"; fi
 sp=~/.pi/agent/settings.json; jq -e '.packages[]? | select(endswith("cloz-crew/pi"))' "$sp" >/dev/null 2>&1 && ok "cloz-pi package enabled" || warn "cloz-pi not in $sp packages"
 
 if [ "${1:-}" = --full ]; then echo "# test suite"
-  for x in tests/*.test.sh; do expect 0 "$x" bash "$x"; done; fi
+  expect 0 "tests/run.sh --all" bash tests/run.sh --all; fi
 echo; echo "doctor: $fails FAIL, $warns WARN"; [ $fails = 0 ]

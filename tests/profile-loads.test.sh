@@ -12,7 +12,7 @@ case "$1 $2" in
   "pane run") [[ $4 != *"touch "* ]] || touch "${4##*touch }";;
   "workspace list") echo '{"result":{"workspaces":[]}}';;
   "workspace create") echo '{"result":{"workspace":{"workspace_id":"w1"},"root_pane":{"tab_id":"t1","pane_id":"p1"}}}';;
-  "agent get") exit 1;;
+  "agent get") echo '{"result":{"agent":{"interactive_ready":true,"agent_status":"working"}}}';; # ready at once: else spawn.sh waits 10 s
 esac
 exit 0
 S

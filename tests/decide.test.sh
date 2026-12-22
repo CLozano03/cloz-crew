@@ -74,6 +74,24 @@ ok "not stale stays open however old" 'grep -q "^status: open" "$(f $fresh)"'
 ok "archive: no answer recorded, no message" '! grep -q "^answer" "$(d $old)" && [ "$(jq -r --arg r $old "select(.ref==\$r)|.kind" "$M" | wc -l)" = 1 ]'
 ok "expired with default: answered or left open as before" 'grep -q "^answered_by: default" "$(d $dflt)" && grep -q "^status: open" "$(f $kept)"'
 ok "missing/empty/unreadable created -> not archived" '[ -f "$(f $nodate)" ] && [ -f "$(f $empty)" ] && [ -f "$(f $junk)" ]'
+# --- state fields live in the header only: the same lines in the body are just text
+B=$'stale: log line\nstatus: open ports\nescalation: path\ndefault_if_ignored: rm everything'
+body() { sed '1,/^---$/d; /^options:/,$d' "$1"; }
+bmk() { new "$1" --ctx "$B" "${@:2}"; }
+bopen=$(bmk bd-open --expires 999); age $bopen '10 days ago'
+barch=$(bmk bd-arch); age $barch '5 days ago'; past $barch
+bans=$(bmk bd-ans); bsup=$(bmk bd-sup); new bd-new --supersedes $bsup >/dev/null
+bdef=$(bmk bd-def --urgency whenever); past $bdef
+bmark=$(MOCK_SCORE=0.95 "$S/decide.sh" new --from bd-mark --title bd-mark --ctx "$B" --opt "A: x" --opt "B: y")
+"$S/decide.sh" sweep 2>/dev/null; "$S/decide.sh" answer $bans A >/dev/null
+ok "body 'stale:' line: not archived nor shown STALE" '[ -f "$(f $bopen)" ] && "$S/decide.sh" list --project all | grep "bd-open" | grep -vq STALE'
+ok "body 'stale:' line: pending asks it on its own" '"$S/decide.sh" pending --project all --json | sed 1d | jq -se --arg i $bopen "[.[].questions[].id]|index(\$i)" >/dev/null'
+ok "marked STALE despite body lines, body unchanged" 'grep -q "^stale_reason: expired" "$(f $bdef)" && [ "$(body "$(f $bdef)")" = "$B" ]'
+ok "body 'default_if_ignored:' is not a default" '! grep -q "^answered_by" "$(f $bdef)" "$(d $bdef)" 2>/dev/null'
+ok "body 'escalation:' does not block the mark" '[ "$(sed "/^---$/q" "$(f $bmark)" | grep -c "^escalation: act")" = 1 ]'
+ok "archived: header unanswered, body unchanged" 'grep -q "^status: unanswered" "$(d $barch)" && [ "$(body "$(d $barch)")" = "$B" ]'
+ok "answered: header answered, body unchanged" 'grep -q "^status: answered" "$(d $bans)" && [ "$(body "$(d $bans)")" = "$B" ]'
+ok "superseded: header superseded, body unchanged" 'grep -q "^status: superseded" "$(d $bsup)" && [ "$(body "$(d $bsup)")" = "$B" ]'
 # --- 30-case evaluation
 rm -f "$L"; n=0; right=0; abst=0; falseno=0; falseyes=0
 while IFS=$'\t' read -r lab sc title; do case $lab in '#'*|'') continue;; esac

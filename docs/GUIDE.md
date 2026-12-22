@@ -163,7 +163,7 @@ Other flags: `--rec`, `--ctx`, `--project`, `--worker` (agent to notify, default
 
 **Expiry and STALE.** After `expires_at`, `sweep` answers a `whenever` decision that has a default with that default. Anything else is marked `STALE` in `list` (so is a decision whose worker is gone or reported DONE). A `STALE` decision created 3 or more days ago is archived to `decisions/done/` as `unanswered`: no answer is recorded and no worker is messaged. An expired one that has a default, and one without a readable `created` date, stay open. `sweep` never decides `today`/`now` for you.
 
-> A decision is marked STALE (`stale_reason` in its file) when it expires, when its worker reported DONE after asking, or when the worker's pane record is left but the agent is gone. `sweep` only marks, never closes; `list` and `pending` run it, `--no-sweep` does not.
+> A decision is marked STALE (`stale_reason` in its file) when it expires, when its worker reported DONE after asking, or when the worker's pane record is left but the agent is gone. Marking does not close it (archiving is above); `list` and `pending` run `sweep`, `--no-sweep` does not.
 
 Round trip:
 
@@ -289,7 +289,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 | `$CLOZ_DIR/status.last` | `cloz-status --changed` | Checksum of the last summary printed | Overwritten |
 | `$CLOZ_DIR/meta/<id>.json` | `cloz-spawn` (via `usage-log start`) | Profile, skill, plan % at spawn | Kept |
 | `$S/decisions/<id>.md` | `cloz-decide new` | Open decision | Until answered, superseded or swept |
-| `$S/decisions/done/<id>.md` | `cloz-decide answer` / `sweep` / `--supersedes` | Answered or superseded decision | Kept |
+| `$S/decisions/done/<id>.md` | `cloz-decide answer` / `sweep` / `--supersedes` | Answered, superseded or unanswered (archived) decision | Kept |
 | `$S/queue/<ts>-<id>.json` | `cloz-spawn` (via `cloz-queue add`) | Blocked spawn request | Until launched by `--drain`, or dropped when its ticket is gone |
 | `$S/spawns.jsonl` | `cloz-spawn` (via `cloz-quota record`) | One line per launched worker | Append-only; quotas read the last 24 h |
 | `$S/usage-live.json` | `cloz-usage-now` | Cached live plan % | Overwritten, 60 s cache |

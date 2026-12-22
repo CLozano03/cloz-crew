@@ -5,5 +5,5 @@ description: How a subagent reports back to the orchestrator and asks the human 
 
 When done write `<state-dir>/inbox/<task-id>.md` (path in your prompt, never in the repo), ≤15 lines, then stop:
 `STATUS: DONE|FAIL|BLOCKED` / `CHANGED:` paths / `CHECKS:` command → result (DONE without evidence = BLOCKED) / `NOTES:` only what the orchestrator needs / `NEXT:` optional follow-up (never spawn workers).
-Milestones: `cloz-progress <id> EMPIEZO|SIGO|ESPERO|TERMINADA "<line>"`. Stay inside the ticket `Scope:`; the policy gate (`docs/GATES.md`) rejects the rest. `[from …]` messages: follow them.
+Milestones: `cloz-progress <id> EMPIEZO|SIGO|ESPERO|TERMINADA "<line>"`. Stay inside the ticket `Scope:`; the policy gate (`docs/GATES.md`) warns on edits outside it and rejects hits on blocking rules. `[from …]` messages: follow them.
 Human decision needed (never guess product choices): `cloz-decide new --from <id> --title "..." --ctx "<3 lines>" --opt "A: ..." --opt "B: ..." --rec A --why "<1 line>" --example "<1 line>"` (`cloz-decide --help` for more), STATUS: BLOCKED, decision id in NOTES, stop. You are messaged the answer.

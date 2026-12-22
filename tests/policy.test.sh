@@ -16,6 +16,10 @@ for r in "$R"/rules/*.rule; do
   while IFS= read -r l; do ok "$n: + trips: $l" 'hits "$l"'; done < <(sed -n 's/^+ //p' "$r")
   while IFS= read -r l; do ok "$n: - clean: $l" '! hits "$l"'; done < <(sed -n 's/^- //p' "$r")
 done
+# secrets: token values are told apart from design-token names by an unhyphenated run of 12+ characters
+secret() { local p; while IFS= read -r p; do printf '%s\n' "$1" | grep -Eiq -- "$p" && return 0; done < <(sed -n 's/^pattern: *//p' "$R/rules/secrets.rule"); return 1; }
+for v in 'abc123def456' '550e8400-e29b-41d4-a716-446655440000' 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.x-y'; do ok "secrets: token $v trips" 'secret "access_token: \"$v\""'; done
+for v in 'state-warn' 'muted-foreground' 'sidebar-primary-foreground'; do ok "secrets: color token $v is clean" '! secret "token: \"$v\""'; done
 # policy-check.sh end to end
 cd "$T" && git init -q repo && cd repo && git config user.email t@t && git config user.name t
 mkdir -p .scratch/f/issues src; echo x > src/a.txt

@@ -27,7 +27,7 @@ ln -sfn "$here/pi/bin/clozpi" ~/.local/bin/clozpi
 # Dedicated pi runtime for clozpi (independent of gentle-shell's pinned pi).
 npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent@1.8.0
 # First run of clozpi seeds ~/.pi/agent/settings.json from pi/config/settings.default.json; then install every package it lists
-# (ponytail, bili, mcp-adapter, bg-tasks...). Extensions of this repo load from pi/ (package "pi" in that file).
+# (ponytail, bili, bg-tasks...). Extensions of this repo load from pi/ (package "pi" in that file).
 "$here/pi/bin/clozpi" --print-env >/dev/null
 for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.json); do
   PI_CODING_AGENT_DIR=~/.pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"

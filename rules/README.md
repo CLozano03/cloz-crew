@@ -2,6 +2,7 @@
 
 One `<hazard>.rule` per hazard, read by `scripts/policy-check.sh`. Format (line based):
 - `description: <text>`
+- `level: warn` (optional): hits are printed as `warn: ...` and do not block. No level, or any other value, blocks.
 - `pattern: <ERE>` (one or more; case-insensitive `grep -Ei`; any match = hit)
 - `+ <line>` 2-4 positive examples: each must match a pattern
 - `- <line>` 2-4 counterexamples: none may match

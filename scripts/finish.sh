@@ -24,9 +24,10 @@ case $st in
   FAIL|BLOCKED) ;;
   *) why="missing or invalid STATUS line (DONE|FAIL|BLOCKED)" ;;
 esac
-# Policy gate (rules/*.rule via policy-check.sh): a hit on a DONE report also blocks it (nothing deleted).
+# Policy gate (rules/*.rule via policy-check.sh): a blocking hit on a DONE report also blocks it (nothing deleted); "warn: " lines are only printed.
 if [ -z "$why" ] && [ "$st" = DONE ]; then pc=0; hits=$("$here/policy-check.sh" "$id" 2>&1) || pc=$?
-  [ $pc = 0 ] || { why="policy violation: $(echo "$hits" | tr '\n' ';' | cut -c1-300)"; echo "$hits"; }; fi
+  if [ $pc = 0 ]; then echo "$hits" | grep '^warn: ' || true
+  else why="policy violation: $(echo "$hits" | grep -v '^warn: ' | tr '\n' ';' | cut -c1-300)"; echo "$hits"; fi; fi
 # Worktree merge (wt.sh): a clean DONE is merged into feat/<feature> and its worktree+branch dropped; a conflict blocks it (worktree kept).
 if [ -z "$why" ] && [ "$st" = DONE ] && [ -f "$CLOZ_DIR/wt/$id.env" ]; then mc=0; mo=$("$here/wt.sh" merge "$id" 2>&1) || mc=$?
   if [ $mc = 0 ]; then "$here/wt.sh" drop "$id" >/dev/null 2>&1 || true; else why=$(echo "$mo" | tail -1); fi; fi

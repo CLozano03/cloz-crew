@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { curProject, inScope, rankedRow } from "./decision-list.mts";
 import { field, footer, fullField, headerValue, localeSort, lock, markdownFiles, move, read, reportStatus, unlock, update, write } from "./state.mts";
 
 const lib = import.meta.dirname;
@@ -36,15 +37,6 @@ function isoNow(): string {
 	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${off < 0 ? "-" : "+"}${p(off / 60)}:${p(off % 60)}`;
 }
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-
-const curProject = (): string => {
-	const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
-	return basename(r.status === 0 ? r.stdout.trimEnd() : process.cwd());
-};
-const inScope = (project: string) => (f: string) => {
-	const q = field(read(f), "project");
-	return project === "all" || q === "" || q === "none" || q === project;
-};
 
 const idOf = (f: string) => basename(f, ".md");
 const openFile = (id: string) => join(D, `${id}.md`);
@@ -239,14 +231,7 @@ function list(argv: string[]): void {
 	if (!set.has("--no-sweep")) sweep();
 	const files = [...markdownFiles(D), ...(set.has("--all") ? markdownFiles(DONE) : [])].filter((f) => read(f) && inScope(project)(f));
 	if (files.length === 0) return void console.log("none");
-	const rows = files.map((f) => {
-		const t = read(f);
-		const urgency = field(t, "urgency");
-		const rank = urgency === "now" ? 1 : urgency === "today" ? 2 : 3;
-		const status = field(t, "status");
-		const marks = (field(t, "stale") ? " STALE" : "") + (status === "open" ? "" : ` ${status}`);
-		return `${rank} ${idOf(f)} [${urgency}/${field(t, "type") || "decision"}${marks}] ${field(t, "from")}: ${field(t, "title")}`;
-	});
+	const rows = files.map(rankedRow);
 	process.stdout.write(localeSort(rows).map((r) => `${r.slice(2)}\n`).join(""));
 }
 

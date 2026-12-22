@@ -50,6 +50,30 @@ ok "pending: why/example in question text" 'echo "$out" | grep -q "Why: " || tru
 ok "pending: stale grouped in one question" 'echo "$out" | tail -1 | jq -e "[.questions[]|select(.id==\"stale\")]|length==1" >/dev/null'
 for i in 1 2 3 4 5; do MOCK_SCORE=0.5 "$S/decide.sh" new --from nb$i --title "b$i" --opt "A: x" --opt "B: y" >/dev/null; done
 ok "pending: batches of at most 4 questions" '"$S/decide.sh" pending --project all --json | sed 1d | jq -e ".questions|length<=4" >/dev/null && [ "$("$S/decide.sh" pending --project all --json | sed 1d | wc -l)" -ge 2 ]'
+# --- sweep: archive stale decisions created 3+ days ago as unanswered
+new() { MOCK_SCORE=0.5 "$S/decide.sh" new --from "$1" --title "$1" --ctx "full text $1" --opt "A: x" --opt "B: y" "${@:2}"; }
+age() { sed -i "s/^created: .*/created: $(date -Is -d "$2")/" "$(f $1)"; }
+past() { sed -i 's/^expires_at: .*/expires_at: 1/' "$(f $1)"; }
+d() { echo "$CLOZ_HOME/decisions/done/$1.md"; }
+old=$(new ar-old); age $old '3 days ago'; past $old
+gone=$(new ar-done); age $gone '4 days ago'; sed -i '0,/^---$/s//stale: yes\nstale_reason: worker x gone\n---/' "$(f $gone)"
+young=$(new ar-young); age $young '71 hours ago'; past $young
+fresh=$(new ar-fresh --expires 999); age $fresh '10 days ago'
+dflt=$(new ar-dflt --urgency whenever --default B); age $dflt '5 days ago'; past $dflt
+kept=$(new ar-kept --urgency today --default B); age $kept '5 days ago'; past $kept
+nodate=$(new ar-nodate); sed -i '/^created: /d' "$(f $nodate)"; past $nodate
+empty=$(new ar-empty); sed -i 's/^created: .*/created: /' "$(f $empty)"; past $empty
+junk=$(new ar-junk); sed -i 's/^created: .*/created: garbage/' "$(f $junk)"; past $junk
+"$S/decide.sh" sweep 2>/dev/null
+ok "expired 3+ days old -> archived unanswered" '[ ! -f "$(f $old)" ] && grep -q "^status: unanswered" "$(d $old)"'
+ok "stale by worker, not expired, 3+ days old -> archived" 'grep -q "^status: unanswered" "$(d $gone)"'
+ok "archived leaves default list" '! "$S/decide.sh" list --project all | grep -q "ar-old"'
+ok "list --all and show still find it with full text" '"$S/decide.sh" list --all --project all | grep -q "unanswered.*ar-old" && "$S/decide.sh" show $old | grep -q "^full text ar-old"'
+ok "stale younger than 3 days stays open" 'grep -q "^status: open" "$(f $young)"'
+ok "not stale stays open however old" 'grep -q "^status: open" "$(f $fresh)"'
+ok "archive: no answer recorded, no message" '! grep -q "^answer" "$(d $old)" && [ "$(jq -r --arg r $old "select(.ref==\$r)|.kind" "$M" | wc -l)" = 1 ]'
+ok "expired with default: answered or left open as before" 'grep -q "^answered_by: default" "$(d $dflt)" && grep -q "^status: open" "$(f $kept)"'
+ok "missing/empty/unreadable created -> not archived" '[ -f "$(f $nodate)" ] && [ -f "$(f $empty)" ] && [ -f "$(f $junk)" ]'
 # --- 30-case evaluation
 rm -f "$L"; n=0; right=0; abst=0; falseno=0; falseyes=0
 while IFS=$'\t' read -r lab sc title; do case $lab in '#'*|'') continue;; esac

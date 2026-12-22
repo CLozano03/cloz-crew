@@ -146,7 +146,7 @@ The worker puts the id in NOTES and reports `STATUS: BLOCKED`.
 | Command | Does |
 |---|---|
 | `new` | Files a decision, prints its id |
-| `list [--all]` | Open decisions, most urgent first; runs `sweep` first; `--all` adds answered/superseded |
+| `list [--all]` | Open decisions, most urgent first; runs `sweep` first; `--all` adds answered/superseded/unanswered |
 | `show <id>` | Whole file (open or done) |
 | `answer <id> "<text>"` | Records the answer, moves the file to `decisions/done/`, messages the asking worker if alive |
 | `sweep` | Handles expired decisions (below) |
@@ -161,7 +161,7 @@ The worker puts the id in NOTES and reports `STATUS: BLOCKED`.
 
 Other flags: `--rec`, `--ctx`, `--project`, `--worker` (agent to notify, defaults to `--from`).
 
-**Expiry and STALE.** After `expires_at`, `sweep` answers a `whenever` decision that has a default with that default. Anything else is marked `STALE` in `list` and stays open. `sweep` never decides `today`/`now` for you.
+**Expiry and STALE.** After `expires_at`, `sweep` answers a `whenever` decision that has a default with that default. Anything else is marked `STALE` in `list` (so is a decision whose worker is gone or reported DONE). A `STALE` decision created 3 or more days ago is archived to `decisions/done/` as `unanswered`: no answer is recorded and no worker is messaged. An expired one that has a default, and one without a readable `created` date, stay open. `sweep` never decides `today`/`now` for you.
 
 > A decision is marked STALE (`stale_reason` in its file) when it expires, when its worker reported DONE after asking, or when the worker's pane record is left but the agent is gone. `sweep` only marks, never closes; `list` and `pending` run it, `--no-sweep` does not.
 

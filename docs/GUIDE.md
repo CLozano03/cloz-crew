@@ -85,7 +85,7 @@ Routing by `STATUS` in the worker report:
 
 ### Jira mirror
 
-With `CLOZ_JIRA_PROJECT` set, spawn moves the issue to In Progress, a DONE report moves it to In Review, FAIL or BLOCKED adds a comment (map `$CLOZ_DIR/jira.tsv`, keyed by task-id). `cloz-jira` also resolves short aliases (`NN`, `tNN`) to the ticket `NN-*`, so workers spawned as `t01` still move their issue. `cloz-jira sync` prints `<id> <KEY> (sprint N)` or `(no sprint: none active | add failed | CLOZ_JIRA_SPRINT=off)`, records the sprint in the map (`sprint:<id>`), and a later `sync` retries issues that never got one. Not verified against a real Jira: the stub tests only prove the right `jira` commands are issued.
+With `CLOZ_JIRA_PROJECT` set, spawn moves the issue to In Progress, a DONE report moves it to In Review, FAIL or BLOCKED adds a comment (map `$CLOZ_DIR/jira.tsv`, keyed by task-id). `cloz-jira` also resolves short aliases (`NN`, `tNN`) to the ticket recorded for them at spawn, so workers spawned as `t01` still move their issue. `cloz-jira sync` prints `<id> <KEY> (sprint N)` or `(no sprint: none active | add failed | CLOZ_JIRA_SPRINT=off)`, records the sprint in the map (`sprint:<id>`), and a later `sync` retries issues that never got one. Not verified against a real Jira: the stub tests only prove the right `jira` commands are issued.
 
 ### `cloz-spawn` exit codes
 
@@ -242,11 +242,11 @@ Ticket states:
 | `READY` | No worker yet and every blocker is `DONE` |
 | `WAITING` | No worker yet and at least one blocker is not `DONE` |
 
-How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `cloz-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md` (preferred, any length), its number `NN`, or `tNN`. Use one of those in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
+How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `cloz-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md` (preferred, any length), its number `NN`, or `tNN`. The short forms count only when `cloz-spawn` (or the queue) recorded that very ticket file for the id (`$CLOZ_DIR/tickets/<id>`) and the report is not older than that spawn; otherwise they are ignored, never deleted. Use one of those in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
 
 Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). The argument is a path or a feature name (`cloz-status app-roles-push`). With no argument: `$CLOZ_FEATURE`, else the only feature, else the **most recently touched** one (newest ticket file), and stderr says which was chosen and how to override it. `cloz-ticket-check` follows the same rule.
 
-Limits: a re-spawned ticket keeps its old `inbox/<id>.md` until the new report overwrites it, so a retried FAIL shows as FAIL until then. Delete the old report to avoid it. Test: `tests/status.test.sh`.
+Re-spawning an id moves its old `inbox/<id>.md` to `$CLOZ_DIR/archive/<id>.<time>.md` (a refused, queued or failed spawn leaves it in place). Workers older than `tickets/<id>` are proven by `$CLOZ_DIR/wt/<id>.env` (same feature). Test: `tests/status.test.sh`.
 
 ## 6. After a reboot
 
@@ -285,7 +285,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 
 | Path | Written by | Holds | Lifetime |
 |---|---|---|---|
-| `$CLOZ_DIR/inbox/<id>.md` | worker | Its report | Kept; never deleted by the scripts. `cloz-await` only reads it. `cloz-start` counts these |
+| `$CLOZ_DIR/inbox/<id>.md` | worker | Its report | Kept; never deleted by the scripts (a re-spawn of the id moves it to `archive/`). `cloz-await` only reads it. `cloz-start` counts these |
 | `$CLOZ_DIR/status.last` | `cloz-status --changed` | Checksum of the last summary printed | Overwritten |
 | `$CLOZ_DIR/meta/<id>.json` | `cloz-spawn` (via `usage-log start`) | Profile, skill, plan % at spawn | Kept |
 | `$S/decisions/<id>.md` | `cloz-decide new` | Open decision | Until answered, superseded or swept |

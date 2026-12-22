@@ -21,15 +21,16 @@ out=$("$S/status.sh" "$I")
 ok "01 done frees 02 (1/4)"                 'echo "$out" | grep -q "1/4 listos" && echo "$out" | grep -q "lanzar 02, 04"'
 ok "03 still waits on 02"                   'echo "$out" | grep -q "1 esperando (03)"'
 
-mkdir -p "$CLOZ_DIR/panes"; echo p1 > "$CLOZ_DIR/panes/t02"   # worker id = tNN, no report yet, no herdr -> RUNNING
+own() { mkdir -p "$CLOZ_DIR/tickets"; realpath "$I/$2"-*.md > "$CLOZ_DIR/tickets/$1"; }   # what cloz-spawn records
+mkdir -p "$CLOZ_DIR/panes"; own t02 02; echo p1 > "$CLOZ_DIR/panes/t02"   # worker id = tNN, no report yet, no herdr -> RUNNING
 out=$("$S/status.sh" "$I")
 ok "tNN worker with pane = en curso"        'echo "$out" | grep -q "1 en curso (02)"'
 
-printf 'STATUS: FAIL\nNOTES: x\n' > "$CLOZ_DIR/inbox/04.md"   # worker id = NN
+own 04 04; printf 'STATUS: FAIL\nNOTES: x\n' > "$CLOZ_DIR/inbox/04.md"   # worker id = NN
 out=$("$S/status.sh" "$I")
 ok "FAIL shows under Necesito de ti"        'echo "$out" | grep -q "^Necesito de ti: .*fallidos 04"'
 
-"$S/queue.sh" add "$root" implement tdd 03 "$S/lib.sh" "QUOTA BLOCK" >/dev/null
+"$S/queue.sh" add "$root" implement tdd 03 "$I/03-x.md" "QUOTA BLOCK" >/dev/null
 out=$("$S/status.sh" "$I")
 ok "queued ticket reported"                 'echo "$out" | grep -q "1 en cola (03)"'
 
@@ -83,5 +84,37 @@ ok "dead pane (mocked herdr) -> muerto"        'echo "$jd" | jq -e ".tickets[]|s
 ok "never spawned -> agent_state null"         'echo "$js" | jq -e ".tickets[]|select(.ticket|startswith(\"17\"))|.agent_state==null" >/dev/null'
 ok "ticket states unchanged (16 still READY)"  'echo "$js" | jq -e ".tickets[]|select(.ticket|startswith(\"16\"))|.state==\"READY\"" >/dev/null'
 
+# --- short ids left over from another feature never count for a new ticket
+I=.scratch/new/issues; mkdir -p "$I"; for n in 01 02 03 04; do tk $n "None (can start immediately)"; done; tk 05 "01"; for f in "$I"/*-x.md; do mv "$f" "${f%-x.md}-y.md"; done
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/01.md"                       # no record at all
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/t02.md"; echo "$T/repo/.scratch/feat/issues/02-x.md" > "$CLOZ_DIR/tickets/t02"   # another feature's
+echo p > "$CLOZ_DIR/panes/03"; echo a > "$CLOZ_DIR/agents/t03"
+"$S/queue.sh" add "$root" implement tdd 04 .scratch/feat/issues/04-x.md q >/dev/null
+js=$("$S/status.sh" "$I" --json)
+ok "foreign short ids: READY/WAITING, no agent_state, no worker" 'echo "$js" | jq -e ".done==0 and ([.tickets[].state]==[\"READY\",\"READY\",\"READY\",\"READY\",\"WAITING\"]) and all(.tickets[]; .agent_state==null and .worker==null)" >/dev/null'
+ok "foreign short ids: summary"             '"$S/status.sh" "$I" | grep -q "0/5 listos"'
+ok "foreign short ids: --detail"            '! "$S/status.sh" "$I" --detail | grep -q DONE'
+ok "old reports are left in place"          '[ -s "$CLOZ_DIR/inbox/01.md" ] && [ -s "$CLOZ_DIR/inbox/t02.md" ]'
+own 01 01; touch -d '2000-01-01' "$CLOZ_DIR/inbox/01.md"                   # respawned here, old report still lying around
+echo p > "$CLOZ_DIR/panes/01"
+ok "report older than the spawn is ignored" '"$S/status.sh" "$I" --json | jq -e ".tickets[0]|.state==\"RUNNING\" and .agent_state==\"trabajando\"" >/dev/null'
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/01.md"; printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/01-review.md"; touch -d '2000-01-01' "$CLOZ_DIR/inbox/01-review.md"
+ok "own short id counts; foreign review does not" '"$S/status.sh" "$I" --json | jq -e ".tickets[0]|.state==\"DONE\" and .agent_state==\"listo-para-revisar\" and .worker==\"01\"" >/dev/null'
+rm -f "$CLOZ_HOME"/queue/*.json; "$S/queue.sh" add "$root" implement tdd 04 "$I/04-y.md" q >/dev/null
+ok "own short id queued counts"             '"$S/status.sh" "$I" --json | jq -e ".tickets[3].state==\"QUEUED\"" >/dev/null'
+
 ok "no issues dir -> exit 2"                '"$S/status.sh" "$T/nope" 2>/dev/null; [ $? = 2 ]'
+
+# --- short id from before tickets/<id> existed: wt/<id>.env proves the feature
+I=.scratch/old/issues; mkdir -p "$I" "$CLOZ_DIR/wt"; for n in 31 32 33 34; do tk $n "None (can start immediately)"; done
+for n in 31 32 33; do echo p > "$CLOZ_DIR/panes/t$n"; done
+echo feature=old > "$CLOZ_DIR/wt/t31.env"; echo feature=other > "$CLOZ_DIR/wt/t32.env"
+echo feature=old > "$CLOZ_DIR/wt/t34.env"; printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/t34.md"
+out=$("$S/status.sh" "$I")
+ok "wt env of this feature proves a short id"  'echo "$out" | grep -q "1 en curso (31)" && echo "$out" | grep -q "1/4 listos"'
+ok "no proof or other feature: ignored"        'echo "$out" | grep -q "lanzar 32, 33"'
+ok "agent_state uses the same proof"           '"$S/status.sh" "$I" --json | jq -e "(.tickets[]|select(.ticket|startswith(\"31\"))|.agent_state)==\"trabajando\"" >/dev/null'
+git -c user.name=t -c user.email=t@t commit -q --allow-empty -m i; "$S/wt.sh" new old t33 >/dev/null; rm "$CLOZ_DIR/tickets/t33" 2>/dev/null
+printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/t33.md"; "$S/wt.sh" drop t33 >/dev/null
+ok "proof survives the worktree drop"          '"$S/status.sh" "$I" | grep -q "2/4 listos"'
 exit $fail

@@ -6,6 +6,7 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 - Per-project dir (outside repos): `${CLOZ_HOME:-~/.local/state/cloz}/<project>-<hash>/`, exported as `$CLOZ_DIR` in scripts and given to every worker as an absolute path. Contains `inbox/<id>.md` (worker reports).
 - Global decisions: `${CLOZ_HOME:-~/.local/state/cloz}/decisions/<id>.md` (open) and `decisions/done/<id>.md` (answered).
 - Budget config: `~/.config/cloz/budget.conf`. Profiles: `~/cloz-crew/profiles/*.conf`, overridden by `~/.config/cloz/profiles/` (`cloz-profiles list`, `/profiles` in clozpi).
+- `/corte` notice: when a ticket is reported DONE and merged with the orchestrator's context at or above the threshold, the report message gains one line with the token count, telling it to suggest `/corte`. Default 80000 tokens; `ROTATE_AT=<n>` in `budget.conf`, overridden by env `CLOZ_ROTATE_AT`; 0 = off. Never on review, FAIL or BLOCKED reports, nor when usage is unknown.
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
 
 Report format (worker writes, 15 lines or fewer):
@@ -27,6 +28,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 |---|---|
 | `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Gates: budget (exit 3) and spawn quotas (exit 5); if blocked the spawn is **queued (exit 4)**. Else → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
 | `cloz-startup-bench <profile> [runs]` | Times a worker's startup (pane → idle, median of 3) for the full profile, `-ne`, and without each `-e` package/extension; writes `docs/startup-bench-<profile>-<date>.md`. By hand, no model call |
+| `cloz-serve <name> <command>` / `list` / `stop <name>` | Server in its own pane (tab `servers` of the project workspace), no focus; same name restarts it there. Records in `$CLOZ_DIR/servers/`, apart from workers |
 | `cloz-spawn --drain` / `--queue` | Launch queued spawns oldest first while the gates allow (stops at the first block) / list the queue |
 | `cloz-quota status\|check` | Spawns last hour / 24 h and workers alive vs `MAX_SPAWN_HOUR`, `MAX_SPAWN_DAY`, `MAX_CONCURRENT` |
 | `cloz-usage-now` | Live plan % (5h, 7d) from Anthropic's undocumented usage endpoint, cached 60 s; budget falls back to clozpi's `usage.json` if it fails |

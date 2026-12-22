@@ -10,6 +10,7 @@ cat > "$T/bin/herdr" <<'S'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
 case "$1 $2" in
+  "pane run") [[ $4 != *"touch "* ]] || touch "${4##*touch }";;
   "workspace list") echo '{"result":{"workspaces":[]}}';;
   "workspace create") echo '{"result":{"workspace":{"workspace_id":"w1"},"root_pane":{"tab_id":"t1","pane_id":"p1"}}}';;
 esac

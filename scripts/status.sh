@@ -6,7 +6,8 @@
 #        $CLOZ_DIR/inbox/<id>.md (STATUS), $CLOZ_DIR/panes/<id> (+ herdr, when present), $CLOZ_HOME/queue/*.json,
 #        `decide.sh list --no-sweep` (open decisions).
 # ISSUES_DIR (a path or a feature name) defaults to: $CLOZ_FEATURE > the only feature > the most recently touched one (noted on stderr).
-# A worker belongs to a ticket when its task-id is the ticket basename (no .md), its number NN, or tNN.
+# A worker belongs to a ticket when its task-id is the ticket basename (no .md), its number NN, or tNN; NN/tNN only when
+# cloz-spawn (or the queue) recorded this very ticket for them.
 #
 # --json also gives per ticket agent_state: trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto (null = never spawned).
 # Ticket states: DONE FAIL BLOCKED RUNNING DEAD QUEUED READY WAITING (see docs/GUIDE.md "cloz-status").
@@ -22,25 +23,28 @@ here=$(dirname "$(readlink -f "$0")")
 mode=summary dir=
 for a in "$@"; do case $a in
   --detail) mode=detail;; --json) mode=json;; --changed) mode=changed;;
-  -h|--help) sed -n '2,18p' "$0"; exit 0;;
+  -h|--help) sed -n '2,19p' "$0"; exit 0;;
   -*) echo "unknown flag $a" >&2; exit 2;;
   *) dir=$a;; esac; done
 dir=$(current_issues_dir "$dir") || exit 2
 [ -d "$dir" ] || { echo "not a directory: $dir" >&2; exit 2; }
 Q="${CLOZ_HOME:-$HOME/.local/state/cloz}/queue"
 
-queued() { # id -> true when queued for THIS project
+queued() { # id [ticket-file] -> true when queued for THIS project (and, if given, for that ticket)
   local f; for f in "$Q"/*.json; do
-    [ -f "$f" ] && [ "$(jq -r .id "$f")" = "$1" ] && [ "$(jq -r .root "$f")" = "$root" ] && return 0; done; return 1; }
+    [ -f "$f" ] && [ "$(jq -r .id "$f")" = "$1" ] && [ "$(jq -r .root "$f")" = "$root" ] &&
+      { [ -z "${2:-}" ] || [ "$(jq -r .ticket "$f")" = "$(realpath "$2")" ]; } && return 0; done; return 1; }
 
-# worker_state <ticket-basename> <NN> -> "<STATE> <worker-id>" for the first candidate id that has any trace, else "NONE -"
+# worker_state <ticket-basename> <NN> <ticket-file> -> "<STATE> <worker-id>" for the first candidate id that has any trace, else "NONE -"
 worker_state() {
-  local id st
+  local id st short
   for id in "$1" "$2" "t$2"; do
-    if [ -s "$CLOZ_DIR/inbox/$id.md" ]; then
+    short=; [ "$id" = "$1" ] || short=$3
+    if [ -s "$CLOZ_DIR/inbox/$id.md" ] && { [ -z "$short" ] || owns "$id" "$short" "$CLOZ_DIR/inbox/$id.md"; }; then
       st=$(sed -n 's/^STATUS: *\([A-Z]*\).*/\1/p' "$CLOZ_DIR/inbox/$id.md" | head -1)
       case $st in DONE|FAIL|BLOCKED) echo "$st $id";; *) echo "RUNNING $id";; esac; return; fi
-    if queued "$id"; then echo "QUEUED $id"; return; fi
+    if queued "$id" "$short"; then echo "QUEUED $id"; return; fi
+    [ -z "$short" ] || owns "$id" "$short" || continue
     if [ -f "$CLOZ_DIR/panes/$id" ]; then
       if command -v herdr >/dev/null 2>&1 && [ "${HERDR_ENV:-}" = 1 ] && worker_gone "$id"
       then echo "DEAD $id"; else echo "RUNNING $id"; fi; return; fi
@@ -61,7 +65,7 @@ done
 [ ${#order[@]} -gt 0 ] || { echo "no tickets (NN-*.md) in $dir" >&2; exit 2; }
 
 declare -A worker bynum
-for b in "${order[@]}"; do read -r s w <<<"$(worker_state "$b" "${nn[$b]}")"; state[$b]=$s; worker[$b]=$w; bynum[${nn[$b]}]=$b; done
+for b in "${order[@]}"; do read -r s w <<<"$(worker_state "$b" "${nn[$b]}" "$dir/$b.md")"; state[$b]=$s; worker[$b]=$w; bynum[${nn[$b]}]=$b; done
 # No worker yet: READY when every blocker is DONE (blockers that match no ticket are ignored), else WAITING.
 for b in "${order[@]}"; do
   [ "${state[$b]}" = NONE ] || continue
@@ -79,7 +83,7 @@ if [ "$dec" = none ]; then ndec=0 nurg=0; else ndec=$(echo "$dec" | wc -l); nurg
 total=${#order[@]}; done_n=$(cnt DONE)
 case $mode in
 json)
-  for b in "${order[@]}"; do jq -cn --arg as "$(agent_state "$b" "${nn[$b]}")" --arg t "$b" --arg s "${state[$b]}" --arg w "${worker[$b]}" --arg bl "${blockers[$b]}" --arg l "$(last "${worker[$b]}")" \
+  for b in "${order[@]}"; do jq -cn --arg as "$(agent_state "$b" "${nn[$b]}" "$dir/$b.md")" --arg t "$b" --arg s "${state[$b]}" --arg w "${worker[$b]}" --arg bl "${blockers[$b]}" --arg l "$(last "${worker[$b]}")" \
     '{ticket:$t,state:$s,agent_state:(if $as=="" then null else $as end),worker:(if $w=="-" then null else $w end),last:(if $l=="" then null else $l end),blocked_by:($bl|split(" ")|map(select(length>0)))}'; done \
     | jq -sc --argjson d "$done_n" --argjson n "$total" --argjson dec "$ndec" --argjson urg "$nurg" \
       '{done:$d,total:$n,open_decisions:$dec,urgent_decisions:$urg,tickets:.}';;

@@ -50,8 +50,13 @@ ok "sprint add was really called"         'grep -q "^sprint add 42 SCRUM-" "$STU
 before=$(grep -c "sprint add" "$STUB_LOG"); "$J" sync new .scratch/new/issues/01-x.md >/dev/null
 ok "re-sync is idempotent (no second sprint add)" '[ "$(grep -c "sprint add" "$STUB_LOG")" = "$before" ]'
 k=$("$J" key 01-x)
+ok "alias with no spawn record is ignored" '[ -z "$("$J" key 01)" ]'
+. "$S/lib.sh"; mkdir -p "$CLOZ_DIR/tickets"; for i in 01 t01 t1; do realpath .scratch/new/issues/01-x.md > "$CLOZ_DIR/tickets/$i"; done
+ok "review id finds its ticket's key"     '[ "$("$J" key 01-x-review)" = "$k" ] && [ "$("$J" key 01-review)" = "$k" ]'
 ok "exact id finds the key"               '[ -n "$k" ]'
 ok "alias tNN finds the same key"         '[ "$("$J" key t01)" = "$k" ] && [ "$("$J" key 01)" = "$k" ] && [ "$("$J" key t1)" = "$k" ]'
+mkdir -p "$CLOZ_DIR/wt"; echo feature=new > "$CLOZ_DIR/wt/t001.env"; echo feature=nope > "$CLOZ_DIR/wt/001.env"
+ok "wt env proves a short id without a record" '[ "$("$J" key t001)" = "$k" ] && [ -z "$("$J" key 001)" ]'
 ok "unknown alias finds nothing"          '[ -z "$("$J" key t09)" ]'
 : > "$STUB_LOG"; "$J" move t01 review "cloz: worker DONE"
 ok "move via tNN transitions the real issue" 'grep -q "^issue move $k In Review" "$STUB_LOG"'

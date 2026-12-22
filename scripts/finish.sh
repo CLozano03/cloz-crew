@@ -8,6 +8,7 @@ here=$(dirname "$(readlink -f "$0")")
 # finish.sh --dead <id>: the worker vanished with no report: close its pane and print the NOTIFY HUMAN payload.
 #   Verified here (worker_gone in lib.sh), not by the caller: a live or just-started worker is never declared dead.
 if [ "${1:-}" = --dead ]; then id=$2
+  case $id in *.ready) rm -f "$CLOZ_DIR/panes/$id"; exit 0;; esac # old spawn.sh ready signal left in panes/: not a worker
   worker_gone "$id" || exit 0 # still alive or still starting: say nothing, close nothing (callers may be stale)
   close_worker_pane "$id"
   "$here/emit.sh" worker.dead id="$id"

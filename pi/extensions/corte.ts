@@ -7,24 +7,27 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { kickoffPrompt, relayPrompt, summaryError } from "../lib/corte.ts";
 import { ORCH_MARK } from "./guard.ts";
 
+const START_SECONDS = 10;
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The state dir of the project at cwd, via the same lib.sh every cloz script uses. Throws outside a git repo. */
 const stateDir = (cwd: string): string =>
 	execFileSync("bash", ["-c", `. "${join(repo, "scripts", "lib.sh")}"; printf %s "$CLOZ_DIR"`], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
-/** Commands of the running pi-background-tasks tasks (its EventBus API). No answer = not installed = none. */
-function runningTasks(pi: ExtensionAPI): Promise<string[]> {
+type Task = { id: string; status: string; command: string };
+
+/** The running pi-background-tasks tasks (its EventBus API). Rejects when the list cannot be obtained: unknown is not none. */
+function runningTasks(pi: ExtensionAPI): Promise<Task[]> {
 	const id = `corte-${Date.now()}`;
 	return new Promise((done, fail) => {
-		const timer = setTimeout(() => (off(), done([])), 2000);
+		const timer = setTimeout(() => (off(), fail(new Error("no answer from pi-background-tasks"))), 2000);
 		const off = pi.events.on("pi-background-tasks:response:v1", (data) => {
-			const r = data as { request_id: string; ok: boolean; error?: string; result?: { tasks: { status: string; command: string }[] } };
+			const r = data as { request_id: string; ok: boolean; error?: string; result?: { tasks: Task[] } };
 			if (r.request_id !== id) return;
 			clearTimeout(timer);
 			off();
-			if (r.ok) done(r.result!.tasks.filter((t) => t.status === "running").map((t) => t.command));
-			else fail(new Error(`cannot list background tasks: ${r.error}`));
+			if (r.ok) done(r.result!.tasks.filter((t) => t.status === "running"));
+			else fail(new Error(r.error));
 		});
 		pi.events.emit("pi-background-tasks:request:v1", { schema_version: "pi-background-tasks.extension-request.v1", request_id: id, operation: "status", payload: {} });
 	});
@@ -47,24 +50,55 @@ export default function corte(pi: ExtensionAPI): void {
 	pi.registerCommand("corte", {
 		description: "Summarize, open a new session and continue from the summary",
 		handler: async (_args, ctx) => {
-			if (cutting) return;
+			if (cutting) return ctx.ui.notify("/corte is already running", "warning");
 			cutting = true;
 			const fail = (reason: string) => ctx.ui.notify(`/corte: session unchanged, ${reason}`, "error");
 			// crew-inbox stops taking new reports and hands back the one in hand; absent = no promise.
 			const reports: { paused: boolean; idle?: Promise<void> } = { paused: true };
 			try {
 				pi.events.emit("cloz:reports", reports);
+				const slow = setTimeout(() => ctx.ui.notify("/corte: waiting for the report in progress", "info"), 500);
 				await reports.idle;
+				clearTimeout(slow);
 				const dir = stateDir(ctx.cwd);
-				const tasks = await runningTasks(pi);
-				if (tasks.length && !(await ctx.ui.confirm("The cut kills these background tasks. Continue?", tasks.join("\n")))) return;
+				const confirmed = new Set<string>();
+				/** Asks about running tasks not confirmed yet, or about going on blind. False = the human said no. */
+				const mayKill = async () => {
+					let tasks: Task[];
+					try {
+						tasks = await runningTasks(pi);
+					} catch (error) {
+						return ctx.ui.confirm("Cannot list background tasks, and the cut kills any that run. Continue?", (error as Error).message);
+					}
+					const unseen = tasks.filter((t) => !confirmed.has(t.id));
+					if (!unseen.length) return true;
+					if (!(await ctx.ui.confirm("The cut kills these background tasks. Continue?", unseen.map((t) => t.command).join("\n")))) return false;
+					for (const t of unseen) confirmed.add(t.id);
+					return true;
+				};
 				await ctx.waitForIdle();
+				if (!(await mayKill())) return;
+				await ctx.waitForIdle(); // a turn may have started while the question was open
 				const path = join(dir, "relevo.md");
 				const askedAt = Date.now() - 50; // file mtimes use a coarser clock and can trail Date.now()
 				// Not waitForIdle: it can resolve before the run that sendUserMessage starts has begun.
-				const aborted = new Promise<boolean>((done) => (settled = done));
-				pi.sendUserMessage(relayPrompt(path, join(repo, "skills", "cloz-handoff", "SKILL.md")));
-				if (await aborted) return fail("the summary turn was aborted");
+				// A prompt Pi rejects (no model, expired login) never settles: idle for this long means it never started.
+				let watch: ReturnType<typeof setInterval> | undefined;
+				const turn = new Promise<"done" | "aborted" | "never started">((done) => {
+					let idle = 0;
+					settled = (aborted) => done(aborted ? "aborted" : "done");
+					watch = setInterval(() => {
+						idle = ctx.isIdle() ? idle + 1 : 0;
+						if (idle >= START_SECONDS) done("never started");
+					}, 1000);
+				});
+				try {
+					pi.sendUserMessage(relayPrompt(path, join(repo, "skills", "cloz-handoff", "SKILL.md")));
+					const outcome = await turn;
+					if (outcome !== "done") return fail(`the summary turn ${outcome === "aborted" ? "was aborted" : outcome}`);
+				} finally {
+					clearInterval(watch);
+				}
 				await ctx.waitForIdle();
 				const error = summaryError(summary(path), askedAt);
 				if (error) return fail(`bad summary ${path}: ${error}`);
@@ -72,6 +106,7 @@ export default function corte(pi: ExtensionAPI): void {
 				let kickoff = kickoffPrompt(path, join(dir, "prefs.md"), parentSession);
 				// Keeps the guard's orchestrator write rule on in the new session.
 				if (ORCH_MARK.test(JSON.stringify(ctx.sessionManager.getEntries()))) kickoff += ` You are the orchestrator: follow ${join(repo, "skills", "cloz-orchestrate", "SKILL.md")}.`;
+				if (!(await mayKill())) return;
 				// Only `next` from here on: pi, ctx and this instance are stale after the switch.
 				const { cancelled } = await ctx.newSession({ parentSession, withSession: async (next) => { await next.sendUserMessage(kickoff); } });
 				if (cancelled) fail("the new session was cancelled");

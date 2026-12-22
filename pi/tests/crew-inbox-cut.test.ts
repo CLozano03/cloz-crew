@@ -44,6 +44,8 @@ function setup() {
 			},
 		};
 		let summary = async () => {};
+		// pi-background-tasks with nothing running.
+		pi.events.on("pi-background-tasks:request:v1", (d: { request_id: string }) => pi.events.emit("pi-background-tasks:response:v1", { request_id: d.request_id, ok: true, result: { tasks: [] } }));
 		corte(pi as never);
 		crewInbox(pi as never);
 		await fire("session_start");
@@ -55,6 +57,7 @@ function setup() {
 				await command!("", {
 					cwd: process.cwd(),
 					waitForIdle: async () => {},
+					isIdle: () => false, // the summary turn is running
 					ui: { notify: (m: string) => errors.push(m) },
 					sessionManager: { getSessionFile: () => "/t/old.jsonl", getEntries: () => [] },
 					newSession: async () => {

@@ -50,7 +50,11 @@ export default function corte(pi: ExtensionAPI): void {
 			if (cutting) return;
 			cutting = true;
 			const fail = (reason: string) => ctx.ui.notify(`/corte: session unchanged, ${reason}`, "error");
+			// crew-inbox stops taking new reports and hands back the one in hand; absent = no promise.
+			const reports: { paused: boolean; idle?: Promise<void> } = { paused: true };
 			try {
+				pi.events.emit("cloz:reports", reports);
+				await reports.idle;
 				const dir = stateDir(ctx.cwd);
 				const tasks = await runningTasks(pi);
 				if (tasks.length && !(await ctx.ui.confirm("The cut kills these background tasks. Continue?", tasks.join("\n")))) return;
@@ -74,6 +78,10 @@ export default function corte(pi: ExtensionAPI): void {
 			} catch (error) {
 				fail((error as Error).message);
 			} finally {
+				// Cancelled or failed: resume here. After a switch pi is stale (throws): the new session has its own inbox.
+				try {
+					pi.events.emit("cloz:reports", { paused: false });
+				} catch {}
 				settled = undefined;
 				cutting = false;
 			}

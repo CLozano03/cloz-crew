@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { SelectList } from "@earendil-works/pi-tui";
 
 // /profiles: browse and edit worker profiles (same files as `cloz-profiles`, see scripts/profiles.sh).
 // Defaults live in <repo>/profiles; edits are always written to the user dir, which wins on same name.
@@ -35,19 +36,44 @@ const all = () => [...new Set([...names(USER), ...names(REPO)])].sort();
 const save = (n: string, p: Profile) => { mkdirSync(USER, { recursive: true }); writeFileSync(join(USER, `${n}.conf`), serialize(p)); };
 const OTHER = "Other (type it)";
 const DEFAULT_MODEL = "(default)";
-const SEARCH = "/ Search…";
-// Models pi can use right now (scoped set if configured, else all with auth), so nobody has to remember ids.
+// "/" starts a substring filter inside the list (Esc clears it, Enter picks, Backspace edits).
 async function pickModel(ctx: ExtensionContext): Promise<string | undefined> {
 	const scoped = ctx.scopedModels.map((s) => s.model);
-	const ids = [...new Set((scoped.length ? scoped : ctx.modelRegistry.getAvailable()).map((m) => m.id))].sort();
-	let shown = ids;
-	for (;;) {
-		const pick = await ctx.ui.select("MODEL", [DEFAULT_MODEL, SEARCH, ...shown, OTHER]);
-		if (pick !== SEARCH) return pick === DEFAULT_MODEL ? "" : pick;
-		const q = (await ctx.ui.input("Search model (substring)", ""))?.trim().toLowerCase() ?? "";
-		shown = ids.filter((i) => i.toLowerCase().includes(q));
-		if (!shown.length) { ctx.ui.notify(`No models match "${q}"`, "warning"); shown = ids; }
-	}
+	// provider/id, not bare id: the same id exists under anthropic and openrouter and the bare one may resolve to the wrong provider.
+	const ids = [...new Set((scoped.length ? scoped : ctx.modelRegistry.getAvailable()).map((m) => `${m.provider}/${m.id}`))].sort();
+	const all = [DEFAULT_MODEL, ...ids, OTHER];
+	return ctx.ui.custom<string | undefined>((tui, theme, kb, done) => {
+		let q = "", typing = false;
+		const mk = () => {
+			const items = all.filter((i) => i === DEFAULT_MODEL || i === OTHER || i.toLowerCase().includes(q.toLowerCase())).map((v) => ({ value: v, label: v }));
+			const l = new SelectList(items, 12, {
+				selectedPrefix: (t) => theme.fg("accent", t), selectedText: (t) => theme.fg("accent", t),
+				description: (t) => theme.fg("muted", t), scrollInfo: (t) => theme.fg("dim", t), noMatch: (t) => theme.fg("warning", t),
+			});
+			l.onSelect = (it) => done(it.value === DEFAULT_MODEL ? "" : it.value);
+			l.onCancel = () => done(undefined);
+			return l;
+		};
+		let list = mk();
+		return {
+			render: (w: number) => [
+				theme.fg("accent", theme.bold("MODEL")) + (typing || q ? theme.fg("muted", `  /${q}${typing ? "▏" : ""}`) : ""),
+				...list.render(w),
+				theme.fg("dim", typing ? "type to filter • enter select • esc clear" : "↑↓ navigate • / search • enter select • esc cancel"),
+			],
+			handleInput(d: string) {
+				if (typing) {
+					if (kb.matches(d, "tui.select.cancel")) { typing = false; q = ""; list = mk(); }
+					else if (kb.matches(d, "tui.select.confirm") || kb.matches(d, "tui.select.up") || kb.matches(d, "tui.select.down")) { typing = false; list.handleInput(d); }
+					else if (d === "\x7f" || d === "\b") { q = q.slice(0, -1); list = mk(); }
+					else if (d.length === 1 && d >= " ") { q += d; list = mk(); }
+				} else if (d === "/") typing = true;
+				else list.handleInput(d);
+				tui.requestRender();
+			},
+			invalidate: () => list.invalidate(),
+		};
+	});
 }
 const label = (n: string) => { const p = load(n); return `${n.padEnd(12)} [${source(n)}]  ${(p.MODEL || "default").padEnd(20)} ${p.DESCRIPTION}`; };
 
@@ -98,5 +124,17 @@ async function manage(ctx: ExtensionContext): Promise<void> {
 }
 
 export default function profiles(pi: ExtensionAPI): void {
+	// Running the orchestrate skill in an interactive session switches this session to the `orchestrate` profile's MODEL.
+	pi.on("input", async (event, ctx) => {
+		if (event.source === "extension" || !/(?<=^|\s)\/(skill:)?cloz-orchestrate\b/.test(event.text) || !all().includes("orchestrate")) return { action: "continue" as const };
+		const want = load("orchestrate").MODEL;
+		const [prov, ...rest] = want.split("/");
+		const m = want && (ctx.modelRegistry.find(prov!, rest.join("/")) ?? (ctx.model && ctx.modelRegistry.find(ctx.model.provider, want)));
+		if (m && (m.provider !== ctx.model?.provider || m.id !== ctx.model?.id)) {
+			if (await pi.setModel(m)) ctx.ui.notify(`orchestrate profile: model ${m.provider}/${m.id}`, "info");
+			else ctx.ui.notify(`orchestrate profile: no auth for ${m.provider}/${m.id}`, "warning");
+		} else if (want && !m) ctx.ui.notify(`orchestrate profile: model "${want}" not found, keeping current`, "warning");
+		return { action: "continue" as const };
+	});
 	pi.registerCommand("profiles", { description: "Browse and edit worker profiles (model, tools, skills, MCP)", handler: async (_a, ctx) => manage(ctx) });
 }

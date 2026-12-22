@@ -1,4 +1,5 @@
 description: workers rewriting shared git state (stash in any form but list/show, checkout that discards files); reset --hard and clean -f live in destroy-data, restore outside Scope is computed in policy-check.sh
+level: warn
 pattern: git stash *($|[;&|)"'`]| +(push|save|pop|apply|drop|clear|branch|create|store|-))
 pattern: git checkout +(--( |$)|\.( |$|[;&|]))
 + git stash

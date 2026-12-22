@@ -62,7 +62,7 @@ None of these is wired in `scripts/` (except escalation above).
 
 | Use | Plan | Status |
 |-----|------|--------|
-| Stale decisions | A script checks age first; the model second. Mark `STALE`, never close | planned, not wired |
+| Stale decisions | A script checks age first; the model second. `cloz-decide sweep` marks `STALE` and archives STALE ones 3+ days old as `unanswered` (never answers) | script check wired; model step planned |
 | Triage | Route an incoming item to a queue or owner (`choice`). Role: `profiles/triage.conf` (cheap, no write/edit; `cloz-decide`, `cloz-send`). Sees only its project (`cloz-decide list/pending --project P`, default = current repo). Score ≥0.9 mark/route, ≤0.1 mark ignored, else leave for the human form; never closes or approves | profile + project filter + score step (`cloz-decide score`/`mark act|ignore`) wired |
 | Profile choice | Pick a profile from ticket complexity | planned, not wired |
 | Vigilance checks | Flag "does this report match the ticket?" for a human | planned, not wired |

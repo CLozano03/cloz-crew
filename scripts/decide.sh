@@ -26,21 +26,25 @@ D="${CLOZ_HOME:-$HOME/.local/state/cloz}/decisions"; mkdir -p "$D/done"
 cur_project() { basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; }
 scope() { # PROJECT file...: keep decisions of PROJECT (or unscoped "none"); PROJECT=all keeps everything
   local p=$1 f q; shift; for f in "$@"; do q=$(get "$f" project); { [ "$p" = all ] || [ -z "$q" ] || [ "$q" = none ] || [ "$q" = "$p" ]; } && echo "$f"; done; true; }
-get() { sed -n "s/^$2: //p" "$1" | head -1; }
+# A decision is header, ---, body, footer. State lives in the header only (body lines are just text).
+get() { sed -n "/^---\$/q;s/^$2: //p" "$1" | head -1; }
+foot() { sed -n "s/^$2: //p" "$1" | tail -1; } # recommended / default_if_ignored follow the body
+has() { [ -n "$(get "$1" "$2")" ]; }
+set_status() { sed -i "1,/^---\$/s/^status: open/status: $2/" "$1"; }
 notify() { # id worker: tell the asker its answer is ready (best effort; the answer file is the source of truth)
   [ -n "${CLOZ_DIR:-}" ] || CLOZ_DIR=$(. "$here/lib.sh" >/dev/null 2>&1 && printf %s "$CLOZ_DIR") || CLOZ_DIR= # agents/<id> holds the <profile>-<id> name
   [ -n "${2:-}" ] && [ "$2" != none ] && herdr agent get "$(agent_name "$2")" >/dev/null 2>&1 \
     && CLOZ_MSG_REF=$1 "$here/send.sh" "$2" "decision $1 answered; read $D/done/$1.md and continue" || true; }
 close() { # id text by
-  local f="$D/$1.md"; sed -i 's/^status: open/status: answered/' "$f"
+  local f="$D/$1.md"; set_status "$f" answered
   { echo "answer: $2"; echo "answered_by: $3"; echo "answered: $(date -Is)"; } >> "$f"; mv "$f" "$D/done/"
   logdir; local w; w=$(get "$D/done/$1.md" worker); msglog human "${w:-$(get "$D/done/$1.md" from)}" decision "$2" "$1"; msglog "$(get "$D/done/$1.md" from)" human decision "$(get "$D/done/$1.md" title)" "$1" read
   notify "$1" "$(get "$D/done/$1.md" worker)"; }
-mark_stale() { grep -q '^stale: ' "$1" || sed -i "0,/^---\$/s//stale: yes\nstale_reason: $2\n---/" "$1"; }
+mark_stale() { has "$1" stale || sed -i "0,/^---\$/s//stale: yes\nstale_reason: $2\n---/" "$1"; }
 sweep() {
   shopt -s nullglob; local now f id exp def urg; now=$(date +%s); logdir
   for f in "$D"/*.md; do
-    id=$(basename "$f" .md); urg=$(get "$f" urgency); def=$(get "$f" default_if_ignored); exp=$(get "$f" expires_at)
+    id=$(basename "$f" .md); urg=$(get "$f" urgency); def=$(foot "$f" default_if_ignored); exp=$(get "$f" expires_at)
     if [ -n "$exp" ] && [ "$exp" != none ] && [ "$now" -ge "$exp" ]; then
       if [ "$urg" = whenever ] && [ -n "$def" ] && [ "$def" != none ]; then
         close "$id" "DEFAULT (expired, nobody answered): $def" default; echo "sweep: $id answered with its default" >&2
@@ -57,10 +61,10 @@ stale_by_worker() { # file: mark STALE when its worker is gone or reported DONE 
     # panes/<w> only exists for spawned workers (finish.sh removes it); herdr missing = cannot tell, so skip
     elif [ -f "$CLOZ_DIR/panes/$w" ] && command -v herdr >/dev/null 2>&1 && worker_gone "$w"; then mark_stale "$f" "worker $w gone"; fi; }
 archive() { # file: a STALE decision created 3+ days ago leaves the list, unanswered (no message, no answer recorded)
-  local c; grep -q '^stale: ' "$1" || return 0
+  local c; has "$1" stale || return 0
   c=$(get "$1" created); [[ $c == ????-??-??T* ]] && c=$(date -d "$c" +%s 2>/dev/null) || return 0
   [ $(( $(date +%s) - c )) -ge $((3*86400)) ] || return 0
-  sed -i 's/^status: open/status: unanswered/' "$1"; mv "$1" "$D/done/"; echo "sweep: $(basename "$1" .md) archived unanswered" >&2; }
+  set_status "$1" unanswered; mv "$1" "$D/done/"; echo "sweep: $(basename "$1" .md) archived unanswered" >&2; }
 score() { # id: shadow-score an open decision; mark or leave, never close. Always returns 0.
   local f="$D/$1.md" input sc out=human
   [ -f "$f" ] || { echo "no open decision $1" >&2; return 1; }
@@ -68,7 +72,7 @@ score() { # id: shadow-score an open decision; mark or leave, never close. Alway
   sc=$(jevos_score "$input" "Does this decision need a human to decide?"); [ -n "$sc" ] || out=skipped
   if [ -n "$sc" ]; then
     if awk "BEGIN{exit !($sc>=0.9)}"; then out=act; elif awk "BEGIN{exit !($sc<=0.1)}"; then out=ignore; fi
-    if [ "$out" != human ] && ! grep -q '^escalation: ' "$f"; then sed -i "0,/^---\$/s//escalation: $out\n---/" "$f"; fi
+    if [ "$out" != human ] && ! has "$f" escalation; then sed -i "0,/^---\$/s//escalation: $out\n---/" "$f"; fi
   fi
   jq -nc --arg ts "$(date -Is)" --arg id "$1" --arg input "$input" --arg score "$sc" --arg outcome "$out" \
     '{ts:$ts,id:$id,input:$input,score:(if $score=="" then null else ($score|tonumber) end),outcome:$outcome}' >> "$D/log.jsonl" || true
@@ -94,7 +98,7 @@ new)
   exp=none; [ "$hrs" = none ] || exp=$(( $(date +%s) + hrs*3600 ))
   id=$(date +%Y%m%d-%H%M%S)-$from-$RANDOM
   if [ -n "$sup" ] && [ -f "$D/$sup.md" ]; then   # newer decision replaces an older open one
-    sed -i 's/^status: open/status: superseded/' "$D/$sup.md"; echo "superseded_by: $id" >> "$D/$sup.md"; mv "$D/$sup.md" "$D/done/"; fi
+    set_status "$D/$sup.md" superseded; echo "superseded_by: $id" >> "$D/$sup.md"; mv "$D/$sup.md" "$D/done/"; fi
   { echo "id: $id"; echo "from: $from"; echo "worker: ${worker:-$from}"; echo "type: $type"; echo "project: ${proj:-$(cur_project)}"
     echo "urgency: $urg"; echo "status: open"; echo "created: $(date -Is)"; echo "expires_at: $exp"
     echo "preview: ${prev:+$(readlink -f "$prev")}"; echo "why: $why"; echo "example: $ex"; echo "title: $title"; echo "---"
@@ -112,7 +116,7 @@ list)
   [ ${#files[@]} = 0 ] && { echo none; exit 0; }
   for f in "${files[@]}"; do
     u=$(get "$f" urgency); r=3; case $u in now) r=1;; today) r=2;; esac
-    st=""; grep -q "^stale: " "$f" && st=" STALE"; s=$(get "$f" status); [ "$s" = open ] || st="$st $s"
+    st=""; has "$f" stale && st=" STALE"; s=$(get "$f" status); [ "$s" = open ] || st="$st $s"
     echo "$r $(basename "$f" .md) [$u/$(get "$f" type || true)$st] $(get "$f" from): $(get "$f" title)"
   done | sort | cut -d' ' -f2- | sed 's#/]#/decision]#';;
 pending) # open decisions as ONE ready-to-use ask_user_question payload (--json), else a one-line-per-decision text. Prints nothing when none.
@@ -120,10 +124,10 @@ pending) # open decisions as ONE ready-to-use ask_user_question payload (--json)
   sweep; shopt -s nullglob; fs=("$D"/*.md); mapfile -t fs < <(scope "$proj" "${fs[@]}"); [ ${#fs[@]} = 0 ] && exit 0
   if [ "$json" = 1 ]; then
     echo "NOTIFY HUMAN: ${#fs[@]} pending worker decision(s) -- ask_user_question NOW (one call per line below), then cloz-decide answer <id> \"<choice>\"; for the STALE group answer each id \"obsolete\" if dismissed"
-    st=(); for f in "${fs[@]}"; do grep -q '^stale: ' "$f" && st+=("$f"); done
+    st=(); for f in "${fs[@]}"; do has "$f" stale && st+=("$f"); done
     {
-    for f in "${fs[@]}"; do grep -q '^stale: ' "$f" && continue
-      jq -Rn --arg id "$(basename "$f" .md)" --arg title "$(get "$f" title)" --arg rec "$(get "$f" recommended)" --arg prev "$(get "$f" preview)" \
+    for f in "${fs[@]}"; do has "$f" stale && continue
+      jq -Rn --arg id "$(basename "$f" .md)" --arg title "$(get "$f" title)" --arg rec "$(foot "$f" recommended)" --arg prev "$(get "$f" preview)" \
         --arg why "$(get "$f" why)" --arg ex "$(get "$f" example)" --rawfile body <(sed -n '/^options:/,/^recommended:/p' "$f") \
         '{id:$id,question:([$title,(if $why!="" then "Why: "+$why else empty end),(if $ex!="" then "Example: "+$ex else empty end)]|join("\n")),
           header:"Decision",multiSelect:false,preview:$prev,
@@ -144,7 +148,7 @@ answer)
 score) score "${1:?id}"; echo "ok";;
 mark) f="$D/${1:?id}.md"; [ -f "$f" ] || { echo "no open decision $1" >&2; exit 1; }
   case ${2:?act|ignore} in act|ignore) ;; *) echo "mark must be act|ignore" >&2; exit 2;; esac
-  grep -q '^escalation: ' "$f" || sed -i "0,/^---\$/s//escalation: $2\n---/" "$f"; echo "ok";;
+  has "$f" escalation || sed -i "0,/^---\$/s//escalation: $2\n---/" "$f"; echo "ok";;
 sweep) sweep;;
 *) sed -n '2,21p' "$0"; exit 2;;
 esac

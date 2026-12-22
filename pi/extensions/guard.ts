@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
+import { sameFile } from "../lib/corte.ts";
 import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
 import { readFileSync } from "node:fs";
@@ -60,6 +61,8 @@ export default function guard(pi: ExtensionAPI): void {
 		const input = event.input as { command?: unknown; path?: unknown; file_path?: unknown };
 		let what: string | undefined;
 		if (!worker && event.toolName === "read" && typeof input.path === "string" && ORCH_MARK.test(input.path)) orchestrator = true;
+		const previous = !worker && event.toolName === "read" && typeof input.path === "string" ? ctx.sessionManager?.getHeader()?.parentSession : undefined;
+		if (previous && sameFile(input.path as string, ctx.cwd, previous)) return { block: true, reason: `That is the previous session's transcript: never read it whole. Search it for the missing fact: \`rg -m5 -o '.{0,200}<term>.{0,200}' ${previous}\`.` };
 		if (event.toolName === "bash" && typeof input.command === "string") {
 			if (HERDR_LAUNCH.test(input.command)) return { block: true, reason: "Do not launch workers with herdr directly: use `cloz-spawn <profile> <skill> <task-id> <ticket>` (profiles: `cloz-profiles list`)." };
 			const hit = denied.find((a) => DENY_PATTERNS[a].test(input.command as string));

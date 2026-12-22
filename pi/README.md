@@ -27,6 +27,7 @@ clozpi
 | Asks before destructive commands and writes to sensitive paths | `extensions/guard.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
 | `rm` on safe paths (inside cwd, `/tmp`, `node_modules`, `dist`, `build`) is not confirmed; override with `CLOZ_RM_SAFE=/tmp:node_modules:dist:build` (absolute = root, else dir name) | `lib/safe-rm.ts` |
 | Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`) |
+| `/corte` (you type it; never automatic, not in workers): lists running background tasks and asks, has the agent write `relevo.md` (≤40 lines) in the project state dir, then continues in a new child session. `read` is refused on the old transcript | `extensions/corte.ts`, `lib/corte.ts` |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
 
 Keys we changed: `Ctrl+P` / `Ctrl+N` browse prompt history, `Alt+U` opens usage. Everything else is in `config/keybindings.json`.

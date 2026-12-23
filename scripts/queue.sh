@@ -18,11 +18,15 @@ case "${1:-list}" in
     for f in "$Q"/*.json; do
       id=$(jq -r .id "$f"); root=$(jq -r .root "$f")
       [ -f "$(jq -r .ticket "$f")" ] || { echo "drop $id: ticket file is gone"; rm -f "$f"; continue; }
-      set +e; out=$(cd "$root" && CLOZ_NO_QUEUE=1 "$here/spawn.sh" "$(jq -r .role "$f")" "$(jq -r .skill "$f")" "$id" "$(jq -r .ticket "$f")" 2>&1); rc=$?; set -e
+      any=0; case "$id $(jq -r .ticket "$f")" in *-review\ */briefs/*-review.md) any=1;; esac # finish.sh's review brief is not a .scratch ticket
+      set +e; out=$(cd "$root" && CLOZ_ANY_TICKET=$any CLOZ_NO_QUEUE=1 "$here/spawn.sh" "$(jq -r .role "$f")" "$(jq -r .skill "$f")" "$id" "$(jq -r .ticket "$f")" 2>&1); rc=$?; set -e
       case $rc in
         0) rm -f "$f"; n=$((n+1)); echo "launched $id" ;;
         3|5) echo "stop: still blocked ($(echo "$out" | tail -1))"; break ;;
-        *) echo "failed $id (kept in queue): $(echo "$out" | tail -1)" ;;
+        *) echo "failed $id (kept in queue): $(echo "$out" | tail -1)"
+          # a review nobody launches would hold its work in silence: ask the human, and leave the queue once asked
+          if [ $any = 1 ]; then t=$(jq -r .ticket "$f"); (cd "$root" && CLOZ_ORCH_DIR=${t%/briefs/*} "$here/finish.sh" --nolaunch "$id" $rc) && rm -f "$f" &&
+            echo "decision filed for $id, removed from the queue (cloz-decide list)" || true; fi ;;
       esac
     done; echo "drained $n" ;;
   *) echo "usage: cloz-queue add|list|drain" >&2; exit 2 ;;

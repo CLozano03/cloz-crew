@@ -74,7 +74,12 @@ Skips the ticket/spec gate (prints a warning). Use it only for a deliberate one-
 A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ticket, runs in its own git worktree and branch, so the policy gate sees only its diff (not the orchestrator's uncommitted work). Deterministic, no LLM; escape `CLOZ_NO_WT=1`.
 - `feat/<feature>`: integration branch, cut from `CLOZ_BASE_BRANCH`, else `develop`, `origin/HEAD`, `main`/`master`.
 - `cloz/<feature>/<id>`: worker branch, cut from the current tip of `feat/<feature>` (sees every merged blocker). Worktree in `$CLOZ_DIR/wt/<id>`, outside the repo.
-- `finish.sh`: a DONE that passes the report and policy gates is merged into `feat/<feature>` (`--no-ff`) and its worktree and branch are dropped. Conflict = exit 8, report BLOCKED, worktree kept. FAIL/BLOCKED also keep it.
-- `cloz-wt gc`: drops finished+merged workers, and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open.
+- `finish.sh`: a DONE that passes the report and policy gates is **in review**: not merged, worktree and branch kept. Leftovers are committed and the commit is recorded in `$CLOZ_DIR/review/<id>`; the review brief names branch, worktree and commit.
+- Review DONE: that commit is merged into `feat/<feature>` (`--no-ff`) and the worktree and branch are dropped. A branch that moved (or a new DONE) is not merged: its verdict is dropped and the new commit gets its own review, one review at a time. Conflict = ticket BLOCKED, worktree kept.
+- Review FAIL, BLOCKED, rejected by the gates, dead or not launched: nothing is merged, one decision is filed, no automatic fix. To accept: `cloz-wt merge <id>`, then `cloz-wt drop <id>`. A queued review waits; if it then fails to launch, the decision is filed and it leaves the queue. A decision that cannot be filed is printed as `ERROR:`.
+- A worker report that is FAIL, BLOCKED or rejected by the gates holds work in review: no older review merges, commits or re-reviews it, until the worker reports a passing DONE or the human merges or drops it.
+- A review launched directly removes its own queued copy. `finish.sh` runs one at a time per task (`$CLOZ_DIR/locks/<id>`).
+- `CLOZ_AUTO_REVIEW=0` or a profile with `AUTO_REVIEW=0`: a DONE is merged at once. Worker FAIL/BLOCKED keeps the worktree.
+- `cloz-wt gc`: drops finished+merged workers (never one in review), and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open. `cloz-wt drop` of one in review needs `--force`.
 - `feat/<feature>` → `develop` is NOT automatic: the human merges it (PR or tidy).
 - Limits: a new worktree has no `node_modules` or other untracked files; tickets are read from the main checkout by absolute path.

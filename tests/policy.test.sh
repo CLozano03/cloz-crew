@@ -192,4 +192,34 @@ ok "report use still blocks beside a moved diff line" '[ $rc = 7 ] && echo "$out
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src; echo 'git stash' >> src/m.txt; git commit -qam stash
 sed -i '/^git stash$/d;1i git stash' src/m.txt; run
 ok "warn rule: a moved line is still printed" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: diff: git stash"'
+# swapped values: only a use that was already there is excused (made-up secrets)
+swap() { # <rule> <name> <rc: 7|0> <old line> <new line>
+  printf '%s\nkeep\n' "$4" > src/s.txt; git add -A; git commit -qm swap --allow-empty
+  printf 'keep\n%s\n' "$5" > src/s.txt; run
+  ok "$2" "[ $rc = $3 ] && { [ $3 = 0 ] || echo \"\$out\" | grep -q '^$1: diff:'; }"
+  git checkout -q src
+}
+git checkout -q src
+K1='AKIAAAAAAAAAAAAAAAAA'; K2='AKIABBBBBBBBBBBBBBBB'
+swap secrets "swap: another key blocks" 7 "k = $K1" "k = $K2"
+swap secrets "swap: another password blocks" 7 'password = "made-up-one"' 'password = "made-up-two"'
+swap secrets "swap: placeholder -> secret blocks" 7 'password = "$PASSWORD"' 'password = "made-up-two"'
+swap secrets "swap: longer sk- tail blocks" 7 'k sk-aaaaaaaaaaaaaaaaaaaa-one' 'k sk-aaaaaaaaaaaaaaaaaaaa-two'
+swap secrets "swap: key body on the header line blocks" 7 '"-----BEGIN PRIVATE KEY-----\nAAAA"' '"-----BEGIN PRIVATE KEY-----\nBBBB"'
+swap secrets "second secret on a matching line blocks" 7 "k $K1" "k $K1 $K2"
+swap secrets "same secret, line edited around it: passes" 0 "k = $K1" "  export k = $K1 # moved"
+swap destroy-data "swap: another destructive command blocks" 7 'git reset --hard' 'git clean -fdx'
+swap destroy-data "swap: same command, other target blocks" 7 'rm -rf ~/one' 'rm -rf ~/two'
+swap destroy-data "swap: same command, other ref blocks" 7 'git reset --hard origin/a' 'git reset --hard origin/b'
+swap destroy-data "swap: mention -> real use blocks" 7 '# never run git reset --hard' 'git reset --hard'
+swap destroy-data "second command on a matching line blocks" 7 'git reset --hard' 'git reset --hard; git reset --hard'
+swap destroy-data "destructive: reindented passes" 0 'rm -rf ~/one' '    rm -rf ~/one'
+swap destroy-data "destructive: neighbour command edited passes" 0 'git reset --hard && echo a' 'git reset --hard && echo b'
+swap force-push "swap: force push to another branch blocks" 7 'git push -f origin a' 'git push -f origin b'
+swap force-push "force push reindented passes" 0 'git push -f origin a' '  git push -f origin a'
+swap skip-spec "swap: mention -> real use blocks" 7 "# escape: $U (see docs)" "$U cloz-spawn x"
+swap skip-spec "swap: other command under the escape blocks" 7 "$U foo" "$U bar"
+swap skip-spec "second use on a matching line blocks" 7 "$U foo" "$U foo; $U foo"
+swap skip-spec "skip-spec: reindented passes" 0 "$U foo" "    $U foo"
+swap flow-state-in-repo "file-name rule: editing another line passes" 0 'a' 'b'
 exit $fail

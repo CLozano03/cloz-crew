@@ -19,7 +19,7 @@ const flush = () => { for (const l of out.splice(0)) console.log(l); };
 // a backtracking pattern on a long line can run for minutes: past the limit it throws, which blocks
 const bounded = (run: () => void) => { runInNewContext("run()", { run }, { timeout: 5000 }); };
 
-interface Rule { name: string; level: boolean; description: string; patterns: RegExp[] }
+interface Rule { name: string; level: boolean; use: string; description: string; patterns: RegExp[] }
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const slurp = (path: string) => readFileSync(path, "utf8").replaceAll("\0", "");
@@ -41,7 +41,8 @@ function loadRules(dir: string): Map<string, Rule> {
 		const name = basename(file, ".rule");
 		let text: string[];
 		try { text = lines(slurp(join(dir, file))); } catch (e) { fail(name, `unreadable: ${(e as Error).message}`); continue; }
-		const rule: Rule = { name, level: text.some((l) => /^level: *warn *$/.test(l)), description: "", patterns: [] };
+		const rule: Rule = { name, level: text.some((l) => /^level: *warn *$/.test(l)), use: "", description: "", patterns: [] };
+		rule.use = text.map((l) => /^use: *(match|word) *$/.exec(l)?.[1]).find(Boolean) ?? ""; // none = the whole command
 		rule.description = text.find((l) => l.startsWith("description:"))?.replace(/^description: */, "") ?? "";
 		let declared = 0;
 		for (const line of text) {
@@ -57,6 +58,21 @@ function loadRules(dir: string): Map<string, Rule> {
 		rules.set(name, rule);
 	}
 	return rules;
+}
+
+// shortcut: splits inside quotes too and sees one line only (no `\` continuations, no multi-line key bodies)
+const SEPARATOR = /;|&&|\|\|?/;
+
+/** What each match on a line uses; only an equal one removed from the same file excuses it (`use:` in rules/README.md). */
+function uses(rule: Rule, line: string): string[] {
+	return rule.patterns.flatMap((p) => [...line.matchAll(new RegExp(p, `${p.flags}g`))].map((m) => {
+		const rest = line.slice(m.index + m[0].length);
+		if (rule.use === "match") return m[0] + /^[\w+/=\\-]*/.exec(rest)![0];
+		const before = line.slice(0, m.index).split(SEPARATOR).pop()!;
+		let after = rest.split(SEPARATOR)[0];
+		if (rule.use === "word") after = /^\s*\S*/.exec(after)![0].replace(/[,.:]+$/, "");
+		return [before.trim(), m[0].trim(), after.trim()].join("\0");
+	}));
 }
 
 /** A `Scope:` entry as a shell `case` pattern: the path itself or anything under it; `*` and `?` stay inside one directory. */
@@ -146,16 +162,23 @@ function main(): void {
 	};
 	bounded(() => {
 		for (const rule of rules.values()) {
-			const matches = (line: string) => rule.patterns.some((p) => p.test(line));
-			const found = text.filter(([, line]) => matches(line));
-			// blocking rules: a removed match cancels one added match of the same file; identical (moved) ones first, so a hit shows the new line
-			const cancel = ([line, file]: [string, string], same: boolean) => {
-				const i = found.findIndex((f) => f[2] === file && (!same || f[1] === line));
-				if (i >= 0) found.splice(i, 1);
-				return i >= 0;
-			};
-			if (!rule.level) removed.filter(([line]) => matches(line)).filter((r) => !cancel(r, true)).forEach((r) => cancel(r, false));
-			for (const [where, line] of found) check(rule, where, line);
+			if (rule.level) { for (const [where, line] of text) check(rule, where, line); continue; }
+			// blocking rules: a removed use excuses one equal added use of the same file; identical (moved) lines first, so a hit shows the new line
+			const spare = new Map<string, number>();
+			const gone = new Set<string>();
+			for (const [line, file] of removed) {
+				gone.add(`${file}\0${line.trim()}`);
+				for (const use of uses(rule, line)) spare.set(`${file}\0${use}`, (spare.get(`${file}\0${use}`) ?? 0) + 1);
+			}
+			const moved = ([, line, file]: (typeof text)[number]) => Number(gone.has(`${file}\0${line.trim()}`));
+			for (const [where, line, file] of [...text].sort((a, b) => moved(b) - moved(a))) {
+				const extra = uses(rule, line).filter((use) => {
+					const left = spare.get(`${file}\0${use}`) ?? 0;
+					if (left) spare.set(`${file}\0${use}`, left - 1);
+					return !left;
+				});
+				if (extra.length) check(rule, where, line);
+			}
 		}
 	});
 

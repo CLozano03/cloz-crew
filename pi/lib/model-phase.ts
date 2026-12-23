@@ -1,9 +1,9 @@
-// Orchestrator model per phase: the expensive model thinks (human, failures, decisions), the cheap one handles routine
+// Orchestrator model per phase: the expensive model thinks (human, failures, decisions, /corte), the cheap one handles routine
 // DONE reports. Switching rewrites the prompt cache on the new model, so we only switch when the trigger kind changes.
 // Pure so it can be tested without pi.
 
 export type Phase = "think" | "routine";
-export type Trigger = "human" | "cloz-report" | "cloz-dead" | "cloz-blocked" | "cloz-budget" | "cloz-heartbeat" | "cloz-queue";
+export type Trigger = "human" | "cloz-report" | "cloz-dead" | "cloz-blocked" | "cloz-budget" | "cloz-heartbeat" | "cloz-queue" | "cloz-corte";
 
 /** Which model the turn woken by this trigger should run on. */
 export function phaseFor(trigger: Trigger, text = ""): Phase {

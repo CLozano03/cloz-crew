@@ -221,5 +221,16 @@ swap skip-spec "swap: mention -> real use blocks" 7 "# escape: $U (see docs)" "$
 swap skip-spec "swap: other command under the escape blocks" 7 "$U foo" "$U bar"
 swap skip-spec "second use on a matching line blocks" 7 "$U foo" "$U foo; $U foo"
 swap skip-spec "skip-spec: reindented passes" 0 "$U foo" "    $U foo"
-swap flow-state-in-repo "file-name rule: editing another line passes" 0 'a' 'b'
+swap flow-state-in-repo "file-name rule: moved matching line passes" 0 'FILE: inbox/a' 'FILE: inbox/a'
+# review of 10: text before a separator is part of the use (a comment or another target there is a new use)
+swap destroy-data "swap: comment ; mention -> real use blocks" 7 '# never; git reset --hard' 'git reset --hard'
+swap destroy-data "swap: comment && mention -> real use blocks" 7 '# never && git reset --hard' 'git reset --hard'
+swap destroy-data "swap: other cd before the command blocks" 7 'cd ~/one && git clean -fdx' 'cd ~/two && git clean -fdx'
+swap destroy-data "swap: other variable before the command blocks" 7 'D=~/one; git reset --hard' 'D=~/two; git reset --hard'
+swap skip-spec "swap: comment ; mention -> real use blocks" 7 "# never; $U foo" "$U foo"
+swap skip-spec "status init added before a moved use: passes" 0 "$U foo" "rc=0; $U foo || rc=\$?"
+# review of 11: a number set before the command can pick its target
+swap destroy-data "swap: other number in a ref blocks" 7 'n=1; git reset --hard HEAD~$n' 'n=5; git reset --hard HEAD~$n'
+swap destroy-data "swap: other number in a path blocks" 7 'u=1000; rm -rf /home/u$u' 'u=1001; rm -rf /home/u$u'
+swap destroy-data "added number before an old use blocks" 7 'git reset --hard HEAD~$n' 'n=9; git reset --hard HEAD~$n'
 exit $fail

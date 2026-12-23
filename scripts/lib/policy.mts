@@ -68,7 +68,9 @@ function uses(rule: Rule, line: string): string[] {
 	return rule.patterns.flatMap((p) => [...line.matchAll(new RegExp(p, `${p.flags}g`))].map((m) => {
 		const rest = line.slice(m.index + m[0].length);
 		if (rule.use === "match") return m[0] + /^[\w+/=\\-]*/.exec(rest)![0];
-		const before = line.slice(0, m.index).split(SEPARATOR).pop()!;
+		// the whole prefix: an earlier command (comment, cd, variable) can change what the match does
+		// the only thing ignored is one leading `rc=0;` (4612959 added it to a moved line); any other number can pick the target
+		const before = line.slice(0, m.index).replace(/^\s*rc=0;/, "");
 		let after = rest.split(SEPARATOR)[0];
 		if (rule.use === "word") after = /^\s*\S*/.exec(after)![0].replace(/[,.:]+$/, "");
 		return [before.trim(), m[0].trim(), after.trim()].join("\0");

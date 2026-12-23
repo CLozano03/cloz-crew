@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { ere } from "./ere.mts";
+import { judgedLines } from "./heredoc.mts";
 import { findWorkerSession } from "./session.mts";
 import { localeSort } from "./state.mts";
 
@@ -195,13 +196,16 @@ function main(): void {
 	}
 
 	// worker commands: bash tool calls of the worker's pi session. None found = report text only.
-	const cmds: string[] = [];
-	for (const m of findWorkerSession(id)?.messages ?? []) {
+	const commands: string[] = [];
+	const session = findWorkerSession(id);
+	if (session?.unsure) out.push(`warn: session: cannot tell which of ${session.unsure} sessions is this run: all judged`);
+	for (const m of session?.messages ?? []) {
 		if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
 		for (const c of m.content) {
-			if (c?.type === "toolCall" && c.name === "bash" && c.arguments?.command) cmds.push(...String(c.arguments.command).split("\n"));
+			if (c?.type === "toolCall" && c.name === "bash" && c.arguments?.command) commands.push(String(c.arguments.command));
 		}
 	}
+	const cmds = judgedLines(commands);
 	bounded(() => {
 		for (const name of ["git-state", "destroy-data"]) {
 			const rule = rules.get(name);

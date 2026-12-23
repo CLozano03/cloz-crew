@@ -23,10 +23,11 @@ case "$cmd" in
     grep -q "\"id\":\"$id\".*\"end\"" "$LOG" 2>/dev/null && exit 0 # already recorded
     tok='{"calls":null,"input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd":null,"model":null}'
     if [ "$(jq -r .kind "$m")" = pi ]; then
-      # the worker session = the one whose FIRST user message is the expanded skill prompt and mentions its inbox file (not the orchestrator's)
-      for f in $(grep -rl "inbox/$id.md" "$PI_DIR/sessions" 2>/dev/null); do
+      # the worker session = the one whose FIRST user message is the expanded skill prompt and mentions its inbox file (not the orchestrator's).
+      # An id can be launched again: newest first (pi names a session by its start time), and only this state dir's (as lib/session.mts).
+      for f in $(grep -rl "inbox/$id.md" "$PI_DIR/sessions" 2>/dev/null | awk -F/ '{print $NF"/"$0}' | sort -r | cut -d/ -f2-); do
         first=$(jq -rs '[.[]|select(.message.role=="user")][0]|.message.content|if type=="array" then map(.text//"")|join("") else . end' "$f" 2>/dev/null)
-        case "$first" in "<skill"*"inbox/$id.md"*)
+        case "$first" in "<skill"*"$CLOZ_DIR/inbox/$id.md"*)
           tok=$(jq -s -c '[.[]|select(.message.role=="assistant" and .message.usage)] as $a
             | {calls:($a|length), input:($a|map(.message.usage.input//0)|add), output:($a|map(.message.usage.output//0)|add),
                cache_read:($a|map(.message.usage.cacheRead//0)|add), cache_write:($a|map(.message.usage.cacheWrite//0)|add), cost_usd:($a|map(.message.usage.cost.total//0)|add), model:($a|last|.message.model)}' "$f"); break;; esac

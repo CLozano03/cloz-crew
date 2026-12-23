@@ -75,8 +75,8 @@ A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ti
 - `feat/<feature>`: integration branch, cut from `CLOZ_BASE_BRANCH`, else `develop`, `origin/HEAD`, `main`/`master`.
 - `cloz/<feature>/<id>`: worker branch, cut from the current tip of `feat/<feature>` (sees every merged blocker). Worktree in `$CLOZ_DIR/wt/<id>`, outside the repo.
 - `finish.sh`: a DONE that passes the report and policy gates is **in review**: not merged, worktree and branch kept. Leftovers are committed and the commit is recorded in `$CLOZ_DIR/review/<id>`; the review brief names branch, worktree and commit.
-- Review DONE: that commit is merged into `feat/<feature>` (`--no-ff`) and the worktree and branch are dropped. A branch that moved is reviewed again instead. Conflict = ticket BLOCKED, worktree kept.
-- Review FAIL, BLOCKED, rejected by the gates, dead or not launched: nothing is merged, one decision is filed, no automatic fix. To accept: `cloz-wt merge <id>`, then `cloz-wt drop <id>`. A queued review waits.
+- Review DONE: that commit is merged into `feat/<feature>` (`--no-ff`) and the worktree and branch are dropped. A branch that moved (or a new DONE) is not merged: its verdict is dropped and the new commit gets its own review, one review at a time. Conflict = ticket BLOCKED, worktree kept.
+- Review FAIL, BLOCKED, rejected by the gates, dead or not launched: nothing is merged, one decision is filed, no automatic fix. To accept: `cloz-wt merge <id>`, then `cloz-wt drop <id>`. A queued review waits; if it then fails to launch, the decision is filed and it leaves the queue. A decision that cannot be filed is printed as `ERROR:`.
 - `CLOZ_AUTO_REVIEW=0` or a profile with `AUTO_REVIEW=0`: a DONE is merged at once. Worker FAIL/BLOCKED keeps the worktree.
 - `cloz-wt gc`: drops finished+merged workers (never one in review), and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open. `cloz-wt drop` of one in review needs `--force`.
 - `feat/<feature>` → `develop` is NOT automatic: the human merges it (PR or tidy).

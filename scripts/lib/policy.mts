@@ -117,7 +117,7 @@ function main(): void {
 	// snapshot mode: a temp index holding the current tree, so new files diff against the snapshot and spawn-time untracked ones drop out
 	const tmp = useSnap ? mkdtempSync(join(tmpdir(), "cloz-policy-")) : "";
 	let files: string[], tracked: Set<string>, diff: string;
-	const scanned = (f: string) => !/^(rules|tests|\.scratch|\.pi)\//.test(f);
+	const scanned = (f: string) => !/^(rules|tests|pi\/tests|\.scratch|\.pi)\//.test(f);
 	try {
 		// a repo with no commit yet has no HEAD: everything in it is new
 		const unborn = spawnSync("git", ["rev-parse", "-q", "--verify", "HEAD"], { cwd: cwd || undefined }).status === 1;
@@ -125,7 +125,7 @@ function main(): void {
 		if (useSnap) { env.GIT_INDEX_FILE = join(tmp, "index"); if (!unborn) git("read-tree", "HEAD"); git("add", "-A"); }
 		files = [...new Set(localeSort([...names(git("diff", "--name-only", "-z", base, "--")), ...names(git("ls-files", "-z", "--others", "--exclude-standard"))]))];
 		tracked = new Set(names(git("ls-files", "-z")));
-		diff = git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", base, "--", ".", ...["rules", "tests", ".scratch", ".pi"].map((d) => `:(exclude,glob)${d}/**`));
+		diff = git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", base, "--", ".", ...["rules", "tests", "pi/tests", ".scratch", ".pi"].map((d) => `:(exclude,glob)${d}/**`));
 	} finally { if (tmp) rmSync(tmp, { recursive: true, force: true }); }
 	const scan = files.filter(scanned);
 

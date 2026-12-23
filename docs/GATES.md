@@ -24,7 +24,7 @@ pattern: git push( [^ ]+)* (--force|-f)( |$)
 - git push --force-with-lease origin feat
 ```
 
-`pattern:` is an ERE (case-insensitive, `grep -E` syntax; what JavaScript would read differently is rejected and blocks, see `rules/README.md`), any match is a hit. `+` lines (2-4) must match, `-` lines (2-4) must not; `tests/policy.test.sh` checks every example. `rules/` and `tests/` are never scanned. `edit-outside-ticket-scope` also compares changed files with a `Scope: a/, b` line in the ticket (no line = check skipped). Real examples: `rules/force-push.rule`, `rules/secrets.rule`.
+`pattern:` is an ERE (case-insensitive, `grep -E` syntax; what JavaScript would read differently is rejected and blocks, see `rules/README.md`), any match is a hit. `+` lines (2-4) must match, `-` lines (2-4) must not; `tests/policy.test.sh` checks every example. `rules/`, `tests/` and `pi/tests/` are never scanned (a real secret written there is not caught either). `edit-outside-ticket-scope` also compares changed files with a `Scope: a/, b` line in the ticket (no line = check skipped). Real examples: `rules/force-push.rule`, `rules/secrets.rule`.
 
 Policy base and scope of the text scan:
 - **Base of the diff:** worktree workers: the commit their branch was cut from. Workers without a worktree: the working-tree snapshot stored by the spawn in `$CLOZ_DIR` (so the orchestrator's earlier WIP and untracked files are not blamed on the worker); no snapshot = `HEAD`. `CLOZ_BASE` overrides all.

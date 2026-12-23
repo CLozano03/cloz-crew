@@ -57,7 +57,7 @@ Skips the ticket/spec gate (prints a warning). Use it only for a deliberate one-
 - Jevos precision on Cloz text is **unmeasured**. The policy patterns have only their own examples as evidence, not a false-positive rate on real diffs.
 
 ## Health check
-`cloz-doctor [--full]` (`scripts/doctor.sh`) checks the whole planning flow without a model: deps, command links, skills (frontmatter, referenced paths and commands), drift of Matt's originals (`skills/UPSTREAM.sha`), these gates against good/bad fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL. Run it after `install.sh` or editing a skill.
+`cloz-doctor [--full]` (`scripts/doctor.sh`) checks the whole planning flow without a model: deps, command links, skills (frontmatter, referenced paths and commands), drift of Matt's originals (`skills/UPSTREAM.sha`), these gates against good/bad fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL. Run it after `install.sh` or editing a skill.
 
 ## Worktree per worker (`cloz-wt`, `scripts/wt.sh`)
 A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ticket, runs in its own git worktree and branch, so the policy gate sees only its diff (not the orchestrator's uncommitted work). Deterministic, no LLM; escape `CLOZ_NO_WT=1`.

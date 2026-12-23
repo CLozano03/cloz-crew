@@ -13,7 +13,7 @@ echo "$*" >> "$STUB_LOG"
 case "$1 $2" in
   "workspace list") echo '{"result":{"workspaces":[]}}';;
   "workspace create") echo '{"result":{"workspace":{"workspace_id":"w1"},"root_pane":{"tab_id":"t1","pane_id":"p1"}}}';;
-  "agent get") exit 1;;
+  "agent get") echo '{"result":{"agent":{"interactive_ready":true,"agent_status":"working"}}}';; # ready at once: else spawn.sh waits 10 s
   "pane run") [[ $4 == *"touch "* ]] || exit 0; f=${4##*touch }
     case $STUB_MODE in never) ;; exec) PATH="$STUB_BIN:$PATH" bash -c "$4" >/dev/null 2>&1;; 0) touch "$f";; *) (sleep "$STUB_MODE"; touch "$f") >/dev/null 2>&1 & echo $! > "$STUB_LOG.shell";; esac;;
   "pane close") [ ! -f "$STUB_LOG.shell" ] || kill "$(cat "$STUB_LOG.shell")" 2>/dev/null;;

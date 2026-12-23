@@ -13,6 +13,47 @@ if [ "${1:-}" = --dead ]; then id=$2
   close_worker_pane "$id"
   "$here/emit.sh" worker.dead id="$id"
   echo "$id: agent gone, no report"; notify_human "Worker $id died without a report" "No inbox report and no agent." "retry: cloz-spawn it again" "direct: do the ticket directly" "drop: abandon this ticket"; exit 0; fi
+# A failed auto-review gets ONE automatic fix per original ticket (CLOZ_AUTO_FIX=0 disables). Returns 1 = ask the human.
+note=""
+auto_fix() { # original-id review-report
+  local orig=$1 rep=$2 tk prof skill claim sum old dir nn fid fix rc=0 oroot had_wt=1
+  [ "${CLOZ_AUTO_FIX:-1}" != 0 ] || return 1
+  tk=$(cat "$CLOZ_DIR/tickets/$orig" 2>/dev/null || true)
+  [[ $tk == */issues/$orig.md && -f $tk ]] || tk=$(ls "$root"/.scratch/*/issues/"$orig".md 2>/dev/null | head -1 || true)
+  [ -n "$tk" ] && ! grep -q '^Fix-of:' "$tk" || return 1 # a fix of a fix is never launched
+  prof=$(jq -r '.profile // empty' "$CLOZ_DIR/meta/$orig.json" 2>/dev/null || true)
+  skill=$(jq -r '.skill // empty' "$CLOZ_DIR/meta/$orig.json" 2>/dev/null || true)
+  [ -n "$prof" ] && [ -n "$skill" ] || return 1
+  # One claim per ticket PATH: line 1 = report checksum + fix id (written BEFORE launching), line 2 = outcome (after).
+  # The lock makes a concurrent run wait; the kernel drops it on a kill, leaving a claim with no outcome -> ask.
+  mkdir -p "$CLOZ_DIR/fixes"; flock 9 # fd 9 = caller's redirect, so the lock ends with the call
+  claim=$CLOZ_DIR/fixes/$orig-$(printf %s "$tk" | cksum | cut -d' ' -f1); sum=$(cksum < "$rep" | tr ' ' -)
+  if [ -f "$claim" ]; then
+    read -r old fid < "$claim" || true
+    if [ "$(sed -n 2p "$claim")" = "" ]; then note="Automatic fix $fid may already be launched (launch interrupted): check it before respawning."; return 1; fi
+    [ "$old" = "$sum" ] || return 1
+    echo "AUTO FIX: $fid already launched or queued for this report; do not start your own fix."; return 0; fi
+  dir=$(dirname "$tk")
+  nn=$(ls "$dir" | sed -n 's/^\([0-9]*\).*\.md$/\1/p' | sort -n | tail -1)
+  # worker state is keyed by bare id: skip numbers whose fix id another feature already uses
+  while nn=$((10#$nn + 1)); fid=$(printf '%02d' "$nn")-fix-${orig#*-}; compgen -G "${dir%/*/issues}/*/issues/$fid.md" >/dev/null; do :; done
+  fix=$dir/$fid.md; echo "$sum $fid" > "$claim"
+  { echo "# ${fid%%-*}: Fix the review findings of $orig"; echo
+    echo "Fix-of: $tk"; echo "Review report: $rep"; grep '^Scope:' "$tk" || true
+    echo "**Blocked by:** None (can start immediately)"; echo
+    echo "- [ ] Every finding in the review report is fixed, and the original ticket's criteria still hold."; } > "$fix"
+  CLOZ_ANY_TICKET=0 "$here/ticket-check.sh" "$fix" >/dev/null 2>&1 || { rm -f "$fix" "$claim"; return 1; }
+  oroot=$(cat "$CLOZ_DIR/roots/$orig" 2>/dev/null || echo "$root") # cross-project: spawn in the original's repo, state stays here
+  [ -f "$CLOZ_DIR/wt/$fid.env" ] || had_wt=0
+  (cd "$oroot" && CLOZ_ORCH_DIR=$CLOZ_DIR "${CLOZ_SPAWN_CMD:-$here/spawn.sh}" "$prof" "$skill" "$fid" "$fix") >/dev/null 2>&1 9>&- || rc=$?
+  case $rc in
+    0) echo launched >> "$claim"; echo "AUTO FIX: launched $fid ($prof) for the failed review of $orig; do not start your own fix." ;;
+    4) echo queued >> "$claim"; echo "AUTO FIX: queued $fid ($prof) for the failed review of $orig (cloz-spawn --drain launches it); do not start your own fix." ;;
+    *) if [ $rc -gt 128 ]; then note="Automatic fix $fid may already be launched (spawn killed): check it before respawning."; return 1; fi
+      # refused: leave nothing behind that blocks a later fix (the worktree only if this spawn made it)
+      [ "$had_wt" = 1 ] || [ ! -f "$CLOZ_DIR/wt/$fid.env" ] || (cd "$oroot" && CLOZ_ORCH_DIR=$CLOZ_DIR "$here/wt.sh" drop "$fid") >/dev/null 2>&1 || true
+      rm -f "$fix" "$claim"; return 1 ;;
+  esac; }
 id=$1; f="$CLOZ_DIR/inbox/$id.md"
 [ -s "$f" ] || { echo "$id: no report" >&2; exit 1; }
 mkdir -p "$CLOZ_DIR/done"; ver=$(stat -c %Y "$f"); [ "$(cat "$CLOZ_DIR/done/$id" 2>/dev/null)" = "$ver" ] && exit 0
@@ -39,8 +80,9 @@ case $st in
   DONE) "$here/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true
     [ "${id%-review}" = "$id" ] || "$here/progress.sh" "${id%-review}" SIGO "review OK" >/dev/null 2>&1 || true ;; # a review's own DONE: one log line, nothing for the human
   FAIL|BLOCKED) if [ -n "$why" ]; then :
-    elif [ "${id%-review}" != "$id" ]; then # an auto-review found problems: one decision for the human, with the review report path
-      "$here/decide.sh" new --from "$id" --title "Review of ${id%-review} reported $st" --ctx "Review report: $f" \
+    elif [ "${id%-review}" != "$id" ]; then # an auto-review found problems: auto-fix on FAIL, else one decision for the human, with the review report path
+      [ "$st" = FAIL ] && auto_fix "${id%-review}" "$f" 9>>"$CLOZ_DIR/fix.lock" ||
+      "$here/decide.sh" new --from "$id" --title "Review of ${id%-review} reported $st" --ctx "Review report: $f${note:+. $note}" \
         --opt "fix: respawn a worker on the findings" --opt "accept: ship as is" --opt "drop: abandon the ticket" --rec fix >/dev/null 2>&1 || true
     else notify_human "Worker $id reported $st" "See the report above." "retry: respawn with the fix" "direct: do it directly" "drop: abandon"; fi
     "$here/jira.sh" comment "$id" "cloz: worker $([ -n "$why" ] && echo "BLOCKED (policy: $why)" || sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;

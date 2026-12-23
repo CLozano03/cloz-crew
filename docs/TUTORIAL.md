@@ -165,7 +165,7 @@ cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si q
 2. **Planificación** (`/cloz-plan`). El orquestador debe: entrevistarte (`grilling` + `domain-modeling`), sintetizar un spec (`cloz-spec`), crear tickets (`cloz-tickets`) y verificar con `cloz-ticket-check`. Las preguntas llegan **en un formulario**, nunca en prosa. Si te pregunta en texto normal, es un fallo: ver sección 6.
 3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `worker-<perfil>`. Tú no tienes que mirarlos.
 4. **Espera sin bloquear.** En clozpi los reportes le llegan solos al orquestador (extensión `crew-inbox`). Él te avisa con el resumen de 3 líneas solo cuando hay algo relevante.
-5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo. Si no contestas, caduca y a los 3 días de crearse se archiva como «sin respuesta» (`cloz-decide list --all` la muestra); las que traen respuesta por defecto no se archivan.
+5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo. Si no contestas, caduca (las urgentes, `now`, no) y a los 3 días de crearse se archiva como «sin respuesta» (`cloz-decide list --all` la muestra); las que traen respuesta por defecto no se archivan.
 6. **Revisión.** Cada ticket terminado se revisa solo. Si la revisión falla, se lanza **una** corrección sin preguntarte; si también falla la revisión de esa corrección, decides tú.
 7. **Cierre.** Con todos los tickets `DONE`, el orquestador corre `/code-review` y te da un reporte de ≤10 líneas.
 

@@ -82,7 +82,7 @@ flowchart LR
 | `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker progress log; the last line shows in `cloz-status` and `cloz-panel` |
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
 | `cloz-panel [stop\|status]` | Web dashboard on 127.0.0.1:8780 (same as `cloz-dashboard`) |
-| `cloz-jira epic\|sync\|move\|comment` | Optional Jira mirror of the tickets; never blocks the flow |
+| `cloz-jira epic\|sync\|move\|comment ...` | Optional Jira mirror of the tickets; never blocks the flow |
 | `cloz-wt new\|merge\|drop\|gc\|list` | One git worktree and branch per worker, merged into `feat/<feature>` |
 | `cloz-dream run\|due\|approve <patch>` | Memory consolidation outside the flow; see [docs/DREAMING.md](docs/DREAMING.md) |
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
@@ -93,7 +93,7 @@ flowchart LR
 | `cloz-start` | Read-only briefing after a reboot |
 | `clozpi` | The pi harness |
 
-Every command, including the internal ones: [docs/REFERENCE.md](docs/REFERENCE.md#commands).
+More commands and exact flags: [docs/REFERENCE.md](docs/REFERENCE.md#commands).
 
 Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on same name. Workers run as clozpi (`KIND=pi`); `KIND=claude` is still supported.
 

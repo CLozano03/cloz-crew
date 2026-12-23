@@ -38,4 +38,9 @@ ok "options come from --opt only" '[ "$(jq -r "[.questions[0].options[].label]|j
 ok "list: open, not stale" '[ "$("$S/decide.sh" list)" = "$id [today/decision] w: real" ]'
 ok "score reads the whole context" '[[ "$(jq -r .input "$D/log.jsonl")" == *"Z: fake"*"last"* ]]'
 ok "dashboard reader sees the real title and status" '[ "$(python3 -c "import ast,sys;n={};exec(compile(ast.Module([f for f in ast.parse(open(sys.argv[1]).read()).body if getattr(f,\"name\",\"\")==\"kv\"],[]),\"web\",\"exec\"),n);d=n[\"kv\"](sys.argv[2]);print(d.get(\"status\"),d.get(\"title\"))" "$S/lib/web.py" "$D/$id.md")" = "open real" ]'
+# not expired, has a default, asking worker reported DONE, created long ago: STALE, never archived
+rm -f "$D"/*.md "$D"/done/*.md; mkdir -p "$T/cz/inbox"
+dec keep 2020-01-01T00:00:00+00:00 B whenever; sed -i "s/^expires_at: .*/expires_at: none/; s/^worker: .*/worker: wk/" "$D/keep.md"
+printf 'STATUS: DONE\nCHECKS: x\n' > "$T/cz/inbox/wk.md"; CLOZ_DIR=$T/cz "$S/decide.sh" sweep 2>/dev/null
+ok "stale by worker with a default is marked, not archived" '[ -f "$D/keep.md" ] && grep -q "^stale: " "$D/keep.md"'
 exit $fail

@@ -142,7 +142,7 @@ function sweep(): void {
 			continue;
 		}
 		staleByWorker(f, files);
-		archive(f);
+		if (!hasDefault) archive(f);
 	}
 	release();
 }

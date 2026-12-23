@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # decide.sh escalation + log, and the 30-case labelled evaluation (jevos mocked). Isolated CLOZ_HOME; no herdr.
 set -uo pipefail
+. "$(dirname "$0")/env.sh"
 R=$(cd "$(dirname "$0")" && pwd); S=$R/../scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; fail=0; L=$CLOZ_HOME/decisions/log.jsonl
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }

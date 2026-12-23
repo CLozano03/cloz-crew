@@ -10,7 +10,7 @@ const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
 
 /** One report through the inbox with a fake Pi; returns every message sent. */
-async function deliver(o: { tokens?: number | null; id?: string; out?: string; merged?: boolean; env?: string; conf?: string }) {
+async function deliver(o: { tokens?: number | null; id?: string; wt?: string; out?: string; merged?: boolean; env?: string; conf?: string }) {
 	const dir = mkdtempSync(join(tmpdir(), "notice-"));
 	for (const d of ["inbox", "panes", "wt", ".config/cloz"]) mkdirSync(join(dir, d), { recursive: true });
 	const saved = { ...process.env };
@@ -32,13 +32,13 @@ async function deliver(o: { tokens?: number | null; id?: string; out?: string; m
 			exec: async (_cmd: string, args: string[]) => {
 				if (args[1]?.includes("CLOZ_DIR")) return { code: 0, stdout: dir };
 				if (!args[0].endsWith("finish.sh")) return { code: 0, stdout: "" };
-				rmSync(join(dir, "wt", `${id}.env`), { force: true }); // finish.sh drops the worktree after merging
+				rmSync(join(dir, "wt", `${o.wt ?? id}.env`), { force: true }); // finish.sh drops the worktree after merging
 				return { code: 0, stdout: o.out ?? "STATUS: DONE\n" };
 			},
 			sendMessage: (m: { content: string }) => sent.push(m.content),
 		} as never);
 		await on.session_start({}, { cwd: dir, getContextUsage: () => (o.tokens === undefined ? undefined : { tokens: o.tokens }) });
-		if (o.merged !== false) writeFileSync(join(dir, "wt", `${id}.env`), "");
+		if (o.merged !== false) writeFileSync(join(dir, "wt", `${o.wt ?? id}.env`), "");
 		writeFileSync(join(dir, "inbox", `${id}.md`), "STATUS: DONE\n");
 		mock.timers.tick(4000);
 		await flush();
@@ -102,13 +102,20 @@ test("quoted ROTATE_AT in budget.conf, as the shell reads it", async () => {
 	}
 });
 
-test("no line: unknown usage, review, FAIL, BLOCKED by policy, nothing merged", async () => {
+test("no line: unknown usage, FAIL, BLOCKED by policy, nothing merged", async () => {
 	const tokens = 500_000;
 	assert.equal(await notice({ tokens: null }), undefined);
 	assert.equal(await notice({}), undefined);
-	assert.equal(await notice({ tokens, id: "01-a-review" }), undefined);
 	assert.equal(await notice({ tokens, out: "STATUS: FAIL\n" }), undefined);
 	assert.equal(await notice({ tokens, out: "STATUS: BLOCKED\n" }), undefined);
 	assert.equal(await notice({ tokens, out: "STATUS: DONE\nSTATUS: BLOCKED (policy: merge conflict)\n" }), undefined);
 	assert.equal(await notice({ tokens, merged: false }), undefined);
+});
+
+test("a review's DONE that merges its ticket gets the line", async () => {
+	assert.ok(await notice({ tokens: 90_000, id: "01-a-review", wt: "01-a" }));
+});
+
+test("a ticket named -review finds its own worktree", async () => {
+	assert.ok(await notice({ tokens: 90_000, id: "02-merge-after-review" }));
 });

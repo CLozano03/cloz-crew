@@ -197,7 +197,9 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				seen.set(id, m);
 				if (!claim(dir, id)) continue;
 				// finish.sh drops the worktree when it merges: at the worker's DONE, or at its review's DONE
-				const wtEnv = join(dir, "wt", `${id.replace(/-review$/, "")}.env`);
+				// its own first: a ticket may be named "*-review" too; a review has no worktree
+				const own = join(dir, "wt", `${id}.env`);
+				const wtEnv = existsSync(own) ? own : join(dir, "wt", `${id.replace(/-review$/, "")}.env`);
 				const hadWorktree = existsSync(wtEnv);
 				const r = await finish(id);
 				if (r.stdout.trim()) ended = true;

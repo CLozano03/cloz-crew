@@ -3,7 +3,7 @@
 One `<hazard>.rule` per hazard, read by `scripts/policy-check.sh`. Format (line based):
 - `description: <text>`
 - `level: warn` (optional): hits are printed as `warn: ...` and do not block. No level, or any other value, blocks.
-- `pattern: <ERE>` (one or more; case-insensitive `grep -Ei`; any match = hit)
+- `pattern: <ERE>` (one or more; `grep -Ei` syntax, case-insensitive; any match = hit). Evaluated in JavaScript: what would mean something else there (`\d`, `\b`, `\s`, `[[:class:]]`, backslash inside `[ ]`, lazy or `(?` forms) is rejected and blocks
 - `+ <line>` 2-4 positive examples: each must match a pattern
 - `- <line>` 2-4 counterexamples: none may match
 

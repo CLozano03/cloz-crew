@@ -75,13 +75,13 @@ function openDecisions(root: string): string[] {
 	} catch { return []; }
 }
 
-/** Has the human settled the decision finish.sh filed for this failed review report? Found by the report path in its context. "fix" and "drop" settle nothing. */
+/** Did the human accept this failed review? The decision finish.sh filed is found by the report path in its context; only an "accept" answer releases. */
 function answered(report: string): boolean {
 	const written = Math.floor((statSync(report, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) / 1000);
 	return markdownFiles(join(home, "decisions", "done")).some((f) => {
 		const t = read(f);
 		// created >= written: an answer about an earlier report at the same path does not count
-		return field(t, "status") === "answered" && !/^(fix|drop)\b/i.test(footer(t, "answer")) && t.includes(`Review report: ${report}`) && Date.parse(field(t, "created")) / 1000 >= written;
+		return field(t, "status") === "answered" && /^accept\b/i.test(footer(t, "answer")) && t.includes(`Review report: ${report}`) && Date.parse(field(t, "created")) / 1000 >= written;
 	});
 }
 

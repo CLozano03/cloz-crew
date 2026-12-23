@@ -123,7 +123,7 @@ tk 31 "None (can start immediately)"; tk 32 "31"
 rep() { printf 'STATUS: %s\n' "$2" > "$CLOZ_DIR/inbox/$1.md"; }
 st() { "$S/status.sh" "$I" --json | jq -r ".tickets[]|select(.ticket==\"$1\")|.state"; }
 ask() { "$S/decide.sh" new --from "$1-review" --title "Review of $1 reported FAIL" --ctx "Review report: $CLOZ_DIR/inbox/$1-review.md" --opt "A: a" --opt "B: b"; }
-reply() { "$S/decide.sh" answer "$1" ok >/dev/null; }
+reply() { "$S/decide.sh" answer "$1" accept >/dev/null; }
 rep 31-x DONE
 ok "DONE without review report counts"      '[ "$(st 31-x)" = DONE ] && [ "$(st 32-x)" = READY ]'
 rep 31-x-review FAIL
@@ -143,7 +143,9 @@ ok "stale open decision: still held"         '[ "$(st 31-x)" = HELD ]'
 reply "$d"
 ok "answered decision: done again"           '[ "$(st 31-x)" = DONE ] && [ "$(st 32-x)" = READY ]'
 A=$(ls -t "$CLOZ_HOME"/decisions/done/*.md | xargs grep -l '^answered_by: ' | head -1); cp -p "$A" "$T/answer.bak"
-for a in "fix: respawn a worker on the findings" "drop: abandon the ticket"; do sed -i "s/^answer: .*/answer: $a/" "$A"; ok "answered \"${a%%:*}\": still held" '[ "$(st 31-x)" = HELD ]'; done
+for a in obsolete arreglar "A: fix it" "no, fix it first" "fix: respawn a worker on the findings" fix "drop: abandon the ticket" drop; do
+  sed -i "s/^answer: .*/answer: $a/" "$A"; ok "answered \"$a\": still held" '[ "$(st 31-x)" = HELD ]'; done
+for a in accept "accept: ship as is" Accept; do sed -i "s/^answer: .*/answer: $a/" "$A"; ok "answered \"$a\": released" '[ "$(st 31-x)" = DONE ]'; done
 cp -p "$T/answer.bak" "$A"
 touch -d "+1 minute" "$CLOZ_DIR/inbox/31-x-review.md"
 ok "a newer failed review needs a new answer" '[ "$(st 31-x)" = HELD ]'

@@ -13,9 +13,9 @@
  * FAIL/BLOCKED/dead/budget run on CLOZ_MODEL_THINK (default claude-opus-5-5). Only switches inside that pair; off by default, CLOZ_MODEL_SWITCH=1 = on.
  * A merged DONE report gains one line suggesting `/corte` when the context reaches CLOZ_ROTATE_AT (default 80000).
  * `/corte` pauses delivery (event cloz:reports): the report in hand is finished, the rest wait on disk for the next session.
- * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
+ * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report; if orchs/<id> is empty (spawned outside herdr), the first session to see its report or dead pane claims it. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,13 +65,40 @@ const agentName = (dir: string, id: string): string => {
 	}
 };
 
-/** Another orchestrator pane spawned this worker (orchs/<id>, written by spawn.sh): not ours to push. No record = legacy, ours. */
-const foreign = (dir: string, id: string): boolean => {
+/** orchs/<id> (written by spawn.sh): the orchestrator pane of the worker, empty if spawned outside herdr; undefined = no record (legacy). */
+const owner = (dir: string, id: string): string | undefined => {
 	try {
-		const o = readFileSync(join(dir, "orchs", id), "utf8").trim();
-		return !!o && !!process.env.HERDR_PANE_ID && o !== process.env.HERDR_PANE_ID;
+		return readFileSync(join(dir, "orchs", id), "utf8").trim();
 	} catch {
-		return false;
+		return undefined;
+	}
+};
+/** Claim of an ownerless worker. Named after the mtime of orchs/<id>, so a respawn starts unclaimed. */
+const claimFile = (dir: string, id: string): string => join(dir, "orchs", `${id}.${mtime(join(dir, "orchs", id))}.claim`);
+
+/** Another pane spawned this worker, or claimed it: not ours to push. No record = legacy, ours. */
+const foreign = (dir: string, id: string): boolean => {
+	let o = owner(dir, id);
+	if (o === "") {
+		try {
+			o = readFileSync(claimFile(dir, id), "utf8");
+		} catch {
+			return false; // unclaimed
+		}
+	}
+	return !!o && !!process.env.HERDR_PANE_ID && o !== process.env.HERDR_PANE_ID;
+};
+
+/** Call right before delivering: false = another session took this ownerless worker first. */
+const claim = (dir: string, id: string): boolean => {
+	const pane = process.env.HERDR_PANE_ID;
+	if (!pane || owner(dir, id) !== "") return true;
+	const file = claimFile(dir, id);
+	try {
+		writeFileSync(file, pane, { flag: "wx" }); // atomic: one winner
+		return true;
+	} catch {
+		return readFileSync(file, "utf8") === pane;
 	}
 };
 
@@ -153,6 +180,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				if (!m) continue; // archived by a respawn since the listing
 				if (seen.get(id) === m) continue;
 				seen.set(id, m);
+				if (!claim(dir, id)) continue;
 				const hadWorktree = existsSync(join(dir, "wt", `${id}.env`)); // before finish.sh drops it
 				const r = await finish(id);
 				if (r.code === 0 && r.stdout.trim()) {
@@ -183,6 +211,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				const g = await pi.exec("herdr", ["agent", "get", name], { timeout: 5000 });
 				const status = g.code === 0 ? /"agent_status":"([a-z]*)"/.exec(g.stdout)?.[1] : undefined;
 				if (!status) {
+					if (!claim(dir, id)) continue;
 					const r = await finish("--dead", id);
 					if (r.stdout.trim()) await push("cloz-dead", r.stdout.trim());
 				} else if (status === "blocked" && !blocked.has(id)) {

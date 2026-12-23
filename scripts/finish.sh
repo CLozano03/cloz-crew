@@ -6,15 +6,22 @@ set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 here=$(dirname "$(readlink -f "$0")")
 trap '' PIPE
+# One finish.sh per task at a time (a worker and its review share review/<id>). -o: what we spawn does not inherit the lock.
+case ${1:-} in --dead|--nolaunch) key=${2%-review} ;; *) key=${1%-review} ;; esac
+if [ "${CLOZ_FINISH_LOCK:-}" != "$key" ]; then mkdir -p "$CLOZ_DIR/locks"
+  CLOZ_FINISH_LOCK=$key exec flock -o "$CLOZ_DIR/locks/$key" "$here/finish.sh" "$@"; fi
+unset CLOZ_FINISH_LOCK
 # Review before merge: $CLOZ_DIR/review/<id> = a DONE not merged yet. Line 1 = the reviewed commit, line 2 (only when the
-# review cannot approve it) = dead|nolaunch|rejected|conflict. wt.sh merge removes it; cloz-status reads it.
+# review cannot approve it) = dead|nolaunch|rejected|conflict|held. held = the worker's last report was not a passing DONE: no
+# older review merges, commits or re-reviews the work; only a new passing DONE (or the human) lifts it. wt.sh merge removes it; cloz-status reads it.
 say() { echo "$*" 2>/dev/null || true; } # a reader that stopped early (grep -q) must not abort the bookkeeping
 decision() { # review-id title context. Returns 1, and says why, when it could not be filed.
   local err; err=$("$here/decide.sh" new --from "$1" --title "$2" --ctx "$3" --opt "fix: respawn a worker on the findings" \
     --opt "accept: ship as is" --opt "drop: abandon the ticket" --rec fix 2>&1 >/dev/null) ||
     { say "ERROR: the decision \"$2\" could not be filed: $(echo "$err" | tail -1)"; return 1; }; }
 unmerged() { echo "Not merged (accept = cloz-wt merge $1, then cloz-wt drop $1)"; } # id
-mark() { sed -i "1!d; 1a $2" "$CLOZ_DIR/review/$1"; } # id outcome
+held() { [ "$(sed -n 2p "$CLOZ_DIR/review/$1" 2>/dev/null)" = held ]; } # id
+mark() { held "$1" || sed -i "1!d; 1a $2" "$CLOZ_DIR/review/$1"; } # id outcome
 reviewing() { sed -n 's/^Commit: //p' "$CLOZ_DIR/briefs/$1-review.md" 2>/dev/null | tail -1; } # id -> the commit its review was briefed with
 nolaunch() { # id spawn-exit: no review will run, so a human decides
   local m=""; [ ! -f "$CLOZ_DIR/review/$1" ] || { mark "$1" nolaunch; m="$(unmerged "$1"). "; }
@@ -40,6 +47,8 @@ launch_review() { # id
     mkdir -p "$CLOZ_DIR/archive"; mv "$CLOZ_DIR/inbox/$review-review.md" "$CLOZ_DIR/archive/$review-review.$(date +%s%N).md"; rm -f "$CLOZ_DIR/done/$review-review"; fi
   # The brief lives outside the repo so it cannot be a .scratch ticket: documented escape CLOZ_ANY_TICKET=1 (ticket-check.sh), this call only.
   CLOZ_ANY_TICKET=1 "${CLOZ_SPAWN_CMD:-$here/spawn.sh}" review code-review "$review-review" "$b" >/dev/null 2>&1 || rc=$?
+  if [ $rc = 0 ]; then local q; for q in "${CLOZ_HOME:-$HOME/.local/state/cloz}"/queue/*-"$review-review".json; do # launched now: a queued copy would run it twice
+    [ ! -f "$q" ] || [ "$(jq -r .ticket "$q")" != "$(readlink -f "$b")" ] || rm -f "$q"; done; fi
   if [ $rc != 0 ] && [ $rc != 4 ] && [ -f "$CLOZ_DIR/review/$review" ]; then # 4 = queued: it just waits
     if nolaunch "$review" $rc; then say "NOT MERGED: the review of $review could not be launched; decision filed (cloz-decide list)."
     else say "NOT MERGED: the review of $review could not be launched."; fi; fi; }
@@ -54,7 +63,7 @@ if [ "${1:-}" = --dead ]; then id=$2
   "$here/emit.sh" worker.dead id="$id"
   o=${id%-review}
   if [ "$o" != "$id" ] && [ -f "$CLOZ_DIR/review/$o" ]; then mark "$o" dead
-    if [ "$(reviewing "$o")" != "$(head -1 "$CLOZ_DIR/review/$o")" ]; then # it was reviewing an old commit
+    if ! held "$o" && [ "$(reviewing "$o")" != "$(head -1 "$CLOZ_DIR/review/$o")" ]; then # it was reviewing an old commit
       echo "$id: agent gone, no report; reviewing the newer commit of $o"
       sed -i '1!d' "$CLOZ_DIR/review/$o"; oroot=$(cat "$CLOZ_DIR/roots/$o" 2>/dev/null || echo "$root"); launch_review "$o"
     elif decision "$id" "Review of $o died without a report" "Review report: $CLOZ_DIR/inbox/$id.md. $(unmerged "$o")"; then
@@ -134,10 +143,13 @@ if [ -z "$why" ] && [ "$st" = DONE ] && [ -f "$CLOZ_DIR/wt/$id.env" ]; then
   else mc=0; mo=$(wt merge "$id" 2>&1) || mc=$?
     if [ $mc = 0 ]; then wt drop "$id" >/dev/null 2>&1 || true; else why=$(echo "$mo" | tail -1); fi; fi
 elif [ $wants_review = 1 ] && [ -z "$why" ] && [ "$st" = DONE ]; then review=$id; fi
+# The worker's latest word: anything but a passing DONE holds work that is in review.
+[ "$orig" != "$id" ] || [ ! -f "$CLOZ_DIR/review/$id" ] || { [ "$st" = DONE ] && [ -z "$why" ]; } || mark "$id" held
 # A review speaks only for the commit it was briefed with: a newer DONE (or, on approval, a moved branch) is reviewed again and
 # the old verdict is dropped. Approval merges that commit, not the branch.
 stale=0
 if [ "$orig" != "$id" ] && [ -f "$CLOZ_DIR/review/$orig" ] && [ -f "$CLOZ_DIR/wt/$orig.env" ]; then
+  if held "$orig"; then say "NOT MERGED: the last report of $orig is not a passing DONE; its next one gets a new review."; else
   sha=$(reviewing "$orig"); now=$(head -1 "$CLOZ_DIR/review/$orig"); ok=0; mc=0
   [ -n "$why" ] || [ "$st" != DONE ] || ok=1
   if [ $ok = 1 ] && [ -f "$CLOZ_DIR/panes/$orig" ]; then ok=0; say "NOT MERGED: worker $orig is running again; its next DONE gets a new review."
@@ -151,7 +163,7 @@ if [ "$orig" != "$id" ] && [ -f "$CLOZ_DIR/review/$orig" ] && [ -f "$CLOZ_DIR/wt
           say "NOT MERGED: $tip landed on $orig during the merge; reviewing it."; fi; fi
     else mark "$orig" conflict; mo=$(echo "$mo" | tail -1); say "STATUS: BLOCKED (policy: $mo)"
       notify_human "Worker $orig approved but not merged" "$mo" "retry: respawn with the fix" "direct: do it directly" "drop: abandon"
-      "$here/jira.sh" comment "$orig" "cloz: worker BLOCKED (policy: $mo)" >/dev/null 2>&1 || true; fi; fi
+      "$here/jira.sh" comment "$orig" "cloz: worker BLOCKED (policy: $mo)" >/dev/null 2>&1 || true; fi; fi fi
 fi
 if [ -n "$why" ]; then st=BLOCKED; echo "STATUS: BLOCKED (policy: $why)"
   [ "$orig" != "$id" ] && [ -f "$CLOZ_DIR/review/$orig" ] || # a rejected review of unmerged work files a decision below instead

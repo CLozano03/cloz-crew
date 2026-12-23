@@ -84,4 +84,33 @@ ok "only the reviewed commit is merged; the later one is reviewed" 'merged 13-h 
 tk 14-i; work 14-i; mv "$CLOZ_HOME/decisions" "$T/dec"; : > "$CLOZ_HOME/decisions"; rep 14-i-review FAIL; fin 14-i-review
 rm "$CLOZ_HOME/decisions"; mv "$T/dec" "$CLOZ_HOME/decisions"
 ok "a decision that cannot be filed is shown" 'grep -q "ERROR: the decision.*could not be filed: ." <<<"$out"'
+
+# The worker's latest word wins (flow-gates/24): a FAIL, BLOCKED or gate-rejected report holds the work whatever an older review says.
+tk 15-j; work 15-j; s1=$(git rev-parse cloz/f/15-j); : > "$SPAWNS"
+printf 'AKIA%s\n' ABCDEFGHIJKLMNOP > "$p/key.txt"; rep 15-j DONE; fin 15-j
+rep 15-j-review DONE; fin 15-j-review
+ok "DONE rejected by policy: old approval merges, commits and re-reviews nothing" '! merged 15-j && [ "$(git rev-parse cloz/f/15-j)" = "$s1" ] && [ -n "$(git -C "$p" status --porcelain)" ] && [ "$(n)" = 0 ] && [ "$(st 15-j)" = HELD ]'
+rm "$p/key.txt"; rep 15-j DONE; fin 15-j; rep 15-j-review DONE; fin 15-j-review
+ok "a later passing DONE is reviewed and merged" 'merged 15-j'
+for s in FAIL BLOCKED; do id=16-$s; tk $id; work $id; : > "$SPAWNS"; rep $id $s; fin $id; rep $id-review DONE; fin $id-review
+  ok "worker $s: old approval merges nothing" '! merged $id && [ -d "$p" ] && [ "$(n)" = 0 ] && [ "$(st $id)" = $s ]'; done
+tk 17-k; work 17-k; : > "$SPAWNS"; rep 17-k FAIL; fin 17-k; rep 17-k-review DONE; printf 'STATUS: DONE\n' > "$CLOZ_DIR/inbox/17-k-review.md"; fin 17-k-review
+rep 17-k-review DONE; fin 17-k-review
+ok "a rejected review does not lift the hold" '! merged 17-k'
+tk 18-d; work 18-d; again 18-d; rep 18-d FAIL; fin 18-d; : > "$SPAWNS"; touch -d "-5 min" "$CLOZ_DIR/panes/18-d-review"; fin --dead 18-d-review
+ok "old review of held work dies: no new review" '[ "$(n)" = 0 ] && ! merged 18-d'
+
+# A review queued once and launched directly later leaves the queue.
+tk 19-l; STUB_RC=4 work 19-l
+"$S/queue.sh" add "$PWD" review code-review 19-l-review "$CLOZ_DIR/briefs/19-l-review.md" x >/dev/null
+rep 19-l DONE; fin 19-l
+ok "direct launch removes the queued review" '[ "$("$S/queue.sh" list)" = "queue empty" ]'
+
+# Two finish.sh on one task take turns (the worker's and its review's).
+tk 20-m; work 20-m; rep 20-m-review DONE; mkdir -p "$CLOZ_DIR/locks"
+exec 7>"$CLOZ_DIR/locks/20-m"; flock 7
+timeout 3 "$S/finish.sh" 20-m-review >/dev/null 2>&1 7>&-
+ok "finish.sh waits for the other one on the same task" '! merged 20-m'
+exec 7>&-; fin 20-m-review
+ok "and runs once it is done" 'merged 20-m'
 exit $fail

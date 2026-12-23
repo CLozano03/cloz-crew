@@ -152,7 +152,7 @@ function main(argv: string[]): void {
 		if (!mark) continue;
 		const outcome = mark.split("\n")[1];
 		if (outcome === "conflict") t.state = "BLOCKED";
-		else if (pane(`${t.worker}-review`) || (!outcome && !failed(t))) t.state = "REVIEW";
+		else if (outcome !== "held" && pane(`${t.worker}-review`) || (!outcome && !failed(t))) t.state = "REVIEW";
 		else { t.state = "HELD"; t.held = outcome ? `review ${outcome}` : `review ${review(t).status}`; }
 	}
 	// Every fix down the chain: a fix of a fix settles the first ticket too.

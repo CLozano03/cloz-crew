@@ -11,7 +11,8 @@
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
  * Model per phase (lib/model-phase.ts): DONE reports run on CLOZ_MODEL_ROUTINE (default claude-sonnet-5-6); your messages,
- * FAIL/BLOCKED/dead/budget run on CLOZ_MODEL_THINK (default claude-opus-5-5). Only switches inside that pair; off by default, CLOZ_MODEL_SWITCH=1 = on.
+ * FAIL/BLOCKED/dead/budget/decisions run on CLOZ_MODEL_THINK (default claude-opus-5-6). Only switches inside that pair; on by default, CLOZ_MODEL_SWITCH=0 or
+ * /model-switch off = off. Each switch is logged as model.switched (emit.sh).
  * A merged DONE report gains one line suggesting `/corte` when the context reaches CLOZ_ROTATE_AT (default 80000).
  * `/corte` pauses delivery (event cloz:reports): the report in hand is finished, the rest wait on disk for the next session.
  * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report; if orchs/<id> is empty (spawned outside herdr), the first session to see its report or dead pane claims it. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
@@ -21,6 +22,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { clozLimit } from "../lib/cloz-limit.ts";
 import { phaseFor, target, type Trigger } from "../lib/model-phase.ts";
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
@@ -31,17 +33,8 @@ const DRAIN_EVERY_MS = 300_000; // queued spawns, when no worker ends
 const SPAWN_GRACE_MS = 90_000; // counted from the last touch of panes/<id>: spawn.sh refreshes it until the pane is ready, then starts the agent
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
-/** Context tokens from which a merged report suggests /corte: CLOZ_ROTATE_AT, else ROTATE_AT in budget.conf, else 80000; 0 = off. */
-const rotateAt = (): number => {
-	if (process.env.CLOZ_ROTATE_AT) return Number(process.env.CLOZ_ROTATE_AT) || 0;
-	try {
-		const m = /^ROTATE_AT=["']?(\d+)/m.exec(readFileSync(join(homedir(), ".config", "cloz", "budget.conf"), "utf8"));
-		if (m) return Number(m[1]);
-	} catch {
-		// no config: default
-	}
-	return 80_000;
-};
+/** Context tokens from which a merged report suggests /corte. */
+const rotateAt = (): number => clozLimit("CLOZ_ROTATE_AT", "ROTATE_AT", 80_000);
 
 const mtime = (f: string): number => {
 	try {
@@ -116,8 +109,9 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		paused = e.paused;
 		e.idle = Promise.all([scanning, draining]).then(() => undefined); // the sender waits for what is in hand
 	});
-	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-5", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-6" };
-	let switchOn = process.env.CLOZ_MODEL_SWITCH === "1";
+	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-6", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-6" };
+	let switchOn = process.env.CLOZ_MODEL_SWITCH !== "0";
+	const unavailable = new Set<string>(); // models already reported missing
 	pi.registerCommand("model-switch", {
 		description: "Toggle auto model per phase (Opus thinks, Sonnet on DONE): on | off | no arg = toggle",
 		handler: async (args, ctx) => {
@@ -129,8 +123,15 @@ export default function crewInbox(pi: ExtensionAPI): void {
 	const switchModel = async (ctx: ExtensionContext, trigger: Trigger, text?: string) => {
 		if (!switchOn || !ctx.model) return;
 		const id = target(phaseFor(trigger, text), ctx.model.id, pair, ctx.isIdle());
-		const m = id ? ctx.modelRegistry.find(ctx.model.provider, id) : undefined;
-		if (m) await pi.setModel(m);
+		if (!id) return;
+		const from = ctx.model.id;
+		const m = ctx.modelRegistry.find(ctx.model.provider, id);
+		// a throwing setModel must not drop the report being pushed
+		if (m && (await pi.setModel(m).catch(() => false))) await pi.exec("bash", [join(SCRIPTS, "emit.sh"), "model.switched", `from=${from}`, `to=${id}`, `trigger=${trigger}`], { cwd: ctx.cwd, timeout: 5000 });
+		else if (!unavailable.has(id)) {
+			unavailable.add(id);
+			ctx.ui.notify(`model switch: ${id} is not available, keeping ${from}`, "warning");
+		}
 	};
 	pi.on("input", async (event, ctx) => {
 		if (event.source !== "extension") await switchModel(ctx, "human");
@@ -187,11 +188,13 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				if (seen.get(id) === m) continue;
 				seen.set(id, m);
 				if (!claim(dir, id)) continue;
-				const hadWorktree = existsSync(join(dir, "wt", `${id}.env`)); // before finish.sh drops it
+				// finish.sh drops the worktree when it merges: at the worker's DONE, or at its review's DONE
+				const wtEnv = join(dir, "wt", `${id.replace(/-review$/, "")}.env`);
+				const hadWorktree = existsSync(wtEnv);
 				const r = await finish(id);
 				if (r.stdout.trim()) ended = true;
 				if (r.code === 0 && r.stdout.trim()) {
-					const merged = hadWorktree && !id.endsWith("-review") && /^STATUS: *DONE/m.test(r.stdout) && !/^STATUS: *BLOCKED/m.test(r.stdout);
+					const merged = hadWorktree && !existsSync(wtEnv) && /^STATUS: *DONE/m.test(r.stdout) && !/^STATUS: *BLOCKED/m.test(r.stdout);
 					await push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}${merged ? cutNotice() : ""}`);
 				}
 				// never swallow a failed finish: the pane stays open and nobody hears of the report

@@ -48,15 +48,24 @@ case "${1:-list}" in
         old+=("$id"); continue; fi
       failed=$(jq -r '.fail_dec // empty' "$f")
       [ $auto = 0 ] || [ -z "$failed" ] || continue # waits for its answer: no retry loop
-      any=$(jq -r '.any // empty' "$f")
+      any=$(jq -r '.any // empty' "$f"); t=$(jq -r .ticket "$f"); review=0
+      case "$id $t" in *-review\ */briefs/*-review.md) review=1 any=1;; esac # finish.sh's review brief is not a .scratch ticket
+      # finish.sh launches and drops queued reviews under its task lock: hold it, so a review is never launched twice
+      if [ $review = 1 ]; then k=${id%-review}; mkdir -p "${t%/briefs/*}/locks"; exec 8>"${t%/briefs/*}/locks/$k"; flock 8; [ -f "$f" ] || { exec 8>&-; continue; }; fi
       set +e; out=$(cd "$root" && CLOZ_NO_QUEUE=1 CLOZ_ANY_TICKET=${any:-${CLOZ_ANY_TICKET:-0}} "${CLOZ_SPAWN_CMD:-$here/spawn.sh}" \
-        "$(jq -r .role "$f")" "$(jq -r .skill "$f")" "$id" "$(jq -r .ticket "$f")" 2>&1 9>&-); rc=$?; set -e
+        "$(jq -r .role "$f")" "$(jq -r .skill "$f")" "$id" "$(jq -r .ticket "$f")" 2>&1 8>&- 9>&-); rc=$?; set -e
       case $rc in
         0) rm -f "$f"; n=$((n+1)); launched+=("$id"); say "launched $id" ;;
         3|5) say "stop: still blocked ($(echo "$out" | tail -1))"; break ;;
         *) say "failed $id (kept in queue): $(echo "$out" | tail -1)"
-          [ -n "$failed" ] || ask fail_dec "Queued $id failed to launch: $(echo "$out" | tail -1 | cut -c1-150)" "retry: try to launch it again" ;;
+          # a review nobody launches would hold its work in silence: finish.sh asks the human, and it leaves the queue once asked
+          if [ $review = 1 ]; then
+            if why=$(cd "$root" && CLOZ_FINISH_LOCK=$k CLOZ_ORCH_DIR=${t%/briefs/*} "$here/finish.sh" --nolaunch "$id" $rc 2>&1 8>&- 9>&-); then
+              rm -f "$f"; filed+=("$id"); say "decision filed for $id, removed from the queue (cloz-decide list)"
+            else say "$why"; fi
+          else [ -n "$failed" ] || ask fail_dec "Queued $id failed to launch: $(echo "$out" | tail -1 | cut -c1-150)" "retry: try to launch it again"; fi ;;
       esac
+      exec 8>&-
     done
     list() { local IFS=,; local s="$*"; echo "${s//,/, }"; }
     if [ $auto = 0 ]; then

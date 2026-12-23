@@ -23,3 +23,8 @@ test("switches only within the pair and only on change", () => {
 	assert.equal(target("routine", "haiku", pair, true), undefined); // manual /model choice wins
 });
 test("never downgrades a running turn", () => assert.equal(target("routine", "opus", pair, false), undefined));
+test("a report without STATUS: DONE, or with a filed decision, thinks", () => {
+	assert.equal(phaseFor("cloz-report", "Worker 01 reported but finish.sh failed (exit 1)"), "think");
+	assert.equal(phaseFor("cloz-report", "STATUS: DONE\ndecision filed: 12"), "think");
+	assert.equal(phaseFor("cloz-heartbeat"), "think");
+});

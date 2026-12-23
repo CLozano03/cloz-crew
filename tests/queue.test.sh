@@ -50,4 +50,10 @@ ok "answer remove on a failure: removed" '! queued bad && [ "$(ids)" = "bad " ]'
 
 reset; CLOZ_ANY_TICKET=1 add r1-review; drain --auto
 ok "queued review keeps its ticket-gate escape" 'grep -qx "r1-review a 1" "$SPAWNS"'
+
+# finish.sh launches reviews under a per-task lock and drops the queued copy: the drain must wait for it, then see it gone
+reset; O=$T/orch; mkdir -p "$O/briefs" "$O/locks"; : > "$O/briefs/r2-review.md"
+"$S/queue.sh" add "$T/a" review code-review r2-review "$O/briefs/r2-review.md" blocked >/dev/null
+( flock 8; sleep 1; rm -f "$Q"/*-r2-review.json ) 8>"$O/locks/r2" & sleep 0.2; drain --auto; wait
+ok "a review being launched by finish.sh is not launched again" '[ -z "$(ids)" ] && [ -z "$out" ]'
 exit $fail

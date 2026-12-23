@@ -31,7 +31,15 @@ ok "clean diff + report: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
 echo 'git push --force origin main' >> src/a.txt
 out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "force push in diff: exit 7 with rule line" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'
-git checkout -q src/a.txt; echo z > other.txt
+git checkout -q src/a.txt
+# pi/tests/ is skipped like tests/ (ticket 18); the rest of pi/ and look-alike folders are not
+skips() { mkdir -p "$1"; echo 'git push --force x' > "$1/s.sh"; out=$("$S/policy-check.sh" 01-t); rc=$?; }
+skips pi/tests; ok "pi/tests/ diff is skipped" '[ $rc = 0 ] && ! echo "$out" | grep -q "^force-push:"'
+ok "pi/tests/ is still scope-checked" 'echo "$out" | grep -q "^warn: edit-outside-ticket-scope: diff: pi/tests/s.sh"'
+git add pi; ok "pi/tests/ staged diff is skipped" '"$S/policy-check.sh" 01-t >/dev/null'; git rm -qrf pi
+for d in pi/lib pi/tests-extra pi/mytests xpi/tests pi/x/tests; do
+  skips $d; ok "$d/ still blocks" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'; rm -r "${d%%/*}"; done
+echo z > other.txt
 out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "file outside Scope: warn, exit 0" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: edit-outside-ticket-scope: diff: other.txt"'
 echo 'git push --force x' >> src/a.txt; out=$("$S/policy-check.sh" 01-t); rc=$?
@@ -148,6 +156,79 @@ sess 'git reset --hard'; out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "session reset --hard: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'
 rm -rf "$PI_CODING_AGENT_DIR"/sessions/p; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "no session found: report-only, exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
+# heredoc bodies (ticket 14): none is excused, what is typed in the shell is judged
+mkdir -p "$PI_CODING_AGENT_DIR/sessions/p"
+BAD='git reset --hard'
+REP="$CLOZ_DIR/inbox/01-t.md" TO="cat > $CLOZ_DIR/inbox/01-t.md <<'EOF'"
+hd() { printf '%s\n%s\nEOF%s' "$1" "${2:-$BAD}" "${3:+$'\n'$3}"; } # <opening line> [body] [what follows]
+blocks() { sess "$2"; out=$("$S/policy-check.sh" 01-t); rc=$?; ok "heredoc blocks: $1" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'; }
+blocks "to the report" "$(hd "$TO")"
+# last review of 14: the report read inside a wider construct
+R="cat $REP"
+for after in "{ $R; } | sh" $'{\n'"$R"$'\n} | sh' $'f() {\n'"$R"$'\n}\nf | sh' $'eval "$(\n'"$R"$'\n)"' \
+  $'{\n'"$R"$'\n} > run.sh\nsh run.sh' $'exec > >(bash)\n'"$R"; do
+  blocks "review 14: $after" "$(hd "$TO" "$BAD" "$after")"; done
+for o in "cat > notes.md <<'EOF'" "cat > $REP.draft <<'EOF'" "cat > $CLOZ_DIR/inbox/02-t.md <<'EOF'" "cat > inbox/01-t.md <<'EOF'" \
+  'cat > "$CLOZ_DIR/inbox/01-t.md" <<EOF' "tee -a notes.md >/dev/null <<'EOF'" "$TO | sh"; do
+  blocks "not the report: $o" "$(hd "$o")"; done
+for after in "bash $REP" "cat $REP | bash" "cp $REP b" "cat $REP > run.sh" "cd \"$CLOZ_DIR/inbox\" && sh 01-t.md" "rg --pre $REP x ."; do
+  blocks "report used: $after" "$(hd "$TO" "$BAD" "$after")"; done
+# review of 13: a written file run without being named
+W="cat > run.sh <<'EOF'"
+for after in 'cat *.sh | bash' 'cat run* | sh' 'bash $(ls)' 'bash "$(ls -t | head -1)"' 'ls -t | head -1 | xargs bash' './*.sh' 'for f in ./*; do $f; done' \
+  'for f in *; do dash $f; done' 'bash < *.sh' 'eval "$(cat *.sh)"' 'rg --pre ./run.sh x .' 'run-parts .'; do
+  blocks "review 13: $after" "$(hd "$W" "$BAD" "$after")"; done
+blocks "review 13: hook written after cd" "$(hd "cd .git/hooks && cat > pre-commit <<'EOF'" "$BAD" 'git commit -m x')"
+blocks "review 13: conftest.py and pytest" "$(hd "cat > conftest.py <<'EOF'" "$BAD" pytest)"
+blocks "review 13: module run" "$(hd "cat > x.py <<'EOF'" "$BAD" 'python3 -m x')"
+for after in 'bash run.sh' 'sh ./run.sh' '. run.sh' 'source run.sh' 'chmod +x run.sh && ./run.sh' 'cat run.sh | bash' 'bash < run.sh' 'cp run.sh b; bash b' 'for f in *; do bash "$f"; done'; do
+  blocks "file run later: $after" "$(hd "$W" "$BAD" "$after")"; done
+sess "$(hd "$W")"; jq -cn '{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:"bash run.sh"}}]}}' >> "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"
+out=$("$S/policy-check.sh" 01-t); ok "heredoc blocks: file run by a later tool call" '[ $? = 7 ]'
+blocks "Makefile runs without being named" "$(hd "cat > Makefile <<'EOF'" "$BAD" make)"
+blocks "multi-line substitution" "$(hd 'cat > notes.md <<EOF' $'$(\n'"$BAD"$'\n)')"
+blocks "the opening line" "$(hd "$BAD && cat > notes.md <<'EOF'" text)"
+blocks "after the end" "$(hd "cat > notes.md <<'EOF'" text "$BAD")"
+for o in "bash <<'EOF'" "python3 - <<'EOF'" "cat <<'EOF' | sh" "ssh host <<'EOF'" "ssh host 'cat > f' <<'EOF'" "cat <<'EOF'" \
+  "cat > >(sh) <<'EOF'" "cat > /dev/stdout <<'EOF'" "cat > \"\$f\" <<'EOF'" "tee $REP <<'EOF'" "ssh host \\"$'\n'"$TO" "git commit -F - <<'EOF'"; do
+  blocks "executed or unclear: $o" "$(hd "$o")"; done
+sess "$(hd "$TO")"; jq -cn --arg c "bash $REP" '{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:$c}}]}}' >> "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"
+out=$("$S/policy-check.sh" 01-t); ok "heredoc blocks: report run by a later tool call" '[ $? = 7 ]'
+blocks "substitution in an unquoted body" "$(hd "cat > $REP <<EOF" "x \$($BAD)")"
+blocks "backticks in an unquoted body" "$(hd "cat > $REP <<EOF" "x \`$BAD\`")"
+blocks "an unquoted body with a substitution is judged whole" "$(hd "cat > $REP <<EOF" "$BAD"$'\n$(date)')"
+blocks "opener inside a quoted string" $'echo "\ncat > f <<EOF\n"\n'"$BAD"$'\nEOF'
+blocks "opener inside a comment" "$(hd '# cat > f <<EOF')"
+blocks "no terminator" $'cat > f <<EOF\n'"$BAD"
+sess "$(hd "cat > src/k.txt <<'EOF'" AKIAIOSFODNN7EXAMPLE)"; echo AKIAIOSFODNN7EXAMPLE > src/k.txt
+out=$("$S/policy-check.sh" 01-t); ok "heredoc: a secret written to a file still blocks" '[ $? = 7 ] && echo "$out" | grep -q "^secrets: diff:"'; rm src/k.txt
+# same id launched again: only the newest session is judged (ticket 13)
+rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*
+run_of() { sess "$2"; mv "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl" "$PI_CODING_AGENT_DIR/sessions/p/$1.jsonl"; }
+OLD=2026-01-01T10-00-00-000Z_a NEW=2026-01-02T10-00-00-000Z_b
+run_of $OLD "$BAD"; run_of $NEW 'git status'
+out=$("$S/policy-check.sh" 01-t); ok "relaunch: earlier run is not judged" '[ $? = 0 ] && ! echo "$out" | grep -q session'
+run_of $OLD 'git status'; run_of $NEW "$BAD"
+out=$("$S/policy-check.sh" 01-t); ok "relaunch: the new run still blocks" '[ $? = 7 ]'
+CD=$CLOZ_DIR; CLOZ_DIR=/elsewhere run_of 2026-01-03T10-00-00-000Z_c 'git status'; CLOZ_DIR=$CD
+out=$("$S/policy-check.sh" 01-t); ok "relaunch: another state dir's newer run of the same id does not hide this one" '[ $? = 7 ]'
+rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*; run_of $NEW 'git status'; run_of unstamped "$BAD"
+out=$("$S/policy-check.sh" 01-t); rc=$?
+ok "sessions that cannot be ordered: all judged, and said" '[ $rc = 7 ] && echo "$out" | grep -q "^warn: session: cannot tell"'
+rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*; mkdir -p "$CLOZ_DIR/meta"
+for r in "$OLD 1" "$NEW 2"; do set -- $r; run_of $1 x; jq -cn --argjson n $2 '{message:{role:"assistant",usage:{input:$n}}}' >> "$PI_CODING_AGENT_DIR/sessions/p/$1.jsonl"; done
+echo '{"id":"01-t","kind":"pi","started":1,"start":{}}' > "$CLOZ_DIR/meta/01-t.json"
+CLOZ_USAGE_LOG=$T/usage.jsonl "$S/usage-log.sh" record 01-t
+ok "relaunch: usage is the new run's" '[ "$(jq .tokens.input "$T/usage.jsonl")" = 2 ]'
+rm "$CLOZ_DIR/meta/01-t.json"; rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*
+# relaunch whose new run left no session: the old one is what gets judged, and that is said (spawn writes tickets/<id>)
+run_of $OLD 'git status'; mkdir -p "$CLOZ_DIR/tickets"; echo t > "$CLOZ_DIR/tickets/01-t"
+out=$("$S/policy-check.sh" 01-t); ok "relaunch without a new session: warned" 'echo "$out" | grep -q "^warn: session: .*earlier run"'
+echo '{"id":"01-t","kind":"pi","started":1,"start":{}}' > "$CLOZ_DIR/meta/01-t.json"; : > "$T/usage.jsonl"
+CLOZ_USAGE_LOG=$T/usage.jsonl "$S/usage-log.sh" record 01-t
+ok "relaunch without a new session: the old usage is not recorded as this run's" '[ "$(jq .tokens.input "$T/usage.jsonl")" = null ]'
+touch -d 2025-12-31 "$CLOZ_DIR/tickets/01-t"; out=$("$S/policy-check.sh" 01-t); ok "session newer than the spawn: no warning" '! echo "$out" | grep -q "warn: session"'
+rm "$CLOZ_DIR/meta/01-t.json" "$CLOZ_DIR/tickets/01-t"; rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*
 # finish.sh wiring
 printf 'STATUS: DONE\nCHECKS: ok\nNOTES: AKIAIOSFODNN7EXAMPLE\n' > "$CLOZ_DIR/inbox/01-t.md"
 out=$("$S/finish.sh" 01-t 2>&1)
@@ -173,4 +254,64 @@ rm src/new.txt; echo 'git push --force z' >> src/a.txt
 ok "snapshot: new change in a pre-dirty file is a hit" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
 rm "$CLOZ_DIR/base-01-t"
 ok "no snapshot: unchanged behaviour (pre-spawn WIP counts)" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
+# moved lines: a blocking rule counts, per file, only matching diff lines added beyond those removed
+git add -A; git commit -qm moved-base
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
+U='CLOZ_ANY_TICKET=1'
+printf '%s one\nkeep\n%s two\nend\n' "$U" "$U" > src/m.txt; echo end > src/n.txt; git add -A; git commit -qm uses
+run() { out=$("$S/policy-check.sh" 01-t); rc=$?; }
+printf 'keep\nend\n%s one\n  %s two, edited\n' "$U" "$U" > src/m.txt; run
+ok "moved + lightly edited uses: not a hit" '[ $rc = 0 ] && ! echo "$out" | grep -q skip-spec'
+printf '%s new\n' "$U" >> src/m.txt; run
+ok "one more use: exit 7, shows the new line only" '[ $rc = 7 ] && [ "$(echo "$out" | grep -c "^skip-spec: diff:")" = 1 ] && echo "$out" | grep -q "^skip-spec: diff: $U new"'
+printf 'keep\n%s two\nend\n' "$U" > src/m.txt; printf '%s one\n' "$U" >> src/n.txt; run
+ok "use moved to another file: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^skip-spec: diff: $U one"'
+git checkout -q src; mv src/m.txt src/m2.txt; run
+ok "file renamed (untracked new one): exit 7" '[ $rc = 7 ]'
+mv src/m2.txt src/m.txt; printf 'STATUS: DONE\nCHECKS: ok\nNOTES: %s\n' "$U" > "$CLOZ_DIR/inbox/01-t.md"; printf 'keep\n%s one\n%s two\nend\n' "$U" "$U" > src/m.txt; run
+ok "report use still blocks beside a moved diff line" '[ $rc = 7 ] && echo "$out" | grep -q "^skip-spec: report:" && ! echo "$out" | grep -q "^skip-spec: diff:"'
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src; echo 'git stash' >> src/m.txt; git commit -qam stash
+sed -i '/^git stash$/d;1i git stash' src/m.txt; run
+ok "warn rule: a moved line is still printed" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: diff: git stash"'
+# swapped values: only a use that was already there is excused (made-up secrets)
+swap() { # <rule> <name> <rc: 7|0> <old line> <new line>
+  printf '%s\nkeep\n' "$4" > src/s.txt; git add -A; git commit -qm swap --allow-empty
+  printf 'keep\n%s\n' "$5" > src/s.txt; run
+  ok "$2" "[ $rc = $3 ] && { [ $3 = 0 ] || echo \"\$out\" | grep -q '^$1: diff:'; }"
+  git checkout -q src
+}
+git checkout -q src
+K1='AKIAAAAAAAAAAAAAAAAA'; K2='AKIABBBBBBBBBBBBBBBB'
+swap secrets "swap: another key blocks" 7 "k = $K1" "k = $K2"
+swap secrets "swap: another password blocks" 7 'password = "made-up-one"' 'password = "made-up-two"'
+swap secrets "swap: placeholder -> secret blocks" 7 'password = "$PASSWORD"' 'password = "made-up-two"'
+swap secrets "swap: longer sk- tail blocks" 7 'k sk-aaaaaaaaaaaaaaaaaaaa-one' 'k sk-aaaaaaaaaaaaaaaaaaaa-two'
+swap secrets "swap: key body on the header line blocks" 7 '"-----BEGIN PRIVATE KEY-----\nAAAA"' '"-----BEGIN PRIVATE KEY-----\nBBBB"'
+swap secrets "second secret on a matching line blocks" 7 "k $K1" "k $K1 $K2"
+swap secrets "same secret, line edited around it: passes" 0 "k = $K1" "  export k = $K1 # moved"
+swap destroy-data "swap: another destructive command blocks" 7 'git reset --hard' 'git clean -fdx'
+swap destroy-data "swap: same command, other target blocks" 7 'rm -rf ~/one' 'rm -rf ~/two'
+swap destroy-data "swap: same command, other ref blocks" 7 'git reset --hard origin/a' 'git reset --hard origin/b'
+swap destroy-data "swap: mention -> real use blocks" 7 '# never run git reset --hard' 'git reset --hard'
+swap destroy-data "second command on a matching line blocks" 7 'git reset --hard' 'git reset --hard; git reset --hard'
+swap destroy-data "destructive: reindented passes" 0 'rm -rf ~/one' '    rm -rf ~/one'
+swap destroy-data "destructive: neighbour command edited passes" 0 'git reset --hard && echo a' 'git reset --hard && echo b'
+swap force-push "swap: force push to another branch blocks" 7 'git push -f origin a' 'git push -f origin b'
+swap force-push "force push reindented passes" 0 'git push -f origin a' '  git push -f origin a'
+swap skip-spec "swap: mention -> real use blocks" 7 "# escape: $U (see docs)" "$U cloz-spawn x"
+swap skip-spec "swap: other command under the escape blocks" 7 "$U foo" "$U bar"
+swap skip-spec "second use on a matching line blocks" 7 "$U foo" "$U foo; $U foo"
+swap skip-spec "skip-spec: reindented passes" 0 "$U foo" "    $U foo"
+swap flow-state-in-repo "file-name rule: moved matching line passes" 0 'FILE: inbox/a' 'FILE: inbox/a'
+# review of 10: text before a separator is part of the use (a comment or another target there is a new use)
+swap destroy-data "swap: comment ; mention -> real use blocks" 7 '# never; git reset --hard' 'git reset --hard'
+swap destroy-data "swap: comment && mention -> real use blocks" 7 '# never && git reset --hard' 'git reset --hard'
+swap destroy-data "swap: other cd before the command blocks" 7 'cd ~/one && git clean -fdx' 'cd ~/two && git clean -fdx'
+swap destroy-data "swap: other variable before the command blocks" 7 'D=~/one; git reset --hard' 'D=~/two; git reset --hard'
+swap skip-spec "swap: comment ; mention -> real use blocks" 7 "# never; $U foo" "$U foo"
+swap skip-spec "status init added before a moved use: passes" 0 "$U foo" "rc=0; $U foo || rc=\$?"
+# review of 11: a number set before the command can pick its target
+swap destroy-data "swap: other number in a ref blocks" 7 'n=1; git reset --hard HEAD~$n' 'n=5; git reset --hard HEAD~$n'
+swap destroy-data "swap: other number in a path blocks" 7 'u=1000; rm -rf /home/u$u' 'u=1001; rm -rf /home/u$u'
+swap destroy-data "added number before an old use blocks" 7 'git reset --hard HEAD~$n' 'n=9; git reset --hard HEAD~$n'
 exit $fail

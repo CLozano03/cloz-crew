@@ -73,7 +73,7 @@ Routing by `STATUS` in the worker report:
 |---|---|
 | `DONE` | Start the next ticket whose blockers are done |
 | `FAIL` | Read only NOTES, `cloz-send <id> "<path or line>"` with a hint, `cloz-await` again (steering: [STEERING.md](STEERING.md)) |
-| `FAIL` from an automatic review | Nothing: `cloz-finish` starts one fix worker by itself. If the fix's review also fails, or the fix cannot start, you get a decision. Details: [REFERENCE.md](REFERENCE.md#state-and-files) |
+| `FAIL` from an automatic review | Unmerged work: you get a decision. Work with no worktree: `cloz-finish` starts one fix worker by itself, and you get a decision if that fails. Details: [REFERENCE.md](REFERENCE.md#state-and-files) |
 | `BLOCKED` | Decisions round trip (section 4) |
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).
@@ -179,6 +179,24 @@ Round trip:
 
 The inbox is global: decisions from every project and agent land in one list.
 
+### Orchestrator model per phase
+
+On by default in the pi orchestrator (`pi/extensions/crew-inbox.ts`), only with herdr; workers are never affected.
+
+- `claude-opus-5-6` (`CLOZ_MODEL_THINK`): your messages, FAIL, BLOCKED, dead workers, budget notices and filed decisions.
+- `claude-sonnet-5-6` (`CLOZ_MODEL_ROUTINE`): DONE reports with nothing to decide.
+
+A model outside the pair (your `/model` choice) is left alone, and a running turn is never downgraded. If the wanted model is not available the session keeps its model and says so once. Turn it off with `CLOZ_MODEL_SWITCH=0` or `/model-switch off`. Each switch is logged in `events.jsonl` as `model.switched` (time, from, to, trigger; no message text).
+
+### Notice to delegate
+
+The pi orchestrator gets a short notice asking it to delegate the next block (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
+
+- 20 own tool calls in a row (read, search, run, edit; cloz commands and question forms do not count). Restarts when a worker is spawned or queued (`--queue`, `--help` and a drain that launches nothing do not count), a `bg_delegate` is launched, or you write. `DELEGATE_AFTER` / `CLOZ_DELEGATE_AFTER`.
+- Context at 80000 tokens or more, once until it falls below again. Unknown size never triggers it. `DELEGATE_CONTEXT` / `CLOZ_DELEGATE_CONTEXT`.
+
+Set the limits in `~/.config/cloz/budget.conf` (the env var wins); 0 turns one off. Each notice is logged in `events.jsonl` as `delegate.notice` with `reason`, `n` and `delegated` (1 if a delegation followed within 5 tool calls).
+
 ## 5. Budget, quotas, queue, live usage
 
 Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.config/cloz/budget.conf`. Key names and formats: [REFERENCE.md](REFERENCE.md#commands).
@@ -230,14 +248,15 @@ Siguiente: esperar 03
 |---|---|---|
 | `Estado:` | Done/total, then a count and the ticket numbers per non-done state | always |
 | `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED, or HELD with no fix in progress | only if something needs the human |
-| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <fix>`, else "need your answer" | always |
+| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <tickets>`, else "need your answer" | always |
 
 Ticket states:
 
 | State | How it is derived |
 |---|---|
 | `DONE` / `FAIL` / `BLOCKED` | `STATUS:` line of `$CLOZ_DIR/inbox/<id>.md` |
-| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn). Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`, or a fix of that fix) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's) with an answer starting with `accept`; `fix`, `drop`, `obsolete`, free text and an archived or stale unanswered decision release nothing. `--detail` and `--json` (`held`) give the reason |
+| `REVIEW` | Reported `DONE`, not merged yet (`$CLOZ_DIR/review/<id>`): waiting for its review. Not counted as done, does not free dependents |
+| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn), or the review of unmerged work died or was not launched. Unmerged work stays `HELD` until it is merged (`cloz-wt merge <id>`), whatever the answer. Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`, or a fix of that fix) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's) with an answer starting with `accept`; `fix`, `drop`, `obsolete`, free text and an archived or stale unanswered decision release nothing. `--detail` and `--json` (`held`) give the reason |
 | `RUNNING` | Pane recorded in `$CLOZ_DIR/panes/<id>` and no report yet (a report without a valid `STATUS:` also counts as running) |
 | `DEAD` | Pane recorded but `herdr agent get <id>` fails (only checked inside herdr) |
 | `QUEUED` | Waiting in `$S/queue/` for this project (budget or quota block) |

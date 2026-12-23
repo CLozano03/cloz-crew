@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
+import { confirmDialog, describeDeletion, explain } from "../lib/confirm-delete.ts";
 import { sameFile } from "../lib/corte.ts";
 import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
@@ -91,7 +92,13 @@ export default function guard(pi: ExtensionAPI): void {
 		if (!ctx.hasUI) return { block: true, reason: `Blocked without a human to confirm. ${what}` };
 		pi.events.emit("cloz:confirm:blocked", { active: true, label: "Confirm destructive action" }); // herdr sidebar icon
 		try {
-			return (await ctx.ui.confirm("Confirm", what)) ? undefined : { block: true, reason: "Blocked by the user." };
+			let ok: boolean | undefined;
+			if (event.toolName === "bash" && ctx.mode === "tui") { // a destructive command: the explained dialog
+				const command = String(input.command);
+				const dialog = confirmDialog(command, describeDeletion(command, ctx.cwd), (signal) => explain(ctx, command, signal));
+				ok = await ctx.ui.custom<boolean>(dialog, { blocked: { kind: "permission", message: "Confirmar borrado" } });
+			} else ok = await ctx.ui.confirm("Confirm", what);
+			return ok === true ? undefined : { block: true, reason: "Blocked by the user." };
 		} finally {
 			pi.events.emit("cloz:confirm:blocked", { active: false });
 		}

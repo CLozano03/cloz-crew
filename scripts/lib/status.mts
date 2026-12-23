@@ -146,6 +146,15 @@ function main(argv: string[]): void {
 		return { path, status: mine ? reportStatus(read(path)) : "" };
 	};
 	const failed = (t: Ticket) => ["FAIL", "BLOCKED"].includes(review(t).status);
+	// DONE but not merged (finish.sh keeps review/<worker> until its review approves): never counts as done.
+	for (const t of all) {
+		const mark = t.state === "DONE" ? read(join(clozDir, "review", t.worker)) : "";
+		if (!mark) continue;
+		const outcome = mark.split("\n")[1];
+		if (outcome === "conflict") t.state = "BLOCKED";
+		else if (outcome !== "held" && pane(`${t.worker}-review`) || (!outcome && !failed(t))) t.state = "REVIEW";
+		else { t.state = "HELD"; t.held = outcome ? `review ${outcome}` : `review ${review(t).status}`; }
+	}
 	// Every fix down the chain: a fix of a fix settles the first ticket too.
 	const fixes = (t: Ticket): Ticket[] => {
 		const chain = [t];
@@ -156,12 +165,14 @@ function main(argv: string[]): void {
 		(f.state === "DONE" && review(f).status === "DONE") || (failed(f) && answered(review(f).path)));
 	const held = all.filter((t) => t.state === "DONE" && failed(t) && !cleared(t));
 	for (const t of held) { t.state = "HELD"; t.held = `review ${review(t).status}`; }
+	held.push(...all.filter((t) => t.state === "HELD" && !held.includes(t)));
 	// A fix that reported DONE is still in progress while its report is being handled or its review runs.
 	const reviewing = all.filter((f) => {
 		const id = `${f.worker}-review`;
 		return (f.state === "DONE" && !review(f).status && (pane(f.worker) || pane(id) || queued.some((q) => q.id === id && q.root === root)))
 			&& held.some((t) => fixes(t).includes(f));
 	});
+	reviewing.push(...all.filter((t) => t.state === "REVIEW"));
 	// No worker yet: READY when every blocker is DONE (blockers that match no ticket are ignored), else WAITING.
 	// One pass is enough: READY/WAITING are never DONE, so one ticket's outcome cannot flip another's.
 	for (const t of all) {
@@ -188,7 +199,7 @@ function main(argv: string[]): void {
 		return void console.log(`open decisions: ${ndec} (${nurg} urgent)`);
 	}
 	const parts = [`${done}/${total} listos`];
-	for (const [state, label] of [["RUNNING", "en curso"], ["FAIL", "fallidos"], ["BLOCKED", "bloqueados (worker)"], ["HELD", "con review fallida"], ["DEAD", "muertos sin reporte"], ["QUEUED", "en cola"], ["WAITING", "esperando"]]) {
+	for (const [state, label] of [["RUNNING", "en curso"], ["FAIL", "fallidos"], ["BLOCKED", "bloqueados (worker)"], ["HELD", "con review fallida"], ["REVIEW", "en revisión"], ["DEAD", "muertos sin reporte"], ["QUEUED", "en cola"], ["WAITING", "esperando"]]) {
 		const n = ids(state);
 		if (n.length) parts.push(`${n.length} ${label} (${n.join(", ")})`);
 	}

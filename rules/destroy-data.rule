@@ -1,5 +1,5 @@
 description: destructive commands (recursive delete of home/system paths, drop table, hard reset, forced clean)
-pattern: rm -[a-z]*r[a-z]* +(/(home|etc|usr|var|root)|~|\$HOME|/ |/\*)
+pattern: rm -[a-qs-z]*r[a-z]* +(/(home|etc|usr|var|root)|~|\$HOME|/ |/\*)
 pattern: drop (table|database)
 pattern: git reset --hard
 pattern: git clean -[a-z]*f

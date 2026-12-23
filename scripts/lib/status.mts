@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFil
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { inScope, rankedRow } from "./decision-list.mts";
-import { localeSort, markdownFiles, read, reportStatus } from "./state.mts";
+import { field, footer, localeSort, markdownFiles, read, reportStatus } from "./state.mts";
 
 const lib = import.meta.dirname;
 const home = process.env.CLOZ_HOME || join(homedir(), ".local/state/cloz");
@@ -24,7 +24,7 @@ function bash(program: string, args: string[]): string[] {
 const size = (path: string) => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-interface Ticket { name: string; nn: string; file: string; blockers: string[]; state: string; worker: string }
+interface Ticket { name: string; nn: string; file: string; blockers: string[]; state: string; worker: string; held?: string }
 
 function tickets(dir: string): Ticket[] {
 	let names: string[] = [];
@@ -75,6 +75,22 @@ function openDecisions(root: string): string[] {
 	} catch { return []; }
 }
 
+/** Did the human accept this failed review? The decision finish.sh filed is found by the report path in its context; only an "accept" answer releases. */
+function answered(report: string): boolean {
+	const written = Math.floor((statSync(report, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) / 1000);
+	return markdownFiles(join(home, "decisions", "done")).some((f) => {
+		const t = read(f);
+		// created >= written: an answer about an earlier report at the same path does not count
+		return field(t, "status") === "answered" && /^accept\b/i.test(footer(t, "answer")) && t.includes(`Review report: ${report}`) && Date.parse(field(t, "created")) / 1000 >= written;
+	});
+}
+
+/** The ticket file a fix ticket names in `Fix-of:`, resolved; "" when it is not one. */
+function fixOf(t: Ticket): string {
+	const path = /^Fix-of: *(.+)$/m.exec(read(t.file))?.[1];
+	try { return path ? realpathSync(path.trim()) : ""; } catch { return ""; }
+}
+
 /** The worker's latest progress line (cloz-progress). */
 const lastLine = (clozDir: string, id: string) => read(join(clozDir, "log", `${id}.log`)).replace(/\n$/, "").split("\n").at(-1)!;
 
@@ -101,6 +117,7 @@ function main(argv: string[]): void {
 			if (id !== t.name && size(report(id)) > 0) queries.push(ownsQuery(id, t.file, report(id)));
 			if (id !== t.name && pane(id)) queries.push(ownsQuery(id, t.file));
 			if (herdr && pane(id)) queries.push(goneQuery(id));
+			if (id !== t.name && size(report(`${id}-review`)) > 0) queries.push(ownsQuery(id, t.file, report(`${id}-review`)));
 		}
 		if (mode === "json") queries.push(agentQuery(t));
 	}
@@ -122,11 +139,36 @@ function main(argv: string[]): void {
 	};
 	const byNumber = new Map<string, Ticket>();
 	for (const t of all) { [t.state, t.worker] = workerState(t); byNumber.set(t.nn, t); }
+	// A DONE ticket whose review failed is HELD until its fix passes review or the human answers the failed review.
+	const review = (t: Ticket) => {
+		const path = report(`${t.worker}-review`);
+		const mine = t.worker !== "-" && size(path) > 0 && (t.worker === t.name || answer(ownsQuery(t.worker, t.file, path)));
+		return { path, status: mine ? reportStatus(read(path)) : "" };
+	};
+	const failed = (t: Ticket) => ["FAIL", "BLOCKED"].includes(review(t).status);
+	// Every fix down the chain: a fix of a fix settles the first ticket too.
+	const fixes = (t: Ticket): Ticket[] => {
+		const chain = [t];
+		for (const c of chain) chain.push(...all.filter((f) => !chain.includes(f) && fixOf(f) === realpathSync(c.file)));
+		return chain.slice(1);
+	};
+	const cleared = (t: Ticket) => answered(review(t).path) || fixes(t).some((f) =>
+		(f.state === "DONE" && review(f).status === "DONE") || (failed(f) && answered(review(f).path)));
+	const held = all.filter((t) => t.state === "DONE" && failed(t) && !cleared(t));
+	for (const t of held) { t.state = "HELD"; t.held = `review ${review(t).status}`; }
+	// A fix that reported DONE is still in progress while its report is being handled or its review runs.
+	const reviewing = all.filter((f) => {
+		const id = `${f.worker}-review`;
+		return (f.state === "DONE" && !review(f).status && (pane(f.worker) || pane(id) || queued.some((q) => q.id === id && q.root === root)))
+			&& held.some((t) => fixes(t).includes(f));
+	});
 	// No worker yet: READY when every blocker is DONE (blockers that match no ticket are ignored), else WAITING.
 	// One pass is enough: READY/WAITING are never DONE, so one ticket's outcome cannot flip another's.
 	for (const t of all) {
 		if (t.state === "NONE") t.state = t.blockers.some((n) => (byNumber.get(n)?.state ?? "DONE") !== "DONE") ? "WAITING" : "READY";
 	}
+
+	const stuck = held.filter((t) => !fixes(t).some((f) => reviewing.includes(f) || ["READY", "RUNNING", "QUEUED"].includes(f.state)));
 
 	const ids = (state: string) => all.filter((t) => t.state === state).map((t) => t.nn);
 	const ndec = rows.length, nurg = rows.filter((r) => r.includes("[now/")).length;
@@ -136,17 +178,17 @@ function main(argv: string[]): void {
 			done, total, open_decisions: ndec, urgent_decisions: nurg,
 			tickets: all.map((t) => ({
 				ticket: t.name, state: t.state, agent_state: answer(agentQuery(t)) || null, worker: t.worker === "-" ? null : t.worker,
-				last: lastLine(clozDir, t.worker) || null, blocked_by: t.blockers,
+				last: lastLine(clozDir, t.worker) || null, blocked_by: t.blockers, held: t.held ?? null,
 			})),
 		}));
 	}
 	if (mode === "detail") {
-		const table = all.map((t) => `${t.name}\t${t.state}\t${t.worker}\t${t.blockers.length ? `blocked-by: ${t.blockers.join(" ")} ` : ""}${lastLine(clozDir, t.worker)}\n`).join("");
+		const table = all.map((t) => `${t.name}\t${t.state}\t${t.worker}\t${t.held ? `${t.held} ` : ""}${t.blockers.length ? `blocked-by: ${t.blockers.join(" ")} ` : ""}${lastLine(clozDir, t.worker)}\n`).join("");
 		process.stdout.write(spawnSync("column", ["-t", "-s", "\t"], { input: table, encoding: "utf8", maxBuffer: Infinity }).stdout);
 		return void console.log(`open decisions: ${ndec} (${nurg} urgent)`);
 	}
 	const parts = [`${done}/${total} listos`];
-	for (const [state, label] of [["RUNNING", "en curso"], ["FAIL", "fallidos"], ["BLOCKED", "bloqueados (worker)"], ["DEAD", "muertos sin reporte"], ["QUEUED", "en cola"], ["WAITING", "esperando"]]) {
+	for (const [state, label] of [["RUNNING", "en curso"], ["FAIL", "fallidos"], ["BLOCKED", "bloqueados (worker)"], ["HELD", "con review fallida"], ["DEAD", "muertos sin reporte"], ["QUEUED", "en cola"], ["WAITING", "esperando"]]) {
 		const n = ids(state);
 		if (n.length) parts.push(`${n.length} ${label} (${n.join(", ")})`);
 	}
@@ -154,9 +196,11 @@ function main(argv: string[]): void {
 	for (const [state, label] of [["FAIL", "fallidos"], ["BLOCKED", "bloqueados"], ["DEAD", "muertos"], ["QUEUED", "en cola (presupuesto/cuota)"]]) {
 		if (ids(state).length) needs.push(`${label} ${ids(state).join(", ")}`);
 	}
+	if (stuck.length) needs.push(`review fallida ${stuck.map((t) => t.nn).join(", ")}`);
 	const next = done === total ? "todo listo: /code-review y reporte final"
 		: ids("READY").length ? `lanzar ${ids("READY").join(", ")} (cloz-spawn)`
 		: ids("RUNNING").length ? `esperar ${ids("RUNNING").join(", ")}`
+		: reviewing.length ? `esperar review de ${reviewing.map((t) => t.nn).join(", ")}`
 		: "nada que lanzar: se necesita tu respuesta arriba";
 	const out = [`Estado: ${parts.join(" · ")}`, ...(needs.length ? [`Necesito de ti: ${needs.join("; ")}`] : []), `Siguiente: ${next}`].join("\n");
 	if (mode === "changed") {

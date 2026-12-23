@@ -11,6 +11,14 @@ mkdir -p "$CLOZ_DIR/inbox"
 # snap_tree -> tree id of the current working tree (tracked, dirty and untracked-not-ignored files) without touching the real index.
 snap_tree() { local ix; ix=$(mktemp -u); GIT_INDEX_FILE=$ix git read-tree HEAD 2>/dev/null; GIT_INDEX_FILE=$ix git add -A >/dev/null 2>&1; GIT_INDEX_FILE=$ix git write-tree; rm -f "$ix"; }
 
+# The ticket a review id reviews; any other id as is. A ticket may be named "*-review" too, so the slug alone never decides:
+# a review was launched with something else than issues/<id>.md (spawn.sh records it in tickets/), or finish.sh wrote its
+# brief (queued, or in flight from before). With neither, only an id that no ticket file is named after is a review.
+reviewed() { # task-id
+  local t; t=$(cat "$CLOZ_DIR/tickets/$1" 2>/dev/null) || t=""
+  if [[ $1 == *-review && $t != */issues/"$1".md ]] && { [ -n "$t" ] || [ -f "$CLOZ_DIR/briefs/$1.md" ] || ! compgen -G "$root/.scratch/*/issues/$1.md" >/dev/null; }; then echo "${1%-review}"
+  else echo "$1"; fi; }
+
 # current_issues_dir [feature-name|path] -> prints the issues dir of the feature to work on, so commands need no argument.
 # Order: explicit arg (a path, or a name under .scratch/) > $CLOZ_FEATURE > the only feature > the most recently touched one
 # (newest ticket file), with a note on stderr when it had to choose. Returns 2 with a message when there is none.

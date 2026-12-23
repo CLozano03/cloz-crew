@@ -65,7 +65,9 @@ printf 'MAX_SPAWN_HOUR=0\n' > "$HOME/.config/cloz/budget.conf"; out=$("$S/spawn.
 ok "queued respawn keeps the report"           '[ $rc = 4 ] && kept'
 CLOZ_READY_TIMEOUT=1 spawn never r1
 ok "failed respawn puts the report back"       '[ $rc != 0 ] && kept'
+"$S/queue.sh" add "$T/repo" implement tdd r1 .scratch/f/issues/01-a.md x >/dev/null
 old; spawn 0 r1
+ok "a launch by hand drops the queued entry"  '! ls "$CLOZ_HOME"/queue/*-r1.json >/dev/null 2>&1'
 ok "respawn archives the old report"           '[ $rc = 0 ] && [ ! -e "$CLOZ_DIR/inbox/r1.md" ] && grep -qr "old run" "$CLOZ_DIR/archive"'
 : > "$STUB_LOG"; out=$("$S/finish.sh" r1 2>&1); rc=$?
 ok "old report is not delivered, live pane kept" '[ $rc != 0 ] && ! grep -q "old run" <<<"$out" && ! grep -q "^pane close" "$STUB_LOG" && [ -f "$CLOZ_DIR/panes/r1" ]'

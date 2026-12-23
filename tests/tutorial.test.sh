@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the tutorial sandbox (scripts/tutorial.sh). No herdr, never touches real state. Run: tests/tutorial.test.sh
 set -uo pipefail
+. "$(dirname "$0")/env.sh"
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_TUTORIAL_DIR=$T/sb CLOZ_TUTORIAL_PROGRESS=$T/progress; unset HERDR_ENV CLOZ_ORCH_DIR; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }

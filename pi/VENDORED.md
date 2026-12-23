@@ -11,7 +11,7 @@ Some of `pi/` is copied from gentle-pi (MIT, see `LICENSE-gentle-pi`; published 
 | `lib/vendor/gentle-pi/native-pointer-region.ts` | identical | |
 | `lib/vendor/gentle-pi/shell-hover.ts` | identical | |
 | `lib/vendor/gentle-pi/rpc-host.ts` | identical | |
-| `lib/vendor/gentle-pi/destructive-command-guard.ts` | identical | |
+| `lib/vendor/gentle-pi/destructive-command-guard.ts` | adapted | `tokenize` exported, for `lib/confirm-delete.ts` |
 | `lib/vendor/gentle-pi/sensitive-paths.ts` | identical | |
 
 Adapted but **not** copied verbatim (no same-name file upstream, so they count as ours): `lib/usage-panel.ts` / `lib/header-row.ts`

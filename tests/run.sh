@@ -14,10 +14,15 @@ if [ "${1:-}" != --all ]; then
     grep -qxFf <(echo "$launch") <<<"$changed" || skip+=("spawn-ready (worker launching unchanged; --all runs it)")
   fi
 fi
+# tripwire: the tests inherit a sentinel state dir (as from a worker's shell); anything written there fails the run
+live=$out/sentinel; mkdir "$live"
+export CLOZ_DIR=$live CLOZ_HOME=$live CLOZ_ORCH_DIR=$live
 files=(); for f in tests/*.test.sh; do
   n=$(basename "$f" .test.sh); [[ " ${skip[*]/%/ } " == *" $n ("* ]] || files+=("$n"); done
 printf '%s\n' "${files[@]}" | OUT=$out xargs -P "$(nproc)" -I{} bash -c 'timeout 200 bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}
 failed=0; for n in "${files[@]}"; do [ -e "$out/$n.rc" ] || continue
   failed=$((failed+1)); echo "FAIL $n ($(cat "$out/$n.rc"))"; grep '^FAIL' "$out/$n" || tail -5 "$out/$n"; done
+leaked=$(cd "$live" && find . ! -type d)
+[ -z "$leaked" ] || { echo "FAIL a test wrote to the inherited state dir (source tests/env.sh in it):"; head <<<"$leaked"; }
 for s in "${skip[@]}"; do echo "skipped $s"; done
-echo "$((${#files[@]}-failed))/${#files[@]} test files passed"; [ $failed = 0 ]
+echo "$((${#files[@]}-failed))/${#files[@]} test files passed"; [ $failed = 0 ] && [ -z "$leaked" ]

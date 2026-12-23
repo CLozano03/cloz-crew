@@ -33,7 +33,7 @@ function blankHeredocs(command: string): string {
 }
 
 /** Keep quoted arguments intact so harmless prose is never treated as a command. */
-function tokenize(command: string, blank = true): Token[] {
+export function tokenize(command: string, blank = true): Token[] {
 	const tokens: Token[] = [];
 	if (blank) command = blankHeredocs(command);
 	const pattern = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|()'"\\])+|&&|\|\||[;&|()\n]/g;

@@ -60,7 +60,7 @@ ok "a task with profile review launches none" '[ "$(n)" = 1 ]'
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r5.md"; CLOZ_AUTO_REVIEW=0 "$S/finish.sh" r5 >/dev/null 2>&1
 ok "CLOZ_AUTO_REVIEW=0 launches none" '[ "$(n)" = 1 ]'
 printf 'STATUS: FAIL\nNOTES: bug in x\n' > "$CLOZ_DIR/inbox/r6-review.md"; out=$("$S/finish.sh" r6-review 2>&1)
-ok "review FAIL creates a decision with the report path" 'grep -rl "inbox/r6-review.md" "$HOME/.local/state/cloz/decisions" "$CLOZ_HOME" 2>/dev/null | grep -q . && ! echo "$out" | grep -q "^NOTIFY"'
+ok "review FAIL creates a decision with the report path" 'grep -rq "inbox/r6-review.md" "$CLOZ_HOME/decisions" && ! echo "$out" | grep -q "^NOTIFY"'
 export CLOZ_PROFILES_DIR=$T/uprof; mkdir -p "$CLOZ_PROFILES_DIR"; printf 'AUTO_REVIEW=1\n' > "$CLOZ_PROFILES_DIR/docs.conf"
 : > "$SPAWNS"
 for p in tidy explore triage implement docs; do q=a-$p; echo "{\"id\":\"$q\",\"profile\":\"$p\"}" > "$CLOZ_DIR/meta/$q.json"

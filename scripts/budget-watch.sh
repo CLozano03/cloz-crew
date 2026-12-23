@@ -8,6 +8,6 @@ msg=$(echo "$msg" | tail -1 | sed "s/ Use cloz-spawn --force.*//")
 "$here/decide.sh" list --no-sweep 2>/dev/null | grep -q "Usage limit reached" && exit 0
 echo "!! $msg Workers keep running; new spawns are queued. Decision filed (cloz-decide list)."
 "$here/decide.sh" new --from cloz-budget-watch --urgency now --title "Usage limit reached while workers run" --ctx "$msg" \
-  --opt "wait: let running workers finish, queue new spawns (cloz-spawn --drain after the reset)" \
+  --opt "wait: let running workers finish, queue new spawns (they launch by themselves after the reset)" \
   --opt "stop-low: stop the lowest-priority workers now (herdr pane close)" \
   --opt "force: keep spawning anyway (cloz-spawn --force)" --rec wait --default "wait" >/dev/null 2>&1 || true

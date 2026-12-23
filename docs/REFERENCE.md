@@ -9,7 +9,7 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 - `/corte` notice: when a ticket is reported DONE and merged with the orchestrator's context at or above the threshold, the report message gains one line with the token count, telling it to suggest `/corte`. Default 80000 tokens; `ROTATE_AT=<n>` in `budget.conf`, overridden by env `CLOZ_ROTATE_AT`; 0 = off. Never on review, FAIL or BLOCKED reports, nor when usage is unknown.
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
 
-Auto-fix: when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill. The human gets the decision instead if the fix's review fails, the review is BLOCKED, the original ticket is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
+Auto-fix (only for work with no worktree; unmerged work in review always gets a decision, see GATES.md): when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill. The human gets the decision instead if the fix's review fails, the review is BLOCKED, the original ticket is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
 
 Report format (worker writes, 15 lines or fewer):
 ```
@@ -31,7 +31,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Gates: budget (exit 3) and spawn quotas (exit 5); if blocked the spawn is **queued (exit 4)**. Else → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
 | `cloz-startup-bench <profile> [runs]` | Times a worker's startup (pane → idle, median of 3) for the full profile, `-ne`, and without each `-e` package/extension; writes `docs/startup-bench-<profile>-<date>.md`. By hand, no model call |
 | `cloz-serve <name> <command>` / `list` / `stop <name>` | Server in its own pane (tab `servers` of the project workspace), no focus; same name restarts it there. Records in `$CLOZ_DIR/servers/`, apart from workers |
-| `cloz-spawn --drain` / `--queue` | Launch queued spawns oldest first while the gates allow (stops at the first block) / list the queue |
+| `cloz-spawn --drain` / `--queue` | Launch queued spawns of every project oldest first while the gates allow (stops at the first block; skips entries older than 24 h) / list the queue. An open orchestrator does this for its own project (after a worker ends and every 5 min) |
 | `cloz-quota status\|check` | Spawns last hour / 24 h and workers alive vs `MAX_SPAWN_HOUR`, `MAX_SPAWN_DAY`, `MAX_CONCURRENT` |
 | `cloz-usage-now` | Live plan % (5h, 7d) from Anthropic's undocumented usage endpoint, cached 60 s; budget falls back to clozpi's `usage.json` if it fails |
 | `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); every `CLOZ_USAGE_EVERY` s (150) re-checks the budget and, if over, warns and files one urgent decision (never kills a worker); prints it; closes the pane; reports BLOCKED / gone / timeout |
@@ -116,7 +116,7 @@ flowchart LR
 |---|---|
 | `cloz-decide`, `cloz-status` or `cloz-budget` complains about Node | They need Node 22.18 or newer; update the `node` on your PATH |
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
-| `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED`, a `NOTIFY HUMAN` line with an `ask_user_question` payload, and exits 4; `cloz-spawn --drain` later, or `--force` to override |
+| `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED`, a `NOTIFY HUMAN` line with an `ask_user_question` payload, and exits 4; an open orchestrator launches it when the gate allows (or `cloz-spawn --drain`), `--force` overrides |
 | `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |
 | `agent_not_ready` on start | Agent still booting; `cloz-spawn` already tolerates it. If the pane shows a trust/login dialog, answer it once manually |
 | `cloz-await`: "agent gone, no report" | Worker exited without reporting; `herdr agent list`, close its pane, re-spawn with the same id |

@@ -1,4 +1,5 @@
 description: worker bypassed the SDD flow (spec, grill, tickets)
+use: word
 pattern: CLOZ_ANY_TICKET=1
 pattern: (skipp?(ed|ing)|bypass(ed|ing)?) (the )?(spec|grill|tickets?)
 pattern: without (a |the )?(spec|grill|tickets?)

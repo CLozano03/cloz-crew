@@ -192,7 +192,7 @@ A model outside the pair (your `/model` choice) is left alone, and a running tur
 
 The pi orchestrator gets a short notice asking it to delegate the next block (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
 
-- 20 own tool calls in a row (read, search, run, edit; cloz commands and question forms do not count). Restarts when a worker is spawned or queued, a `bg_delegate` is launched, or you write. `DELEGATE_AFTER` / `CLOZ_DELEGATE_AFTER`.
+- 20 own tool calls in a row (read, search, run, edit; cloz commands and question forms do not count). Restarts when a worker is spawned or queued (`--queue`, `--help` and a drain that launches nothing do not count), a `bg_delegate` is launched, or you write. `DELEGATE_AFTER` / `CLOZ_DELEGATE_AFTER`.
 - Context at 80000 tokens or more, once until it falls below again. Unknown size never triggers it. `DELEGATE_CONTEXT` / `CLOZ_DELEGATE_CONTEXT`.
 
 Set the limits in `~/.config/cloz/budget.conf` (the env var wins); 0 turns one off. Each notice is logged in `events.jsonl` as `delegate.notice` with `reason`, `n` and `delegated` (1 if a delegation followed within 5 tool calls).

@@ -1,4 +1,5 @@
 // When to tell the orchestrator to delegate. It only counts and advises, never blocks. Pure so it can be tested without pi.
+import { readdirSync } from "node:fs";
 
 export type Limits = { calls: number; context: number }; // 0 = off
 export type Call = { tool: string; command?: string; failed?: boolean; output?: string };
@@ -8,14 +9,24 @@ export type State = { calls: number; streakSent: boolean; contextSent: boolean; 
 
 const FOLLOW = 5; // calls after a notice in which a delegation still counts as following it
 const OWN = new Set(["read", "grep", "find", "ls", "bash", "edit", "write", "bg_run"]);
+// Prefixes a command may carry: env assignments and `timeout`.
+const PRE = String.raw`(?:[A-Z_]+=\S+\s+|timeout(?:\s+(?:-[ks]\s+\S+|-\S+))*\s+\d\S*\s+)*`;
+// Every scripts/<name>.sh is installed as cloz-<name>, so a relative path to one of them is a cloz command too.
+const SCRIPTS = readdirSync(new URL("../../scripts/", import.meta.url)).flatMap((f) => (f.endsWith(".sh") ? [f.slice(0, -3)] : [])).join("|");
 // shortcut: judged by the first command of the line, so `cloz-status && grep x` does not count.
-const CLOZ = /^\s*(cd\s+[^;&|]+&&\s*)?([A-Z_]+=\S+\s+)*(cloz-[\w-]+|bash\s+\S*cloz\S*\/scripts\/\S+\.sh)/;
-const SPAWN = /(^|[;&|(\n]\s*)([A-Z_]+=\S+\s+)*(cloz-spawn|bash\s+\S*\/spawn\.sh)\s/;
+const CLOZ = new RegExp(String.raw`^\s*(?:cd\s+[^;&|\n]+(?:&&|;|\n)\s*)?${PRE}(?:cloz-[\w-]+|(?:bash\s+)?(?:\S*cloz\S*\/scripts\/\S+|(?:\.\/)?scripts\/(?:${SCRIPTS}))\.sh(?!\S))`);
+// Captures the program and its first argument.
+const SPAWN = new RegExp(String.raw`(?:^|[;&|(\n])\s*${PRE}(cloz-spawn|cloz-queue|(?:bash\s+)?\S*\/spawn\.sh)[ \t]+(\S+)`, "g");
 
 /** A worker spawned (or queued, exit 4) or a background delegate launched. */
 export function isDelegation(c: Call): boolean {
 	if (c.tool === "bg_delegate") return !c.failed;
-	return c.tool === "bash" && SPAWN.test(c.command ?? "") && (!c.failed || /exited with code 4\b/.test(c.output ?? ""));
+	if (c.tool !== "bash" || (c.failed && !/exited with code 4\b/.test(c.output ?? ""))) return false;
+	const launched = /^launched /m.test(c.output ?? ""); // queue.sh drain prints it per worker started
+	return [...(c.command ?? "").matchAll(SPAWN)].some(([, program, arg]) => {
+		if (program === "cloz-queue") return arg === "drain" && launched;
+		return arg === "--drain" ? launched : arg !== "--queue" && arg !== "--help";
+	});
 }
 
 export const fresh = (): State => ({ calls: 0, streakSent: false, contextSent: false, pending: [] });

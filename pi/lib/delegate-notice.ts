@@ -1,0 +1,58 @@
+// When to tell the orchestrator to delegate. It only counts and advises, never blocks. Pure so it can be tested without pi.
+
+export type Limits = { calls: number; context: number }; // 0 = off
+export type Call = { tool: string; command?: string; failed?: boolean; output?: string };
+export type Notice = { reason: "streak" | "context"; n: number };
+export type Outcome = Notice & { delegated: boolean };
+export type State = { calls: number; streakSent: boolean; contextSent: boolean; pending: (Notice & { left: number })[] };
+
+const FOLLOW = 5; // calls after a notice in which a delegation still counts as following it
+const OWN = new Set(["read", "grep", "find", "ls", "bash", "edit", "write", "bg_run"]);
+// shortcut: judged by the first command of the line, so `cloz-status && grep x` does not count.
+const CLOZ = /^\s*(cd\s+[^;&|]+&&\s*)?([A-Z_]+=\S+\s+)*(cloz-[\w-]+|bash\s+\S*cloz\S*\/scripts\/\S+\.sh)/;
+const SPAWN = /(^|[;&|(\n]\s*)([A-Z_]+=\S+\s+)*(cloz-spawn|bash\s+\S*\/spawn\.sh)\s/;
+
+/** A worker spawned (or queued, exit 4) or a background delegate launched. */
+export function isDelegation(c: Call): boolean {
+	if (c.tool === "bg_delegate") return !c.failed;
+	return c.tool === "bash" && SPAWN.test(c.command ?? "") && (!c.failed || /exited with code 4\b/.test(c.output ?? ""));
+}
+
+export const fresh = (): State => ({ calls: 0, streakSent: false, contextSent: false, pending: [] });
+/** The run restarts; the context notice only rearms when the context falls below its limit. */
+export const humanWrote = (s: State): State => ({ ...s, calls: 0, streakSent: false });
+
+/** One finished tool call, with the context size after it (null/undefined = unknown). */
+export function step(s: State, call: Call, tokens: number | null | undefined, limits: Limits): { state: State; notices: Notice[]; done: Outcome[] } {
+	const delegated = isDelegation(call);
+	const done: Outcome[] = [];
+	const pending: State["pending"] = [];
+	for (const { left, ...p } of s.pending) {
+		if (delegated || left <= 1) done.push({ ...p, delegated });
+		else pending.push({ ...p, left: left - 1 });
+	}
+	let state: State = { ...s, pending };
+	if (delegated) state = humanWrote(state);
+	else if (OWN.has(call.tool) && !(call.tool === "bash" && CLOZ.test(call.command ?? ""))) state.calls++;
+
+	const notices: Notice[] = [];
+	if (limits.calls > 0 && !state.streakSent && state.calls >= limits.calls) {
+		state.streakSent = true;
+		notices.push({ reason: "streak", n: state.calls });
+	}
+	if (limits.context > 0 && tokens != null) {
+		if (tokens < limits.context) state.contextSent = false;
+		else if (!state.contextSent) {
+			state.contextSent = true;
+			notices.push({ reason: "context", n: tokens });
+		}
+	}
+	state.pending = [...pending, ...notices.map((n) => ({ ...n, left: FOLLOW }))];
+	return { state, notices, done };
+}
+
+/** One line per notice (at most two). */
+export const text = (notices: Notice[]): string =>
+	notices
+		.map((n) => `${n.reason === "streak" ? `${n.n} own tool calls in a row` : `Context is at ${n.n} tokens`}: delegate the next block (cloz-spawn, or bg_delegate if read-only).`)
+		.join("\n");

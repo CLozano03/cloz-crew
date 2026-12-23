@@ -17,10 +17,10 @@
  * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report; if orchs/<id> is empty (spawned outside herdr), the first session to see its report or dead pane claims it. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { clozLimit } from "../lib/cloz-limit.ts";
 import { phaseFor, target, type Trigger } from "../lib/model-phase.ts";
 
 const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts");
@@ -30,17 +30,8 @@ const BEAT_EVERY_MS = 300_000; // heartbeat.sh: ping silent workers (its own win
 const SPAWN_GRACE_MS = 90_000; // counted from the last touch of panes/<id>: spawn.sh refreshes it until the pane is ready, then starts the agent
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
-/** Context tokens from which a merged report suggests /corte: CLOZ_ROTATE_AT, else ROTATE_AT in budget.conf, else 80000; 0 = off. */
-const rotateAt = (): number => {
-	if (process.env.CLOZ_ROTATE_AT) return Number(process.env.CLOZ_ROTATE_AT) || 0;
-	try {
-		const m = /^ROTATE_AT=["']?(\d+)/m.exec(readFileSync(join(homedir(), ".config", "cloz", "budget.conf"), "utf8"));
-		if (m) return Number(m[1]);
-	} catch {
-		// no config: default
-	}
-	return 80_000;
-};
+/** Context tokens from which a merged report suggests /corte. */
+const rotateAt = (): number => clozLimit("CLOZ_ROTATE_AT", "ROTATE_AT", 80_000);
 
 const mtime = (f: string): number => {
 	try {

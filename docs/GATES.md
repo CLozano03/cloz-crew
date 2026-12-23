@@ -35,16 +35,17 @@ Policy base and scope of the text scan:
 
 The session check (`git-state`, `destroy-data`) reads the bash tool calls of the worker's pi session, line by line. Text passed as an argument (`echo`, `printf`, a test helper, `git commit -m`) is judged like a command.
 
-**Heredoc bodies** are left out only when all of this holds (`scripts/lib/heredoc.mts`); anything else is judged:
+**Heredoc bodies** are judged, except text written to the worker's own report. All of this must hold (`scripts/lib/heredoc.mts`):
 - the command is `cat` with a `>`/`>>` file, or `tee [-a] file >/dev/null`, with no pipe;
-- the file name is literal (a directory may be a variable), not under `/dev` or `/proc`, and not one that runs unnamed (Makefile, `package.json`, `*rc`, profile, `hooks/`, `bin/`);
-- no command of the session names that file except to read it (`cat`, `head`, `grep`, `diff`, `rm`, `git add`...), and none gives an interpreter a glob or a bare variable.
+- the file is the literal `$CLOZ_DIR/inbox/<id>.md` path (no variable, relative path or other file);
+- no command of the session names that report except to read it (`cat`, `ls`, `wc`, `head`, `tail`, `grep`, `diff`, `stat`, `test`), without redirect or substitution;
+- an unquoted body has no command substitution and no trailing backslash.
 
-The opening line and what follows the end are judged. In an unquoted heredoc, lines with a command substitution are judged too. Secrets are not affected: the diff and report scans see text written to a file as before.
+The opening line and what follows the end are judged. Secrets are not affected: the diff and report scans see text written to a file as before.
 
-**Which session:** the newest run of the id in this state dir (by the start time in the session file name). If the runs cannot be ordered, all are judged and a `warn: session:` line says so.
+**Which session:** the newest run of the id in this state dir (by the start time in the session file name); `scripts/usage-log.sh` uses the same choice. If the runs cannot be ordered, all are judged; if the newest one is older than the id's last spawn, it is still judged. Both print a `warn: session:` line.
 
-Known limits: a written file run without being named (a test runner or `make` picking it up, an import, a path built from parts) is not seen; a run with no pi session (another agent kind) leaves the previous run's session to be judged; a command passed by the `write` tool and run later is only judged through the diff.
+Known limits: the report run without being named (a glob such as `bash *.md` in the inbox) is not seen; a command passed by the `write` tool and run later is only judged through the diff.
 
 ## Levels
 

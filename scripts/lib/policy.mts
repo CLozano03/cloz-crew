@@ -205,7 +205,8 @@ function main(): void {
 			if (c?.type === "toolCall" && c.name === "bash" && c.arguments?.command) commands.push(String(c.arguments.command));
 		}
 	}
-	const cmds = judgedLines(commands);
+	if (session?.stale) out.push("warn: session: none found for this run: judged an earlier run of the id");
+	const cmds = judgedLines(commands, `${process.env.CLOZ_DIR}/inbox/${id}.md`);
 	bounded(() => {
 		for (const name of ["git-state", "destroy-data"]) {
 			const rule = rules.get(name);

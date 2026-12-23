@@ -148,32 +148,43 @@ sess 'git reset --hard'; out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "session reset --hard: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'
 rm -rf "$PI_CODING_AGENT_DIR"/sessions/p; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "no session found: report-only, exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
-# heredoc bodies (ticket 13): text that only goes to a file is not a command; anything that may run it still is
+# heredoc bodies (tickets 13, 14): only text written to this worker's own report is not a command
 mkdir -p "$PI_CODING_AGENT_DIR/sessions/p"
 BAD='git reset --hard'
+REP="$CLOZ_DIR/inbox/01-t.md" TO="cat > $CLOZ_DIR/inbox/01-t.md <<'EOF'"
 hd() { printf '%s\n%s\nEOF%s' "$1" "${2:-$BAD}" "${3:+$'\n'$3}"; } # <opening line> [body] [what follows]
 passes() { sess "$2"; out=$("$S/policy-check.sh" 01-t); rc=$?; ok "heredoc passes: $1" '[ $rc = 0 ] && ! echo "$out" | grep -q ": session:"'; }
 blocks() { sess "$2"; out=$("$S/policy-check.sh" 01-t); rc=$?; ok "heredoc blocks: $1" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'; }
-passes "quoted delimiter to a file" "$(hd "cat > notes.md <<'EOF'")"
-passes "unquoted delimiter to a file" "$(hd 'cat >> notes.md <<EOF')"
-passes "redirect after the delimiter, after cd" "$(hd 'cd x && cat <<"EOF" > /tmp/a/notes.md' "$BAD" 'echo done')"
-passes "to the report, then read back" "$(hd "cat > \"$CLOZ_DIR/inbox/01-t.md.draft\" <<'EOF'" "$BAD" 'cat "$CLOZ_DIR/inbox/01-t.md.draft" | head')"
-passes "tee to a file, stdout dropped" "$(hd "tee -a notes.md >/dev/null <<'EOF'")"
-passes "tab-stripped delimiter" $'cat > notes.md <<-EOF\n\t'"$BAD"$'\n\tEOF'
-passes "backticks in a quoted body" "$(hd "cat > notes.md <<'EOF'" "\`$BAD\`")"
+passes "quoted delimiter to the report" "$(hd "$TO")"
+passes "unquoted delimiter, appended" "$(hd "cat >> $REP <<EOF")"
+passes "redirect after the delimiter, quoted path, after cd" "$(hd "cd x && cat <<\"EOF\" > \"$REP\"" "$BAD" 'echo done')"
+passes "then read back" "$(hd "$TO" "$BAD" "cat $REP | head")"
+passes "tee to the report, stdout dropped" "$(hd "tee -a $REP >/dev/null <<'EOF'")"
+passes "tab-stripped delimiter" "cat > $REP <<-EOF"$'\n\t'"$BAD"$'\n\tEOF'
+passes "backticks in a quoted body" "$(hd "$TO" "\`$BAD\`")"
+for o in "cat > notes.md <<'EOF'" "cat > $REP.draft <<'EOF'" "cat > $CLOZ_DIR/inbox/02-t.md <<'EOF'" "cat > inbox/01-t.md <<'EOF'" \
+  'cat > "$CLOZ_DIR/inbox/01-t.md" <<EOF' "tee -a notes.md >/dev/null <<'EOF'" "$TO | sh"; do
+  blocks "not the report: $o" "$(hd "$o")"; done
+for after in "bash $REP" "cat $REP | bash" "cp $REP b" "cat $REP > run.sh" "cd \"$CLOZ_DIR/inbox\" && sh 01-t.md" "rg --pre $REP x ."; do
+  blocks "report used: $after" "$(hd "$TO" "$BAD" "$after")"; done
+# review of 13: a written file run without being named
+W="cat > run.sh <<'EOF'"
+for after in 'cat *.sh | bash' 'cat run* | sh' 'bash $(ls)' 'bash "$(ls -t | head -1)"' 'ls -t | head -1 | xargs bash' './*.sh' 'for f in ./*; do $f; done' \
+  'for f in *; do dash $f; done' 'bash < *.sh' 'eval "$(cat *.sh)"' 'rg --pre ./run.sh x .' 'run-parts .'; do
+  blocks "review 13: $after" "$(hd "$W" "$BAD" "$after")"; done
+blocks "review 13: hook written after cd" "$(hd "cd .git/hooks && cat > pre-commit <<'EOF'" "$BAD" 'git commit -m x')"
+blocks "review 13: conftest.py and pytest" "$(hd "cat > conftest.py <<'EOF'" "$BAD" pytest)"
+blocks "review 13: module run" "$(hd "cat > x.py <<'EOF'" "$BAD" 'python3 -m x')"
 blocks "the opening line" "$(hd "$BAD && cat > notes.md <<'EOF'" text)"
 blocks "after the end" "$(hd "cat > notes.md <<'EOF'" text "$BAD")"
 for o in "bash <<'EOF'" "python3 - <<'EOF'" "cat <<'EOF' | sh" "ssh host <<'EOF'" "ssh host 'cat > f' <<'EOF'" "cat <<'EOF'" \
-  "cat > >(sh) <<'EOF'" "cat > /dev/stdout <<'EOF'" "cat > \"\$f\" <<'EOF'" "tee notes.md <<'EOF'" $'ssh host \\\ncat > f <<\'EOF\'' "git commit -F - <<'EOF'"; do
+  "cat > >(sh) <<'EOF'" "cat > /dev/stdout <<'EOF'" "cat > \"\$f\" <<'EOF'" "tee $REP <<'EOF'" "ssh host \\"$'\n'"$TO" "git commit -F - <<'EOF'"; do
   blocks "executed or unclear: $o" "$(hd "$o")"; done
-for after in 'bash run.sh' 'sh ./run.sh' '. run.sh' 'source run.sh' 'chmod +x run.sh && ./run.sh' 'cat run.sh | bash' 'bash < run.sh' 'cp run.sh b; bash b' 'for f in *; do bash "$f"; done'; do
-  blocks "file run later: $after" "$(hd "cat > run.sh <<'EOF'" "$BAD" "$after")"; done
-sess "$(hd "cat > run.sh <<'EOF'")"; jq -cn '{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:"bash run.sh"}}]}}' >> "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"
-out=$("$S/policy-check.sh" 01-t); ok "heredoc blocks: file run by a later tool call" '[ $? = 7 ]'
-blocks "Makefile runs without being named" "$(hd "cat > Makefile <<'EOF'" "$BAD" make)"
-blocks "substitution in an unquoted body" "$(hd 'cat > notes.md <<EOF' "x \$($BAD)")"
-blocks "backticks in an unquoted body" "$(hd 'cat > notes.md <<EOF' "x \`$BAD\`")"
-blocks "multi-line substitution" "$(hd 'cat > notes.md <<EOF' $'$(\n'"$BAD"$'\n)')"
+sess "$(hd "$TO")"; jq -cn --arg c "bash $REP" '{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:$c}}]}}' >> "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"
+out=$("$S/policy-check.sh" 01-t); ok "heredoc blocks: report run by a later tool call" '[ $? = 7 ]'
+blocks "substitution in an unquoted body" "$(hd "cat > $REP <<EOF" "x \$($BAD)")"
+blocks "backticks in an unquoted body" "$(hd "cat > $REP <<EOF" "x \`$BAD\`")"
+blocks "an unquoted body with a substitution is judged whole" "$(hd "cat > $REP <<EOF" "$BAD"$'\n$(date)')"
 blocks "opener inside a quoted string" $'echo "\ncat > f <<EOF\n"\n'"$BAD"$'\nEOF'
 blocks "opener inside a comment" "$(hd '# cat > f <<EOF')"
 blocks "no terminator" $'cat > f <<EOF\n'"$BAD"
@@ -198,6 +209,14 @@ echo '{"id":"01-t","kind":"pi","started":1,"start":{}}' > "$CLOZ_DIR/meta/01-t.j
 CLOZ_USAGE_LOG=$T/usage.jsonl "$S/usage-log.sh" record 01-t
 ok "relaunch: usage is the new run's" '[ "$(jq .tokens.input "$T/usage.jsonl")" = 2 ]'
 rm "$CLOZ_DIR/meta/01-t.json"; rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*
+# relaunch whose new run left no session: the old one is what gets judged, and that is said (spawn writes tickets/<id>)
+run_of $OLD 'git status'; mkdir -p "$CLOZ_DIR/tickets"; echo t > "$CLOZ_DIR/tickets/01-t"
+out=$("$S/policy-check.sh" 01-t); ok "relaunch without a new session: warned" 'echo "$out" | grep -q "^warn: session: .*earlier run"'
+echo '{"id":"01-t","kind":"pi","started":1,"start":{}}' > "$CLOZ_DIR/meta/01-t.json"; : > "$T/usage.jsonl"
+CLOZ_USAGE_LOG=$T/usage.jsonl "$S/usage-log.sh" record 01-t
+ok "relaunch without a new session: the old usage is not recorded as this run's" '[ "$(jq .tokens.input "$T/usage.jsonl")" = null ]'
+touch -d 2025-12-31 "$CLOZ_DIR/tickets/01-t"; out=$("$S/policy-check.sh" 01-t); ok "session newer than the spawn: no warning" '! echo "$out" | grep -q "warn: session"'
+rm "$CLOZ_DIR/meta/01-t.json" "$CLOZ_DIR/tickets/01-t"; rm -f "$PI_CODING_AGENT_DIR"/sessions/p/*
 # finish.sh wiring
 printf 'STATUS: DONE\nCHECKS: ok\nNOTES: AKIAIOSFODNN7EXAMPLE\n' > "$CLOZ_DIR/inbox/01-t.md"
 out=$("$S/finish.sh" 01-t 2>&1)

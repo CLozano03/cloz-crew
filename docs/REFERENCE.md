@@ -112,7 +112,7 @@ flowchart LR
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
-| `cloz-decide` or `cloz-status` complains about Node | They need Node 22.18 or newer; update the `node` on your PATH |
+| `cloz-decide`, `cloz-status`, `cloz-ticket-check` or `cloz-budget` complains about Node | They need Node 22.18 or newer; update the `node` on your PATH |
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
 | `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED`, a `NOTIFY HUMAN` line with an `ask_user_question` payload, and exits 4; `cloz-spawn --drain` later, or `--force` to override |
 | `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |

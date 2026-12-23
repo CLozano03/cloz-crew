@@ -6,3 +6,4 @@
 - Long explanations go in a normal chat message before the form, with a short summary in `preview`. Never give only a `.md` path: the human does not read raw markdown.
 - Before non-trivial work, read `memory/INDEX.md` and open only the matching entries.
 - Enforce limits in code (script, test, guard), not in prose. Keep unavoidable prose rules short and say what they guard against.
+- Runs over about a minute: before starting, say in one line what runs and its ETA; if it would print nothing until the end, add progress output first. Guards against silent waits, where the human has to ask what is happening or why it is slow.

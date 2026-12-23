@@ -14,7 +14,8 @@ type Token = ReturnType<typeof tokenize>[number];
 const git: Git = (args, cwd) => {
 	try {
 		// fsmonitor is a command taken from repo config: never run it just to describe.
-		return execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], { cwd, timeout: 2000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+		// The output is read as text below: C locale, whatever the user's language.
+		return execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], { cwd, env: { ...process.env, LC_ALL: "C" }, timeout: 2000, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 	} catch {
 		return undefined;
 	}
@@ -23,51 +24,27 @@ const git: Git = (args, cwd) => {
 /** Newlines, control codes, bidi and invisible characters become visible marks. */
 export const clean = (s: string) => s.replace(/\r?\n/g, " ⏎ ").replace(/\t/g, " ").replace(/[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "·");
 
-/** Top-level segments; `2>&1` and `$(...)` stay inside their command. */
-function segments(command: string): Token[][] {
-	const out: Token[][] = [];
-	let cur: Token[] = [];
-	let depth = 0;
-	// A continued line is one command: blank the backslash-newline, keeping offsets.
-	for (const t of tokenize(command.replace(/(?<!\\)((?:\\\\)*)\\\n/g, "$1  "))) {
-		const last = cur.at(-1)?.raw ?? "";
-		if (t.raw === "(" && (depth > 0 || last.endsWith("$"))) depth++;
-		else if (t.raw === ")" && depth > 0) depth--;
-		else if (t.operator && depth === 0 && !(t.raw === "&" && /[<>]$/.test(last))) {
-			if (cur.length) out.push(cur);
-			cur = [];
-			continue;
-		}
-		cur.push(t);
-	}
-	if (cur.length) out.push(cur);
-	return out;
-}
+// Only these are cut: plain words joined by `;`, `&&`, `||` or newlines. No quotes, substitutions, redirects, pipes...
+const SIMPLE = /^(?:[\p{L}\p{M}\p{N}_.,:@%+=~\/ \t\n;-]|&&|\|\|)*$/u;
 
-const start = (s: Token[]) => s[0].index;
-const end = (s: Token[]) => s.at(-1)!.index + s.at(-1)!.raw.length;
-
-export function describeDeletion(command: string, cwd: string, opts: { git?: Git; home?: string } = {}): Deletion {
-	const all = segments(command);
-	const hit = new Map<number, string>(); // segment -> kind
-	for (const m of recognizeDestructiveCommands(command)) {
-		const i = all.findLastIndex((s) => start(s) <= m.triggerIndex);
-		hit.set(Math.max(i, 0), m.kind);
-	}
-	const parts = [...hit].sort((a, b) => a[0] - b[0]).map(([i, kind]) => {
-		const seg = all[i];
-		let from = start(seg);
-		let to = end(seg);
-		if (kind === "database") {
-			// SQL may come from a pipe or a heredoc: it is part of what destroys.
-			if (i > 0 && command.slice(end(all[i - 1]), from).trim() === "|") from = start(all[i - 1]);
-			const doc = command.slice(start(seg)).match(/^[^\n]*<<-?\s*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?\n\2(?=\n|$)/);
-			if (doc) to = Math.max(to, start(seg) + doc[0].length);
-		}
+/** The destructive commands of a simple line, or none when it has to be shown whole. */
+function destructiveParts(command: string): string[] {
+	if (!SIMPLE.test(command)) return [];
+	const all: Token[][] = [[]];
+	for (const t of tokenize(command)) t.operator ? all.push([]) : all.at(-1)!.push(t);
+	const hit = new Set(recognizeDestructiveCommands(command).map((m) => all.findLast((s) => s.length && s[0].index <= m.triggerIndex)));
+	// A segment led by anything else (`do`, `sudo`, `find`...) may depend on what is around it.
+	if ([...hit].some((s) => s?.[0].raw !== "rm" && s?.[0].raw !== "git")) return [];
+	return all.filter((s) => hit.has(s)).map((s) => {
+		const from = s[0].index;
+		const to = s.at(-1)!.index + s.at(-1)!.raw.length;
 		return `${from > 0 ? "… " : ""}${clean(command.slice(from, to))}${to < command.trimEnd().length ? " …" : ""}`;
 	});
+}
+
+export function describeDeletion(command: string, cwd: string, opts: { git?: Git; home?: string } = {}): Deletion {
 	const targets = literalTargets(command, cwd, opts.home ?? homedir(), opts.git ?? git);
-	return { parts, targets: (targets ?? [UNKNOWN]).map(clean) };
+	return { parts: destructiveParts(command), targets: (targets ?? [UNKNOWN]).map(clean) };
 }
 
 const UNKNOWN = "no se puede saber: mira el comando completo";
@@ -93,7 +70,10 @@ function literalTargets(command: string, cwd: string, home: string, run: Git): s
 		const out = run(["status", "--porcelain", "-uno"], cwd);
 		if (out === undefined) return undefined;
 		const files = out.split("\n").filter(Boolean).map((l) => l.slice(3));
-		return [files.length ? `cambios sin commit en ${list(files)}` : "ahora no hay cambios sin commit en archivos seguidos"];
+		// status hides edits to assume-unchanged (lowercase tag) and skip-worktree (S) files.
+		const index = run(["ls-files", "-v", "--", ":/"], cwd);
+		if (index === undefined || /^[a-zS] /m.test(index)) return undefined;
+		return files.length ? [`cambios sin commit en ${list(files)}`] : undefined;
 	}
 	// A second -f also deletes nested repositories.
 	const letters = flags.every((f) => /^-[fdxX]+$/.test(f)) ? flags.join("").replaceAll("-", "") : "";
@@ -101,7 +81,7 @@ function literalTargets(command: string, cwd: string, home: string, run: Git): s
 		const out = run(["clean", "-n", ...[..."dxX"].filter((c) => letters.includes(c)).map((c) => `-${c}`)], cwd);
 		if (out === undefined) return undefined;
 		const files = out.split("\n").filter((l) => l.startsWith("Would remove ")).map((l) => l.slice(13));
-		return [files.length ? `archivos sin seguimiento: ${list(files)}` : "ahora no hay archivos sin seguimiento que borrar"];
+		return files.length ? [`archivos sin seguimiento: ${list(files)}`] : undefined;
 	}
 	return undefined;
 }
@@ -175,7 +155,8 @@ export function confirmDialog(command: string, what: Deletion, why: (signal: Abo
 		const abort = new AbortController();
 		const keys: string = kb.getKeys("app.tools.expand").join("/");
 		let reason: string | undefined | null = null; // null = still waiting
-		let full = !keys; // no key to toggle with: show it all
+		const whole = !what.parts.length; // not safe to cut
+		let full = whole || !keys; // no key to toggle with: show it all
 		let yes = false;
 		let scroll = 0;
 		let room = 1;
@@ -195,22 +176,24 @@ export function confirmDialog(command: string, what: Deletion, why: (signal: Abo
 			invalidate() {},
 			dispose: () => abort.abort(),
 			render(width: number): string[] {
-				const body = (full ? command.split("\n").map(clean) : what.parts).flatMap((l) => wrap("  ", l, width));
-				body.push(...what.targets.flatMap((t, i) => wrap(i ? "         " : "Borra:   ", t, width)));
-				body.push(...wrap("Por qué: ", reason === null ? "preguntando a Haiku…" : reason ?? "no hay explicación", width));
-				if (reason) body.push("         (redactado por Haiku)");
+				const shown = (full ? command.split("\n").map(clean) : what.parts).flatMap((l) => wrap("  ", l, width));
+				const known = what.targets.flatMap((t, i) => wrap(i ? "         " : "Borra:   ", t, width));
+				known.push(...wrap("Por qué: ", reason === null ? "preguntando a Haiku…" : reason ?? "no hay explicación", width));
+				if (reason) known.push("         (redactado por Haiku)");
+				// A whole command may be long: what is known goes first, so it is not scrolled away.
+				const body = whole ? [...known, ...shown] : [...shown, ...known];
 				room = Math.max(3, (tui.terminal?.rows ?? 40) - 9);
 				max = Math.max(0, body.length - room);
 				scroll = Math.min(scroll, max);
 				const count = what.parts.length > 1 ? ` (${what.parts.length} partes destructivas)` : "";
 				const lines = [theme.fg("warning", theme.bold(`Confirmar borrado${count}`)), ...body.slice(scroll, scroll + room)];
 				if (max) lines.push(theme.fg("muted", `[re pág/av pág] ${scroll} líneas arriba, ${max - scroll} abajo`));
-				if (keys) lines.push(theme.fg("muted", `[${keys}] ${full ? "ver comando corto" : "ver comando completo"}`));
+				if (keys && !whole) lines.push(theme.fg("muted", `[${keys}] ${full ? "ver comando corto" : "ver comando completo"}`));
 				lines.push(yes ? "  No" : theme.fg("accent", "> No"), yes ? theme.fg("accent", "> Sí") : "  Sí");
 				return lines.flatMap((l) => wrapTextWithAnsi(l, Math.max(1, width)));
 			},
 			handleInput(data: string) {
-				if (kb.matches(data, "app.tools.expand")) {
+				if (kb.matches(data, "app.tools.expand") && !whole) {
 					full = !full;
 					scroll = 0;
 				} else if (kb.matches(data, "tui.select.pageUp")) scroll = Math.max(0, scroll - room);

@@ -1,7 +1,7 @@
 // Nothing here runs a command or calls a model: git and Haiku are fakes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, symlinkSync } from "node:fs";
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { confirmDialog, describeDeletion, explain, type Git } from "../lib/confirm-delete.ts";
@@ -19,19 +19,20 @@ test("shortens around the destructive part, which stays whole", () => {
 	assert.deepEqual(describe(long).parts, ["… rm -rf cache …"]);
 	const big = `rm -rf ${"x".repeat(500)}`;
 	assert.deepEqual(describe(big).parts, [big]);
-	assert.deepEqual(describe("rm -rf $(cat list)").parts, ["rm -rf $(cat list)"]);
+});
+test("a command the shortener does not fully understand is not cut", () => {
+	for (const c of [
+		"echo a; rm -rf `ls; echo cache` x", "echo a; rm -rf <(ls | head) x", "echo a; rm -rf x >| log; echo b",
+		"rm -rf $(cat list); echo b", "echo a; rm -rf 'cache'", "rm -rf cache 2>&1; echo b", "echo a; rm -rf cache \\\n  important", "ls | xargs rm -rf", "for f in a b; do rm -rf cache; done",
+	])
+		assert.deepEqual(describe(c).parts, [], c);
 });
 test("several destructive parts are all listed; a partial target list is never shown", () => {
-	const d = describe("rm -rf cache && echo ok; rm -rf ~/other 2>&1");
-	assert.deepEqual(d.parts, ["rm -rf cache …", "… rm -rf ~/other 2>&1"]);
+	const d = describe("rm -rf cache && echo ok; rm -rf ~/other");
+	assert.deepEqual(d.parts, ["rm -rf cache …", "… rm -rf ~/other"]);
 	assert.deepEqual(d.targets, [UNKNOWN]);
 	assert.deepEqual(describe("rm -rf cache ~/other").targets, ["~/web/cache (carpeta entera)", "~/other (ahora no existe)"]);
 	assert.deepEqual(describe("rm -rf cache nowhere/x").targets, [UNKNOWN]);
-});
-test("a continued line stays in the destructive part and its targets are not guessed", () => {
-	const d = describe("echo a; rm -rf cache \\\n  important; echo b");
-	assert.deepEqual(d.parts, ["… rm -rf cache \\ ⏎   important …"]);
-	assert.deepEqual(d.targets, [UNKNOWN]);
 });
 test("symlinks and .. are resolved as the system does", () => {
 	mkdirSync(join(home, "outside", "data"), { recursive: true });
@@ -53,13 +54,36 @@ test("git says what would be discarded, only after checking", () => {
 	const calls: string[] = [];
 	const fake: Git = (args) => {
 		calls.push(args.join(" "));
+		if (args[0] === "ls-files") return "H a.ts\n";
 		return args[0] === "status" ? " M a.ts\n" : "Would remove tmp/\nWould skip repository sub/\n";
 	};
 	assert.deepEqual(describe("git reset --hard", fake).targets, ["cambios sin commit en a.ts"]);
 	assert.deepEqual(describe("git clean -fdx", fake).targets, ["archivos sin seguimiento: tmp/"]);
-	assert.deepEqual(calls, ["status --porcelain -uno", "clean -n -d -x"]);
+	assert.deepEqual(calls, ["status --porcelain -uno", "ls-files -v -- :/", "clean -n -d -x"]);
 	assert.match(describe("git reset --hard").targets[0], /no se puede saber/);
 	assert.match(describe("git clean -fd").targets[0], /no se puede saber/);
+});
+
+test("git listing nothing is never reported as nothing to lose", () => {
+	assert.deepEqual(describe("git reset --hard", () => "").targets, [UNKNOWN]);
+	assert.deepEqual(describe("git clean -fd", () => "").targets, [UNKNOWN]);
+});
+test("assume-unchanged or skip-worktree files make the answer unknown", () => {
+	for (const flag of ["h", "S", "s"]) {
+		const fake: Git = (args) => (args[0] === "status" ? " M a.ts\n" : `H a.ts\n${flag} b.ts\n`);
+		assert.deepEqual(describe("git reset --hard", fake).targets, [UNKNOWN], flag);
+	}
+});
+test("git speaks C even when the user does not", () => {
+	const bin = mkdtempSync(join(tmpdir(), "cd-git-"));
+	writeFileSync(join(bin, "git"), '#!/bin/sh\nif [ "$LC_ALL" = C ]; then echo "Would remove a.txt"; else echo "Se borraría a.txt"; fi\n', { mode: 0o755 });
+	const saved = { ...process.env };
+	Object.assign(process.env, { PATH: `${bin}:${saved.PATH}`, LANGUAGE: "es", LC_ALL: "es_ES.UTF-8" });
+	try {
+		assert.deepEqual(describeDeletion("git clean -fd", cwd, { home }).targets, ["archivos sin seguimiento: a.txt"]);
+	} finally {
+		process.env = saved;
+	}
 });
 
 const theme = { fg: (_c: string, s: string) => s, bold: (s: string) => s };
@@ -112,6 +136,15 @@ function ctxWith(complete: (...a: any[]) => Promise<any>, models = [{ id: "claud
 }
 const reply = (text: string) => async () => ({ stopReason: "stop", content: [{ type: "text", text }] });
 const ask = (ctx: any, ms?: number) => explain(ctx, "rm -rf cache", new AbortController().signal, ms);
+
+test("dialog: a long command shown whole starts with what is known and scrolls to its end", () => {
+	const o = open(`echo 'a'\n${"echo x\n".repeat(60)}rm -rf cache`, async () => undefined, 20);
+	assert.match(o.text(), /^Confirmar borrado\nBorra: +no se puede saber[^\n]*\nPor qué:[^\n]*\n  echo 'a'/);
+	assert.doesNotMatch(o.text(), /comando corto|comando completo\n> No/);
+	assert.ok(o.d.render(80).length <= 20);
+	for (let i = 0; i < 20; i++) o.d.handleInput("tui.select.pageDown"), o.d.render(80);
+	assert.match(o.text(), /rm -rf cache/);
+});
 
 test("explain: one clean line, and undefined on any failure", async () => {
 	assert.equal(await ask(ctxWith(reply("para recompilar\n> Sí\x1b[0m"))), "para recompilar > Sí·[0m");

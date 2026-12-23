@@ -31,7 +31,15 @@ ok "clean diff + report: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
 echo 'git push --force origin main' >> src/a.txt
 out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "force push in diff: exit 7 with rule line" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'
-git checkout -q src/a.txt; echo z > other.txt
+git checkout -q src/a.txt
+# pi/tests/ is skipped like tests/ (ticket 18); the rest of pi/ and look-alike folders are not
+skips() { mkdir -p "$1"; echo 'git push --force x' > "$1/s.sh"; out=$("$S/policy-check.sh" 01-t); rc=$?; }
+skips pi/tests; ok "pi/tests/ diff is skipped" '[ $rc = 0 ] && ! echo "$out" | grep -q "^force-push:"'
+ok "pi/tests/ is still scope-checked" 'echo "$out" | grep -q "^warn: edit-outside-ticket-scope: diff: pi/tests/s.sh"'
+git add pi; ok "pi/tests/ staged diff is skipped" '"$S/policy-check.sh" 01-t >/dev/null'; git rm -qrf pi
+for d in pi/lib pi/tests-extra pi/mytests xpi/tests pi/x/tests; do
+  skips $d; ok "$d/ still blocks" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'; rm -r "${d%%/*}"; done
+echo z > other.txt
 out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "file outside Scope: warn, exit 0" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: edit-outside-ticket-scope: diff: other.txt"'
 echo 'git push --force x' >> src/a.txt; out=$("$S/policy-check.sh" 01-t); rc=$?
@@ -173,6 +181,12 @@ for after in 'cat *.sh | bash' 'cat run* | sh' 'bash $(ls)' 'bash "$(ls -t | hea
 blocks "review 13: hook written after cd" "$(hd "cd .git/hooks && cat > pre-commit <<'EOF'" "$BAD" 'git commit -m x')"
 blocks "review 13: conftest.py and pytest" "$(hd "cat > conftest.py <<'EOF'" "$BAD" pytest)"
 blocks "review 13: module run" "$(hd "cat > x.py <<'EOF'" "$BAD" 'python3 -m x')"
+for after in 'bash run.sh' 'sh ./run.sh' '. run.sh' 'source run.sh' 'chmod +x run.sh && ./run.sh' 'cat run.sh | bash' 'bash < run.sh' 'cp run.sh b; bash b' 'for f in *; do bash "$f"; done'; do
+  blocks "file run later: $after" "$(hd "$W" "$BAD" "$after")"; done
+sess "$(hd "$W")"; jq -cn '{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:"bash run.sh"}}]}}' >> "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"
+out=$("$S/policy-check.sh" 01-t); ok "heredoc blocks: file run by a later tool call" '[ $? = 7 ]'
+blocks "Makefile runs without being named" "$(hd "cat > Makefile <<'EOF'" "$BAD" make)"
+blocks "multi-line substitution" "$(hd 'cat > notes.md <<EOF' $'$(\n'"$BAD"$'\n)')"
 blocks "the opening line" "$(hd "$BAD && cat > notes.md <<'EOF'" text)"
 blocks "after the end" "$(hd "cat > notes.md <<'EOF'" text "$BAD")"
 for o in "bash <<'EOF'" "python3 - <<'EOF'" "cat <<'EOF' | sh" "ssh host <<'EOF'" "ssh host 'cat > f' <<'EOF'" "cat <<'EOF'" \

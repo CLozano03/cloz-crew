@@ -161,6 +161,12 @@ ok "fix DONE without review: still held"     '[ "$(st 31-x)" = HELD ]'
 rep 33-fix-x-review FAIL
 out=$("$S/status.sh" "$I")
 ok "fix review failed: both held"            '[ "$(st 31-x)" = HELD ] && [ "$(st 33-fix-x)" = HELD ] && [[ $out != *"todo listo"* ]]'
+printf '# 35: fix\n\nFix-of: %s\n**Blocked by:** None\n' "$(realpath "$I/33-fix-x.md")" > "$I/35-fix-fix-x.md"; echo p > "$CLOZ_DIR/panes/35-fix-fix-x"
+out=$("$S/status.sh" "$I")
+ok "fix of a fix running: nothing needed"    '[[ $out == *"Siguiente: esperar 35"* && $out != *"Necesito"*"review fallida"* ]]'
+rm "$CLOZ_DIR/panes/35-fix-fix-x"; rep 35-fix-fix-x DONE; rep 35-fix-fix-x-review DONE
+ok "fix of a fix reviewed: whole chain done" '[ "$(st 31-x)" = DONE ] && [ "$(st 33-fix-x)" = DONE ]'
+rm "$I/35-fix-fix-x.md"
 reply "$(ask 33-fix-x)"
 ok "answering the fix decision frees both"   '[ "$(st 31-x)" = DONE ] && [ "$(st 33-fix-x)" = DONE ]'
 rm "$CLOZ_HOME"/decisions/done/*33-fix-x-review*; rep 33-fix-x-review DONE

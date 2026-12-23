@@ -237,7 +237,7 @@ Ticket states:
 | State | How it is derived |
 |---|---|
 | `DONE` / `FAIL` / `BLOCKED` | `STATUS:` line of `$CLOZ_DIR/inbox/<id>.md` |
-| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn). Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's) with anything but `fix` or `drop`; an archived or stale unanswered one does not count. `--detail` and `--json` (`held`) give the reason |
+| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn). Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`, or a fix of that fix) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's) with anything but `fix` or `drop`; an archived or stale unanswered one does not count. `--detail` and `--json` (`held`) give the reason |
 | `RUNNING` | Pane recorded in `$CLOZ_DIR/panes/<id>` and no report yet (a report without a valid `STATUS:` also counts as running) |
 | `DEAD` | Pane recorded but `herdr agent get <id>` fails (only checked inside herdr) |
 | `QUEUED` | Waiting in `$S/queue/` for this project (budget or quota block) |

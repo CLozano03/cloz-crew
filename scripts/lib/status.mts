@@ -146,7 +146,12 @@ function main(argv: string[]): void {
 		return { path, status: mine ? reportStatus(read(path)) : "" };
 	};
 	const failed = (t: Ticket) => ["FAIL", "BLOCKED"].includes(review(t).status);
-	const fixes = (t: Ticket) => all.filter((f) => fixOf(f) === realpathSync(t.file));
+	// Every fix down the chain: a fix of a fix settles the first ticket too.
+	const fixes = (t: Ticket): Ticket[] => {
+		const chain = [t];
+		for (const c of chain) chain.push(...all.filter((f) => !chain.includes(f) && fixOf(f) === realpathSync(c.file)));
+		return chain.slice(1);
+	};
 	const cleared = (t: Ticket) => answered(review(t).path) || fixes(t).some((f) =>
 		(f.state === "DONE" && review(f).status === "DONE") || (failed(f) && answered(review(f).path)));
 	const held = all.filter((t) => t.state === "DONE" && failed(t) && !cleared(t));

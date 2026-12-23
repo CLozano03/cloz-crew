@@ -26,8 +26,9 @@ case $cmd in
     if [ -f "$W/$id.env" ]; then . "$W/$id.env"; echo "$path"; exit 0; fi # retry of the same id: reuse
     fb=feat/$feature; branch=cloz/$feature/$id; path=$W/$id
     git show-ref --verify -q "refs/heads/$fb" || git branch "$fb" "$(base_branch)"
-    if git show-ref --verify -q "refs/heads/$branch"; then git worktree add -q "$path" "$branch" >&2; else git worktree add -q -b "$branch" "$path" "$fb" >&2; fi
-    printf 'feature=%q\nbranch=%q\npath=%q\nbase=%q\n' "$feature" "$branch" "$path" "$(git rev-parse "$fb")" > "$W/$id.env"
+    from=$fb; if o=$(cat "$CLOZ_DIR/fixof/$id" 2>/dev/null) && git show-ref --verify -q "refs/heads/cloz/$feature/$o"; then from=cloz/$feature/$o; fi # fix of unmerged work
+    if git show-ref --verify -q "refs/heads/$branch"; then git worktree add -q "$path" "$branch" >&2; else git worktree add -q -b "$branch" "$path" "$from" >&2; fi
+    printf 'feature=%q\nbranch=%q\npath=%q\nbase=%q\n' "$feature" "$branch" "$path" "$(git rev-parse "$from")" > "$W/$id.env"
     "$(dirname "$(readlink -f "$0")")/emit.sh" git.branch_created id="$id" feature="$feature" branch="$branch" worktree="$path"
     echo "$path";;
   commit) id=${1:?id}; load "$id"; commit_left "$id" >&2; git rev-parse --verify "$branch";;

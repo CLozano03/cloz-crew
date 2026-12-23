@@ -79,7 +79,16 @@ msglog human "\${3:-$4}" decision "$5" "$6"; msglog "$4" human decision "$7" "$6
 [ -n "$3" ] && [ "$3" != none ] && herdr agent get "$(agent_name "$3")" >/dev/null 2>&1 \\
   && CLOZ_MSG_REF=$6 "$8/send.sh" "$3" "decision $6 answered; read $9 and continue" || true`,
 		[lib, clozDir(), field(t, "worker"), from, text, id, field(t, "title"), scripts, done], "inherit");
+	accept(t, text, by);
 	});
+}
+
+/** "accept" on a failed review merges the work that decision was about (finish.sh --accept refuses anything newer). */
+function accept(t: string, answer: string, by: string): void {
+	const report = /Review report: (.+)\/inbox\/([^/\n]+)-review\.md\./.exec(t);
+	const work = / Work: ([0-9a-f]+) ([^ ;\n]+);/.exec(t);
+	if (by !== "human" || !/^accept\b/i.test(answer) || !report || !work) return;
+	bash('cd "$(cat "$1/roots/$2" 2>/dev/null || pwd)" && CLOZ_ORCH_DIR=$1 "$3/finish.sh" --accept "$2" "$4" "$5"', [report[1], report[2], scripts, work[1], work[2]], "inherit");
 }
 
 const markStale = (f: string, reason: string) => { if (!has(f, "stale") && claim(f) && !has(f, "stale")) addHeader(f, `stale: yes\nstale_reason: ${headerValue(reason)}`); };

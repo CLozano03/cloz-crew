@@ -229,14 +229,15 @@ Siguiente: esperar 03
 | Line | Meaning | Shown when |
 |---|---|---|
 | `Estado:` | Done/total, then a count and the ticket numbers per non-done state | always |
-| `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED | only if something needs the human |
-| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else "need your answer" | always |
+| `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED, or HELD with no fix in progress | only if something needs the human |
+| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <fix>`, else "need your answer" | always |
 
 Ticket states:
 
 | State | How it is derived |
 |---|---|
 | `DONE` / `FAIL` / `BLOCKED` | `STATUS:` line of `$CLOZ_DIR/inbox/<id>.md` |
+| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn). Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's); an archived or stale unanswered one does not count. `--detail` and `--json` (`held`) give the reason |
 | `RUNNING` | Pane recorded in `$CLOZ_DIR/panes/<id>` and no report yet (a report without a valid `STATUS:` also counts as running) |
 | `DEAD` | Pane recorded but `herdr agent get <id>` fails (only checked inside herdr) |
 | `QUEUED` | Waiting in `$S/queue/` for this project (budget or quota block) |

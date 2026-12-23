@@ -7,6 +7,7 @@
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
  *   - every 5 min while workers run: heartbeat.sh (ping silent workers, then one decision)
  *   - a non-empty cloz queue: `queue.sh drain --auto` after a worker ends and every 5 min (this project only; one line pushed)
+ *   - every 5 min while work is in review: `finish.sh --orphans` (a review nobody runs is launched again)
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
@@ -158,6 +159,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let lastBudget = Date.now();
 		let lastBeat = Date.now();
 		let lastDrain = 0;
+		let lastOrphans = 0;
 		let ended = false; // a worker ended since the last drain
 		let held = ""; // a drain that ended while paused: its line waits
 		const queue = join(process.env.CLOZ_HOME || join(homedir(), ".local", "state", "cloz"), "queue");
@@ -222,6 +224,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					.finally(() => (draining = undefined));
 			}
 			if (tick++ % LIVENESS_EVERY !== 0) return;
+			if (Date.now() - lastOrphans >= BEAT_EVERY_MS && ls(join(dir, "review")).length > 0) {
+				lastOrphans = Date.now();
+				const o = await finish("--orphans"); // work in review that no reviewer will ever close
+				if (o.stdout.trim()) await push("cloz-heartbeat", o.stdout.trim());
+			}
 			if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
 				lastBudget = Date.now();
 				const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });

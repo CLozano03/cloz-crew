@@ -15,6 +15,8 @@ clozpi
 | Config, sessions, settings | `~/.pi/agent` (shared with plain `pi`; `~/.cloz-pi/agent` is a symlink to it) |
 | pi runtime | `~/.cloz-pi/runtime` (pi 1.8.0), independent of gentle-shell's pi |
 | Keybindings | `config/keybindings.json` (linked into the config dir); `/hotkeys` shows what is active |
+| MCP (off by default) | `clozpi -e builtin:mcp -e builtin:tool-search`; servers in `~/.pi/agent/mcp.json`, tools load via `tool_search`. A worker profile needs `PACKAGES="builtin:mcp builtin:tool-search"` (as `implement`) |
+| Skills | Only `config/skills-core.txt`; others via `skill_load`, `/skill-add <name>` or `--with a,b` |
 | Print the env a plain `pi` needs to behave as clozpi | `clozpi --print-env` (used by `cloz-spawn`) |
 
 ## What it adds

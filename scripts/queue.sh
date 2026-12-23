@@ -46,7 +46,10 @@ case "${1:-list}" in
           remove*) t=$(jq -r .ticket "$f") # a removed review must not leave its ticket "in review" in silence
             case "$id $t" in *-review\ */briefs/*-review.md) if [ -f "${t%/briefs/*}/review/${id%-review}" ]; then
               why=$(cd "$root" && CLOZ_ORCH_DIR=${t%/briefs/*} "$here/finish.sh" --nolaunch "$id" "its queued review was removed (decision $d)" 2>&1 9>&-) || { say "$why"; break; }
-              filed+=("$id"); fi ;; esac
+              filed+=("$id"); fi ;;
+              *) if [ -n "$dir" ] && [ -f "$dir/fixof/$id" ]; then # a removed automatic fix must not leave its ticket held in silence
+                why=$(cd "$root" && CLOZ_ORCH_DIR=$dir "$here/finish.sh" --nofix "$id" "Its queued fix $id was removed (decision $d)" 2>&1 9>&-) || { say "$why"; break; }
+                filed+=("$id"); fi ;; esac
             say "removed $id (decision $d)"; rm -f "$f"; break ;;
           launch*|retry*) edit --arg k "$k" 'del(.[$k+"_dec"]) | if $k=="age" then .age_ok=true else . end' ;;
           ?*) ask ${k}_dec "Queued $id: answer \"$(cut -c1-60 <<<"$ans")\" is not an option. Which one?" "$opt" ;;

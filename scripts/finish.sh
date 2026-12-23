@@ -8,10 +8,11 @@ here=$(dirname "$(readlink -f "$0")")
 trap '' PIPE
 # finish.sh --orphans (crew-inbox, every 5 min): each unmerged work in review gets the --orphan check below, under its task lock.
 if [ "${1:-}" = --orphans ]; then
-  for r in "$CLOZ_DIR"/review/*; do [ ! -f "$r" ] || "$here/finish.sh" --orphan "${r##*/}" || true; done; exit 0; fi
+  for r in "$CLOZ_DIR"/review/*; do o=$(cat "$CLOZ_DIR/orchs/${r##*/}" 2>/dev/null) || o="" # another orchestrator pane's worker: its crew-inbox does it
+    [ -n "$o" ] && [ -n "${HERDR_PANE_ID:-}" ] && [ "$o" != "$HERDR_PANE_ID" ] || [ ! -f "$r" ] || "$here/finish.sh" --orphan "${r##*/}" || true; done; exit 0; fi
 # One finish.sh per task at a time (a worker and its review share review/<id>). This shell holds the lock itself (fd 7), so it is
 # not released while finish.sh runs, whoever its parent is. 7>&- on what stays running after us.
-case ${1:-} in --dead|--nolaunch|--orphan|--accept) key=${2%-review} ;; *) key=${1%-review} ;; esac
+case ${1:-} in --dead|--nolaunch|--nofix|--orphan|--accept) key=${2%-review} ;; *) key=${1%-review} ;; esac
 if [ "${CLOZ_FINISH_LOCK:-}" != "$key" ]; then mkdir -p "$CLOZ_DIR/locks"; exec 7>"$CLOZ_DIR/locks/$key"; flock 7; fi
 unset CLOZ_FINISH_LOCK
 # Review before merge: $CLOZ_DIR/review/<id> = a DONE not merged yet. Line 1 = the reviewed commit, line 2 (only when the
@@ -61,8 +62,12 @@ launch_review() { # id
   if [ $rc != 0 ] && [ $rc != 4 ] && [ -f "$CLOZ_DIR/review/$review" ]; then # 4 = queued: it just waits
     if nolaunch "$review" $rc; then say "NOT MERGED: the review of $review could not be launched; decision filed (cloz-decide list)."
     else say "NOT MERGED: the review of $review could not be launched."; fi; fi; }
+# A fix's branch starts at the ticket's: with the ticket's review record gone and that start not in the feature branch, the
+# ticket's work was discarded (wt.sh drop), and merging the fix would bring it back.
+discarded() { local o; o=$(fixed "$1") && [ ! -f "$CLOZ_DIR/review/$o" ] && [ -f "$CLOZ_DIR/wt/$1.env" ] &&
+  (. "$CLOZ_DIR/wt/$1.env"; ! git -C "$oroot" merge-base --is-ancestor "$base" "feat/$feature"); }
 # A fix is outdated when the ticket it fixes holds work (or a FAIL) that the approved commit does not carry.
-outdated() { local o tip; o=$(fixed "$1") && [ -f "$CLOZ_DIR/review/$o" ] || return 1 # fix-id commit
+outdated() { local o tip; ! discarded "$1" || return 0; o=$(fixed "$1") && [ -f "$CLOZ_DIR/review/$o" ] || return 1 # fix-id commit
   if ! held "$o" && tip=$(wt commit "$o" 2>&1 | tail -1) && git -C "$oroot" merge-base --is-ancestor "$tip" "$2"; then return 1; fi; }
 # Merge approved work. Merging a fix merges the ticket it fixes, so both worktrees are dropped. Sets review= when a commit landed meanwhile.
 merge_reviewed() { # id commit
@@ -106,6 +111,9 @@ if [ "${1:-}" = --orphan ]; then id=$2; r=$CLOZ_DIR/inbox/$2-review.md
   say "$id: in review with no reviewer; launching its review again."; launch_review "$id"; exit 0; fi
 # finish.sh --nolaunch <review-id> <spawn-exit>: queue.sh could not launch a queued review. Exit 1 = no decision filed.
 if [ "${1:-}" = --nolaunch ]; then nolaunch "${2%-review}" "$3"; exit; fi
+# finish.sh --nofix <fix-id> <why>: queue.sh removed a queued automatic fix, so the ticket it fixes needs a human. Exit 1 = no decision.
+if [ "${1:-}" = --nofix ]; then o=$(fixed "$2") && [ -f "$CLOZ_DIR/review/$o" ] || exit 0
+  decision "$o-review" "Automatic fix of $o will not run" "Review report: $CLOZ_DIR/inbox/$o-review.md. $(unmerged). $3"; exit; fi
 # finish.sh --dead <id>: the worker vanished with no report: close its pane and print the NOTIFY HUMAN payload.
 #   Verified here (worker_gone in lib.sh), not by the caller: a live or just-started worker is never declared dead.
 if [ "${1:-}" = --dead ]; then id=$2
@@ -187,7 +195,9 @@ ar=$(eval "$("$here/profiles.sh" resolve "${prof:-_}" 2>/dev/null)"; echo "${p_a
 orig=${id%-review}; wants_review=0; review=""
 [ "${CLOZ_AUTO_REVIEW:-1}" = 0 ] || [ "$ar" = 0 ] || [ "$orig" != "$id" ] || wants_review=1
 oroot=$(cat "$CLOZ_DIR/roots/$orig" 2>/dev/null || echo "$root") # cross-project: git work happens in the worker's repo
-[ ! -f "$CLOZ_DIR/review/$(fixed "$id")" ] || wants_review=1 # a fix carries unapproved work: never merged unreviewed
+[ ! -f "$CLOZ_DIR/review/$(fixed "$id")" ] && ! discarded "$id" || wants_review=1
+# Work a review was briefed on and did not approve: relaunching the ticket with auto review off does not merge it unreviewed.
+[ "$orig" != "$id" ] || [ ! -f "$CLOZ_DIR/review/$id" ] || [ ! -f "$CLOZ_DIR/briefs/$id-review.md" ] || wants_review=1 # a fix carries unapproved work: never merged unreviewed
 # Worktree (wt.sh): a clean DONE that gets a review stays on its branch until that review says DONE; without one it is merged now.
 if [ -z "$why" ] && [ "$st" = DONE ] && [ -f "$CLOZ_DIR/wt/$id.env" ]; then
   if [ $wants_review = 1 ]; then
@@ -215,8 +225,8 @@ if [ "$orig" != "$id" ] && [ -f "$CLOZ_DIR/review/$orig" ] && [ -f "$CLOZ_DIR/wt
   elif [ $ok = 1 ]; then tip=$(wt commit "$orig" 2>&1 | tail -1) && now=$tip || true; fi
   if [ ! -f "$CLOZ_DIR/panes/$orig" ] && [ "$now" != "$sha" ]; then stale=1; echo "$now" > "$CLOZ_DIR/review/$orig"; review=$orig
     say "NOT MERGED: $orig moved after the review started; reviewing $now."
-  elif [ $ok = 1 ] && outdated "$orig" "$sha"; then o=$(fixed "$orig"); say "NOT MERGED: $o has work or a report that its fix $orig does not carry."
-    mark "$orig" outdated; decision "$id" "Fix $orig approved, but $o changed since it started" "Review report: $f. $(unmerged)" || true
+  elif [ $ok = 1 ] && outdated "$orig" "$sha"; then o=$(fixed "$orig"); say "NOT MERGED: $o was discarded, or has work or a report that its fix $orig does not carry."
+    mark "$orig" outdated; decision "$id" "Fix $orig approved, but $o changed or was discarded since it started" "Review report: $f. $(unmerged)" || true
   elif [ $ok = 1 ]; then merge_reviewed "$orig" "$sha"; fi fi
 fi
 if [ -n "$why" ]; then st=BLOCKED; echo "STATUS: BLOCKED (policy: $why)"

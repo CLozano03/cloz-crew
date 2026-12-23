@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>De chatear con un asistente a dirigir un equipo de agentes</title>
+<style>
+body{margin:0;background:#fbfaf7;color:#1d1d1b;font:17px/1.55 system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:40px 20px 80px}
+h1{font-size:1.9rem;line-height:1.2}
+h2{font-size:1.3rem;margin:56px 0 6px}
+.mermaid{background:#fff;border:1px solid #dedad0;border-radius:12px;padding:16px;margin:14px 0;text-align:center;overflow-x:auto}
+.key{border-left:4px solid #0b6e69;background:#e8f2f0;padding:10px 16px;border-radius:0 8px 8px 0}
+</style>
+</head>
+<body>
+<main>
+
+<h1>De chatear con un asistente a dirigir un equipo de agentes</h1>
+<p>Lo que cambia no es la herramienta: es el flujo de trabajo y cómo se comunican las piezas.</p>
+
+<h2>1. El cambio de flujo</h2>
+<pre class="mermaid">
+flowchart TB
+  subgraph antes["Antes: una conversación que crece"]
+    direction LR
+    P1([Persona]) --> C[Pedir] --> D[Corregir] --> E[Volver a explicar] --> D
+  end
+  subgraph ahora["Ahora: definir, repartir, comprobar"]
+    direction LR
+    P2([Persona]) --> Q[Preguntas] --> A[Acuerdo escrito] --> T[Encargos pequeños] --> W[Un agente nuevo por encargo] --> K[Controles] --> P3([Persona integra])
+  end
+  antes ~~~ ahora
+</pre>
+<p class="key">La persona pasa de supervisar cada paso a decidir <b>qué</b> se construye y <b>qué</b> entra en el producto.</p>
+
+<h2>2. Cómo se comunican los agentes</h2>
+<pre class="mermaid">
+sequenceDiagram
+  actor H as Persona
+  participant O as Coordinador
+  participant W as Ejecutor
+  H->>O: idea
+  O->>H: preguntas, todas juntas
+  H->>O: decisiones
+  O->>W: encargo por escrito
+  O-->>W: mensaje corto para corregir el rumbo
+  alt Terminado
+    W->>O: informe breve con pruebas
+  else Necesita criterio humano
+    W->>O: bloqueado, con opciones y recomendación
+    O->>H: decisión pendiente
+    H->>O: respuesta y motivo
+    O->>W: respuesta
+  end
+  O->>H: resumen final
+</pre>
+<p class="key">No comparten una conversación gigante. Se pasan <b>encargos, mensajes e informes cortos</b>. Cada agente lee solo lo que necesita.</p>
+
+<h2>3. Las reglas importantes son programas, no peticiones</h2>
+<pre class="mermaid">
+flowchart LR
+  subgraph papel["Regla escrita en un fichero"]
+    direction LR
+    R[Por favor, no hagas X] --> Ag[El agente decide si obedece] --> X[Puede fallar sin que se note]
+  end
+  subgraph codigo["Regla convertida en script"]
+    direction LR
+    I[Informe del agente] --> S{Script que comprueba}
+    S -->|cumple| OK[Avanza]
+    S -->|regla crítica rota| B[Bloqueado y aviso a una persona]
+    S -->|falta leve| Av[Avanza con aviso]
+  end
+  papel ~~~ codigo
+</pre>
+<p class="key">No dependemos de que el agente se acuerde de obedecer. Se comprueba, entre otras cosas, que exista el acuerdo antes de empezar, que un “terminado” traiga pruebas y que no haya secretos ni operaciones destructivas. Un script solo detecta lo que sabe buscar.</p>
+
+<h2>4. Memoria: el sistema “sueña”</h2>
+<pre class="mermaid">
+flowchart LR
+  S[Sesiones de trabajo] --> N[Más tarde, un agente aparte las revisa juntas]
+  N --> Pat{Se repite un error o una corrección?}
+  Pat -->|sí| Pr[Propone un cambio a la memoria]
+  Pr --> H{Persona}
+  H -->|aprueba| M[(Memoria del proyecto)]
+  H -->|rechaza| Des[Se descarta]
+  M -.-> S
+</pre>
+<p class="key">Aprender no interrumpe el trabajo, y nada se guarda sin aprobación. Esta parte es la más reciente y su ejecución automática aún está por verificar.</p>
+
+<h2>5. Cuánto cuesta</h2>
+<pre class="mermaid">
+flowchart LR
+  V[Varios agentes a la vez] --> Cu[Más consumo del plan]
+  Cu --> G{Queda cupo?}
+  G -->|sí| L[Se lanza el encargo]
+  G -->|no| Cola[Espera en cola]
+</pre>
+<p class="key"><b>Una suscripción Pro probablemente no sea suficiente</b> para trabajar así de forma habitual. Hay que contar con un plan superior. Los límites de gasto evitan sorpresas, pero no crean cupo.</p>
+
+<h2>En resumen</h2>
+<pre class="mermaid">
+flowchart LR
+  a[Definir antes] --> b[Repartir en pequeño] --> c[Comunicar corto y por escrito] --> d[Comprobar con código] --> e[Aprender de los errores]
+</pre>
+
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true,theme:"neutral"})</script>
+</body>
+</html>

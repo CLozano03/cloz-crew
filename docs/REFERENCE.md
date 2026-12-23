@@ -64,6 +64,8 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-jevos install\|status\|ask` | Local decision model on 127.0.0.1:8017, free, no API key. See docs/DECISION-MODEL.md |
 | `cloz-place <root> <profile>` / `cloz-agent-state` / `cloz-budget-watch` / `cloz-emit` | Internal helpers (pane placement, the six agent states, one budget check, dashboard event log); normally not run by hand |
 
+Each worker pane runs in its own systemd scope capped at `CLOZ_WORKER_MEM` (default 8G): a runaway process is killed alone and `crew-inbox` tells the orchestrator. No user systemd = no cap.
+
 `cloz-spawn` also honors `CLOZ_AGENT_ARGS` (extra CLI args for that one worker, e.g. `--permission-mode acceptEdits`).
 
 `lib.sh` is internal (sourced by the scripts), not a command.

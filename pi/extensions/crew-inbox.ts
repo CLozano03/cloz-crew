@@ -56,6 +56,16 @@ const ls = (dir: string): string[] => {
 	}
 };
 
+/** cgroup/<id> (written by spawn.sh) holds the path of the worker scope's memory.events. */
+const oomKillCount = (dir: string, id: string): number => {
+	try {
+		const events = readFileSync(readFileSync(join(dir, "cgroup", id), "utf8").trim(), "utf8");
+		return Number(/^oom_kill (\d+)/m.exec(events)?.[1] ?? 0);
+	} catch {
+		return 0;
+	}
+};
+
 /** herdr agent name of a task-id: cloz-spawn records it in agents/<id> (ids like "01-adapter-x" are not valid herdr names). Old ids: the id itself. */
 const agentName = (dir: string, id: string): string => {
 	try {
@@ -145,6 +155,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		process.env.CLOZ_PUSH = "1"; // children (cloz-await) see that reports are pushed and refuse to block
 		const mine = ++gen;
 		const blocked = new Set<string>();
+		const oomKills = new Map<string, number>();
 		// At startup a report with no panes/<id> is history (finish.sh closed it). One with a pane (still running, or not handled yet,
 		// e.g. held back by /corte) goes to finish.sh, which prints nothing for a version it already handled.
 		const seen = new Map<string, number>();
@@ -191,6 +202,12 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				else if (r.code !== 0) await push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
 			}
 			if (paused || tick++ % LIVENESS_EVERY !== 0) return;
+			for (const id of ls(join(dir, "panes"))) {
+				if (foreign(dir, id)) continue;
+				const n = oomKillCount(dir, id);
+				if (n > (oomKills.get(id) ?? 0)) await push("cloz-blocked", `Worker ${id} hit its memory cap: the kernel killed ${n} of its processes (the worker may still be running). Do not let it rerun that command as is; tell it with cloz-send ${id}.`);
+				oomKills.set(id, n);
+			}
 			if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
 				lastBudget = Date.now();
 				const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });

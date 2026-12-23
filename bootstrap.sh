@@ -32,6 +32,8 @@ npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent
 for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.json); do
   PI_CODING_AGENT_DIR=~/.pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"
 done
+# Voice dictation (pi/voice, loaded by package "pi"): its native engine is not committed.
+npm ci --silent --omit=dev --prefix "$here/pi/voice"
 # Herdr sidebar status (working/blocked/idle): herdr's own pi bridge.
 command -v herdr >/dev/null && herdr integration install pi || true
 # Vim prompt editor (third-party pi package), registered in clozpi's settings.json.

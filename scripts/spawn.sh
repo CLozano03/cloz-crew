@@ -96,6 +96,12 @@ mkdir -p "$CLOZ_DIR/orchs"; echo "${HERDR_PANE_ID:-}" > "$CLOZ_DIR/orchs/$id" # 
 [ "$kind" = claude ] && args="$args --add-dir $CLOZ_DIR" # let claude write outside the repo
 args="$args$skill_flags ${CLOZ_AGENT_ARGS:-}" # optional per-spawn extra CLI args, e.g. CLOZ_AGENT_ARGS="--permission-mode acceptEdits"
 slash="/$skill" report="/cloz-worker-report"
+# Memory cap: the pane shell moves into its own scope, so a runaway process dies alone instead of exhausting WSL and taking every
+# session down with it. crew-inbox reads the recorded memory.events and tells the orchestrator. No user systemd = no cap.
+mkdir -p "$CLOZ_DIR/cgroup"; rm -f "$CLOZ_DIR/cgroup/$id"
+cap="systemd-run --user --scope -q --unit=cloz-w-$agent-\$\$ -p MemoryMax=$(printf %q "${CLOZ_WORKER_MEM:-8G}") -p MemorySwapMax=0 -p OOMPolicy=continue"
+herdr pane run "$pane" "systemd-run --user --scope -q true 2>/dev/null && exec $cap -- \"\$SHELL\"" >/dev/null
+herdr pane run "$pane" "sed -n 's|^0::\\(.*/cloz-w-.*\\)|/sys/fs/cgroup\\1/memory.events|p' /proc/self/cgroup > $(printf %q "$CLOZ_DIR/cgroup/$id")" >/dev/null
 [ -z "$wt" ] || herdr pane run "$pane" "cd $(printf %q "$wt")" >/dev/null
 if [ "$kind" = pi ]; then
   # Ready signal: outside panes/ (every file there is a worker) and unique per spawn, so an earlier run's touch never counts.

@@ -55,6 +55,12 @@ export default async function vimEditor(pi: ExtensionAPI) {
 			return framePrompt(lines, width, { border: (this as any).borderColor, fg, mode: this.modeLabel(), working: agentState.working, autocompleteHeight: menu });
 		}
 
+		/** A paste (voice dictation, clipboard) always lands as text, so it leaves you typing in INSERT. */
+		handleInput(data: string) {
+			if (data.startsWith("\x1b[200~") && this.vimState.mode !== "insert") this.vimState.mode = "insert";
+			super.handleInput(data);
+		}
+
 		handleMouse(event: any) {
 			return super.handleMouse({ ...event, x: event.x - PROMPT_INDENT, width: Math.max(1, event.width - PROMPT_INDENT) });
 		}

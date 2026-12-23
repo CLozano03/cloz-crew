@@ -107,7 +107,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 	const unpause = pi.events.on("cloz:reports", (data) => {
 		const e = data as { paused: boolean; idle?: Promise<void> };
 		paused = e.paused;
-		e.idle = Promise.all([scanning, draining]).then(() => undefined); // the sender waits for what is in hand
+		e.idle = Promise.resolve(scanning); // the report in hand; never a drain, which can take minutes
 	});
 	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-6", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-6" };
 	let switchOn = process.env.CLOZ_MODEL_SWITCH !== "0";
@@ -159,6 +159,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let lastBeat = Date.now();
 		let lastDrain = 0;
 		let ended = false; // a worker ended since the last drain
+		let held = ""; // a drain that ended while paused: its line waits
 		const queue = join(process.env.CLOZ_HOME || join(homedir(), ".local", "state", "cloz"), "queue");
 
 		const push = async (customType: Trigger, text: string) => {
@@ -201,12 +202,22 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				else if (r.code !== 0) await push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
 			}
 			if (paused) return;
+			if (held) {
+				const line = held;
+				held = "";
+				await push("cloz-queue", line);
+			}
+			if (paused) return;
 			if (!draining && (ended || Date.now() - lastDrain >= DRAIN_EVERY_MS) && ls(queue).some((f) => f.endsWith(".json"))) {
 				ended = false;
 				lastDrain = Date.now();
 				// no timeout: killing it between a launch and the entry's removal would launch that worker twice
 				draining = pi.exec("bash", [join(SCRIPTS, "queue.sh"), "drain", "--auto"], { cwd: ctx.cwd })
-					.then((d) => (d.stdout.trim() ? push("cloz-queue", d.stdout.trim()) : undefined))
+					.then((d) => {
+						const line = d.stdout.trim();
+						if (paused) held = line;
+						else if (line) return push("cloz-queue", line);
+					})
 					.catch(() => undefined)
 					.finally(() => (draining = undefined));
 			}

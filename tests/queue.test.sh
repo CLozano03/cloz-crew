@@ -56,4 +56,19 @@ reset; O=$T/orch; mkdir -p "$O/briefs" "$O/locks"; : > "$O/briefs/r2-review.md"
 "$S/queue.sh" add "$T/a" review code-review r2-review "$O/briefs/r2-review.md" blocked >/dev/null
 ( flock 8; sleep 1; rm -f "$Q"/*-r2-review.json ) 8>"$O/locks/r2" & sleep 0.2; drain --auto; wait
 ok "a review being launched by finish.sh is not launched again" '[ -z "$(ids)" ] && [ -z "$out" ]'
+# cross-project: A queues work into repo B (CLOZ_ORCH_DIR = the orchestrator's state dir)
+reset; A=$CLOZ_HOME/a-1 B=$CLOZ_HOME/b-2
+printf '#!/usr/bin/env bash\necho "$3 $(basename "$PWD") ${CLOZ_ORCH_DIR##*/}" >> "$SPAWNS"; exit $(cat "$HOME/rc-$3" 2>/dev/null || echo 0)\n' > "$T/stub2"; chmod +x "$T/stub2"
+xadd() { (cd "$T/b" && CLOZ_ORCH_DIR=$A "$S/queue.sh" add "$T/b" implement tdd "$1" "$T/t.md" blocked >/dev/null); }
+xdrain() { out=$(cd "$T/$1" && CLOZ_ORCH_DIR=$2 CLOZ_SPAWN_CMD=$T/stub2 "$S/queue.sh" drain --auto 2>&1); }
+xadd x1; xdrain b "$B"; ok "queued by A into B: B leaves it alone" '[ -z "$(ids)" ] && queued x1'
+xdrain a "$A"; ok "queued by A into B: A launches it in B, report back to A" '[ "$(cat "$SPAWNS")" = "x1 b a-1" ]'
+reset; xadd x2; age x2; xdrain a "$A"
+ok "its decision is filed where A sees it" 'grep -qx "project: a" "$D"/*.md'
+reset; add o1; f=$(ls "$Q"/*.json); jq -c 'del(.dir)' "$f" > "$f.x" && mv "$f.x" "$f"; drain --auto
+ok "old entry without state dir: its repo launches it" '[ "$(ids)" = "o1 " ]'
+
+reset; add old; age old; drain --auto; answer "not today"; drain --auto; drain --auto
+ok "free-text answer: asked once more, not launched" '[ -z "$(ids)" ] && queued old && [ "$(ndec)" = 1 ] && grep -q "not today" "$D"/*.md'
+answer remove; drain --auto; ok "answer to the second question is carried out" '! queued old'
 exit $fail

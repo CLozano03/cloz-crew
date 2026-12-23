@@ -121,16 +121,20 @@ function main(): void {
 		readOnly = tools !== "" && !tools.includes(",edit,");
 	}
 
-	const text: [string, string][] = [];
-	const add = (where: string, line: string) => text.push([where, line.replace(/^\t+|\t+$/g, "")]);
+	const text: [where: string, line: string, file?: string][] = []; // file: diff header of an added line
+	const removed: [line: string, file: string][] = [];
+	const untab = (line: string) => line.replace(/^\t+|\t+$/g, "");
+	const add = (where: string, line: string, file?: string) => text.push([where, untab(line), file]);
 	const report = join(clozDir, "inbox", `${id}.md`);
 	if (!readOnly && isFile(report)) for (const l of lines(slurp(report))) add("report", l);
 	for (const f of scan) add("diff", `FILE: ${f}`);
 	let prefix = 0; // columns of +/- in the current hunk; 0 = in a file header
+	let file = "";
 	for (const l of lines(diff)) {
-		if (l.startsWith("diff ")) prefix = 0;
+		if (l.startsWith("diff ")) { prefix = 0; file = l; }
 		else if (l.startsWith("@@")) prefix = /^@+/.exec(l)![0].length - 1;
-		else if (prefix && l.slice(0, prefix).includes("+")) add("diff", l.slice(prefix));
+		else if (prefix && l.slice(0, prefix).includes("+")) add("diff", l.slice(prefix), file);
+		else if (prefix && l.slice(0, prefix).includes("-")) removed.push([untab(l.slice(prefix)), file]);
 	}
 	for (const f of scan) {
 		const path = join(cwd, f);
@@ -140,7 +144,20 @@ function main(): void {
 	const check = (rule: Rule, where: string, line: string) => {
 		if (rule.patterns.some((p) => p.test(line))) hit(rule.name, where, [...line].slice(0, 120).join(""));
 	};
-	bounded(() => { for (const rule of rules.values()) for (const [where, line] of text) check(rule, where, line); });
+	bounded(() => {
+		for (const rule of rules.values()) {
+			const matches = (line: string) => rule.patterns.some((p) => p.test(line));
+			const found = text.filter(([, line]) => matches(line));
+			// blocking rules: a removed match cancels one added match of the same file; identical (moved) ones first, so a hit shows the new line
+			const cancel = ([line, file]: [string, string], same: boolean) => {
+				const i = found.findIndex((f) => f[2] === file && (!same || f[1] === line));
+				if (i >= 0) found.splice(i, 1);
+				return i >= 0;
+			};
+			if (!rule.level) removed.filter(([line]) => matches(line)).filter((r) => !cancel(r, true)).forEach((r) => cancel(r, false));
+			for (const [where, line] of found) check(rule, where, line);
+		}
+	});
 
 	// computed scope check
 	let features: string[] = [];
@@ -182,7 +199,7 @@ function main(): void {
 	}
 
 	flush();
-	shadow(rules, text.map((t) => t.join("\t")).join("\n").replace(/\n+$/, ""));
+	shadow(rules, text.map((t) => `${t[0]}\t${t[1]}`).join("\n").replace(/\n+$/, ""));
 }
 
 /** jevos shadow layer: one score per hazard, LOGGED ONLY, by a detached process that holds none of our pipes. */

@@ -12,7 +12,7 @@ if [ "${1:-}" = --orphans ]; then
     [ -n "$o" ] && [ -n "${HERDR_PANE_ID:-}" ] && [ "$o" != "$HERDR_PANE_ID" ] || [ ! -f "$r" ] || "$here/finish.sh" --orphan "${r##*/}" || true; done; exit 0; fi
 # One finish.sh per task at a time (a worker and its review share review/<id>). This shell holds the lock itself (fd 7), so it is
 # not released while finish.sh runs, whoever its parent is. 7>&- on what stays running after us.
-case ${1:-} in --dead|--nolaunch|--nofix|--orphan|--accept) key=${2%-review} ;; *) key=${1%-review} ;; esac
+case ${1:-} in --dead|--nolaunch|--nofix|--orphan|--accept) key=$(reviewed "$2") ;; *) key=$(reviewed "${1:-}") ;; esac
 if [ "${CLOZ_FINISH_LOCK:-}" != "$key" ]; then mkdir -p "$CLOZ_DIR/locks"; exec 7>"$CLOZ_DIR/locks/$key"; flock 7; fi
 unset CLOZ_FINISH_LOCK
 # Review before merge: $CLOZ_DIR/review/<id> = a DONE not merged yet. Line 1 = the reviewed commit, line 2 (only when the
@@ -121,7 +121,7 @@ if [ "${1:-}" = --dead ]; then id=$2
   worker_gone "$id" || exit 0 # still alive or still starting: say nothing, close nothing (callers may be stale)
   close_worker_pane "$id" 7>&-
   "$here/emit.sh" worker.dead id="$id"
-  o=${id%-review}
+  o=$(reviewed "$id")
   if [ "$o" != "$id" ] && [ -f "$CLOZ_DIR/review/$o" ]; then mark "$o" dead
     if ! held "$o" && [ "$(reviewing "$o")" != "$(head -1 "$CLOZ_DIR/review/$o")" ]; then # it was reviewing an old commit
       echo "$id: agent gone, no report; reviewing the newer commit of $o"
@@ -189,10 +189,10 @@ esac
 if [ -z "$why" ] && [ "$st" = DONE ]; then pc=0; hits=$("$here/policy-check.sh" "$id" 2>&1 7>&-) || pc=$?
   if [ $pc = 0 ]; then echo "$hits" | grep '^warn: ' || true
   else why="policy violation: $(echo "$hits" | grep -v '^warn: ' | tr '\n' ';' | cut -c1-300)"; echo "$hits"; fi; fi
-# Profile's AUTO_REVIEW (unknown/missing profile = 1); CLOZ_AUTO_REVIEW=0 disables. Never for a review itself (-review id loop guard).
+# Profile's AUTO_REVIEW (unknown/missing profile = 1); CLOZ_AUTO_REVIEW=0 disables. Never for a review itself (loop guard, lib.sh reviewed).
 prof=$(jq -r '.profile // empty' "$CLOZ_DIR/meta/$id.json" 2>/dev/null || true)
 ar=$(eval "$("$here/profiles.sh" resolve "${prof:-_}" 2>/dev/null)"; echo "${p_auto_review:-1}") # subshell: leaves our variables alone
-orig=${id%-review}; wants_review=0; review=""
+orig=$(reviewed "$id"); wants_review=0; review=""
 [ "${CLOZ_AUTO_REVIEW:-1}" = 0 ] || [ "$ar" = 0 ] || [ "$orig" != "$id" ] || wants_review=1
 oroot=$(cat "$CLOZ_DIR/roots/$orig" 2>/dev/null || echo "$root") # cross-project: git work happens in the worker's repo
 [ ! -f "$CLOZ_DIR/review/$(fixed "$id")" ] && ! discarded "$id" || wants_review=1
@@ -235,7 +235,7 @@ if [ -n "$why" ]; then st=BLOCKED; echo "STATUS: BLOCKED (policy: $why)"
 # Jira mirror (no-op unless CLOZ_JIRA_PROJECT): DONE -> review, FAIL/BLOCKED -> one-line comment. Humans close.
 case $st in
   DONE) "$here/jira.sh" move "$id" review "cloz: worker DONE" >/dev/null 2>&1 || true
-    [ "${id%-review}" = "$id" ] || [ $stale = 1 ] || "$here/progress.sh" "${id%-review}" SIGO "review OK" >/dev/null 2>&1 || true ;; # a review's own DONE: one log line, nothing for the human
+    [ "$orig" = "$id" ] || [ $stale = 1 ] || "$here/progress.sh" "$orig" SIGO "review OK" >/dev/null 2>&1 || true ;; # a review's own DONE: one log line, nothing for the human
   FAIL|BLOCKED) if [ $stale = 1 ]; then :
     elif [ "$orig" != "$id" ] && [ -f "$CLOZ_DIR/review/$orig" ]; then # unmerged work: always ask, no automatic fix (yet)
       [ -z "$why" ] || mark "$orig" rejected
@@ -243,9 +243,9 @@ case $st in
       [ "$st" = FAIL ] && [ -z "$why" ] && ! held "$orig" && auto_fix "$orig" "$f" 9>>"$CLOZ_DIR/fix.lock" ||
       decision "$id" "Review of $orig reported $st" "Review report: $f. $(unmerged)${note:+. $note}${why:+. $why}" || true
     elif [ -n "$why" ]; then :
-    elif [ "${id%-review}" != "$id" ]; then # an auto-review found problems: auto-fix on FAIL, else one decision for the human, with the review report path
-      [ "$st" = FAIL ] && auto_fix "${id%-review}" "$f" 9>>"$CLOZ_DIR/fix.lock" ||
-      decision "$id" "Review of ${id%-review} reported $st" "Review report: $f${note:+. $note}" || true
+    elif [ "$orig" != "$id" ]; then # an auto-review found problems: auto-fix on FAIL, else one decision for the human, with the review report path
+      [ "$st" = FAIL ] && auto_fix "$orig" "$f" 9>>"$CLOZ_DIR/fix.lock" ||
+      decision "$id" "Review of $orig reported $st" "Review report: $f${note:+. $note}" || true
     else notify_human "Worker $id reported $st" "See the report above." "retry: respawn with the fix" "direct: do it directly" "drop: abandon"; fi
     "$here/jira.sh" comment "$id" "cloz: worker $([ -n "$why" ] && echo "BLOCKED (policy: $why)" || sed -n 's/^STATUS: *//p' "$f" | head -1), see inbox report" >/dev/null 2>&1 || true ;;
 esac

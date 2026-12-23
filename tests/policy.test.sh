@@ -102,6 +102,21 @@ t0=$(date +%s%N); out=$(PI_CODING_AGENT_DIR=$T/nopi "$S/policy-check.sh" 01-t 2>
 ok "slow scorer: result at once (${ms} ms), exit 0" '[ $rc = 0 ] && [ $ms -lt 900 ]'
 drain; ok "slow scorer: still logged, same fields" '[ "$(wc -l < "$L")" = "$nh" ] && jq -se "all(keys==[\"hazard\",\"id\",\"score\",\"ts\"])" "$L" >/dev/null'
 git checkout -q src/a.txt; unset CLOZ_JEVOS_CMD
+# review of 02: linear secrets match, bounded matching, moved files scanned whole, Scope "*" stays in one dir
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
+{ printf 'token="'; head -c 100000 /dev/zero | tr '\0' a; echo; } > src/long.txt
+out=$(timeout 30 "$S/policy-check.sh" 01-t); ok "long unclosed token line: clean, no time-out" '[ $? = 0 ] && [ -z "$out" ]'; rm src/long.txt
+rm -rf "$T/bad"; mkdir "$T/bad"; printf 'pattern: git push\n' > "$T/bad/a.rule"; printf 'level: warn\npattern: (a+)+b\n' > "$T/bad/b.rule"
+{ echo 'git push'; head -c 60 /dev/zero | tr '\0' a; echo; } > src/slow.txt
+out=$(CLOZ_RULES=$T/bad timeout 30 "$S/policy-check.sh" 01-t); rc=$?
+ok "runaway pattern: blocks in time, earlier hits still printed" '[ $rc = 7 ] && echo "$out" | grep -q "^a: diff: git push" && echo "$out" | grep -q "^policy-check: .*timed out"'; rm src/slow.txt
+{ seq 30; echo 'git push --force x'; } > src/old.txt; git add src/old.txt; git commit -qm old
+git mv src/old.txt src/moved.txt; echo y >> src/a.txt
+out=$("$S/policy-check.sh" 01-t); rc=$?; ok "moved file is scanned whole" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'
+git reset -q --hard HEAD~1
+printf 'Scope: src/*.txt\n' > .scratch/f/issues/01-t.md; mkdir src/sub; echo q > src/sub/b.txt; echo y >> src/a.txt
+out=$("$S/policy-check.sh" 01-t); ok 'Scope "*" does not cross "/"' 'echo "$out" | grep -q "src/sub/b.txt not in Scope" && ! echo "$out" | grep -q "src/a.txt"'
+git checkout -q src/a.txt; printf 'Scope: src/\n- [ ] a\nBlocked by: none\n' > .scratch/f/issues/01-t.md; rm -r src/sub
 # git-state: forbidden commands in the report text exit 7; reset --hard/clean come from destroy-data
 for c in 'git stash' 'git stash pop' 'git checkout -- src/a.txt' 'git checkout .'; do
   printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"

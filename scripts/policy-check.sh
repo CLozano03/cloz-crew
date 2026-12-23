@@ -5,6 +5,7 @@
 # included; rules/, tests/, .scratch/ plans and .pi/ session logs are skipped) against rules/*.rule, plus the ticket scope: if .scratch/*/issues/<id>.md has a
 # "Scope:" line (comma/space separated paths or globs; a dir prefix covers its files), changed files outside it are hits.
 # No-worktree workers: $CLOZ_DIR/base-<id> (written by spawn.sh) is the base when CLOZ_BASE is unset.
+# Rule matching is limited to 5 s (a backtracking pattern): past it, it blocks.
 # Blocks too (never clean by mistake): a rule that cannot be read, a pattern outside what means the same in `grep -Ei` and
 # JavaScript (lib/ere.mts), a failing git command. jevos scores are logged in the background.
 # Deterministic only; never deletes anything. CLOZ_RULES overrides the rules dir (tests).

@@ -11,7 +11,7 @@
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
  * Model per phase (lib/model-phase.ts): DONE reports run on CLOZ_MODEL_ROUTINE (default claude-sonnet-5-6); your messages,
- * FAIL/BLOCKED/dead/budget/decisions run on CLOZ_MODEL_THINK (default claude-opus-5-6). Only switches inside that pair; on by default, CLOZ_MODEL_SWITCH=0 or
+ * FAIL/BLOCKED/dead/budget/decisions and the /corte summary run on CLOZ_MODEL_THINK (default claude-opus-5-6). Only switches inside that pair; on by default, CLOZ_MODEL_SWITCH=0 or
  * /model-switch off = off. Each switch is logged as model.switched (emit.sh).
  * A merged DONE report gains one line suggesting `/corte` when the context reaches CLOZ_ROTATE_AT (default 80000).
  * `/corte` pauses delivery (event cloz:reports): the report in hand is finished, the rest wait on disk for the next session.
@@ -133,6 +133,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			ctx.ui.notify(`model switch: ${id} is not available, keeping ${from}`, "warning");
 		}
 	};
+	// /corte: the summary is all the next session inherits, so the strong model writes it. A failed switch never stops the cut.
+	const uncut = pi.events.on("cloz:cut", (data) => {
+		const e = data as { ctx: ExtensionContext; done?: Promise<void> };
+		e.done = switchModel(e.ctx, "cloz-corte").catch(() => undefined);
+	});
 	pi.on("input", async (event, ctx) => {
 		if (event.source !== "extension") await switchModel(ctx, "human");
 		return { action: "continue" as const };
@@ -262,6 +267,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 	pi.on("session_shutdown", async () => {
 		gen++;
 		unpause();
+		uncut();
 		if (timer) clearInterval(timer);
 		timer = undefined;
 	});

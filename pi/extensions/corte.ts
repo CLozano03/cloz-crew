@@ -100,6 +100,10 @@ export default function corte(pi: ExtensionAPI): void {
 					}, 1000);
 				});
 				try {
+					// crew-inbox moves to the strong model: a routine DONE may have left the cheap one. Absent = nothing to wait for.
+					const model: { ctx: typeof ctx; done?: Promise<void> } = { ctx };
+					pi.events.emit("cloz:cut", model);
+					await model.done;
 					pi.sendUserMessage(relayPrompt(path, join(repo, "skills", "cloz-handoff", "SKILL.md")));
 					const outcome = await turn;
 					if (outcome !== "done") return fail(`the summary turn ${outcome === "aborted" ? "was aborted" : outcome}`);

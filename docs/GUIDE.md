@@ -183,7 +183,7 @@ The inbox is global: decisions from every project and agent land in one list.
 
 On by default in the pi orchestrator (`pi/extensions/crew-inbox.ts`), only with herdr; workers are never affected.
 
-- `claude-opus-5-6` (`CLOZ_MODEL_THINK`): your messages, FAIL, BLOCKED, dead workers, budget notices and filed decisions.
+- `claude-opus-5-6` (`CLOZ_MODEL_THINK`): your messages, FAIL, BLOCKED, dead workers, budget notices, filed decisions and the `/corte` summary (switched before it is written, even after a routine DONE; if not available, the cut goes on with the current model).
 - `claude-sonnet-5-6` (`CLOZ_MODEL_ROUTINE`): DONE reports with nothing to decide.
 
 A model outside the pair (your `/model` choice) is left alone, and a running turn is never downgraded. If the wanted model is not available the session keeps its model and says so once. Turn it off with `CLOZ_MODEL_SWITCH=0` or `/model-switch off`. Each switch is logged in `events.jsonl` as `model.switched` (time, from, to, trigger; no message text).

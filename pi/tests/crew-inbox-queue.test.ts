@@ -74,7 +74,7 @@ test("queue: /corte does not wait for a drain; its line is pushed once reports r
 		crewInbox({
 			on: (e: string, f: Function) => (on[e] = f),
 			registerCommand: () => {},
-			events: { on: (_c: string, f: (d: unknown) => void) => ((reports = f), () => {}) },
+			events: { on: (c: string, f: (d: unknown) => void) => (c === "cloz:reports" && (reports = f), () => {}) },
 			exec: (_cmd: string, args: string[]) => {
 				if (args[0]?.endsWith("queue.sh")) return new Promise((r) => (drained = r));
 				return Promise.resolve({ code: 0, stdout: args[1]?.includes("CLOZ_DIR") ? dir : "" });

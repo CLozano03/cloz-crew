@@ -14,7 +14,8 @@ case "$1 $2" in
   "pane run") [[ $4 != *"touch "* ]] || touch "${4##*touch }";;
   "workspace list") echo '{"result":{"workspaces":[]}}';;
   "workspace create") echo '{"result":{"workspace":{"workspace_id":"w1"},"root_pane":{"tab_id":"t1","pane_id":"p1"}}}';;
-  "agent get") [ -f "$STUB_LOG.exists" ] || exit 1;;
+  "agent get") [ -f "$STUB_LOG.exists" ] || [ -f "$STUB_LOG.names" ] || exit 1
+    echo '{"result":{"agent":{"interactive_ready":true,"agent_status":"working"}}}';; # ready at once: else spawn.sh waits 10 s
   "agent start"|"agent wait"|"agent prompt")
     n=$3; [[ $n =~ ^[a-z][a-z0-9_-]{0,31}$ ]] || { echo "invalid agent name: $n" >&2; exit 1; }
     [ "$2" = start ] && echo "$n" >> "${STUB_LOG}.names";;

@@ -7,3 +7,4 @@
 - Before non-trivial work, read `memory/INDEX.md` and open only the matching entries.
 - Enforce limits in code (script, test, guard), not in prose. Keep unavoidable prose rules short and say what they guard against.
 - Runs over about a minute: before starting, say in one line what runs and its ETA; if it would print nothing until the end, add progress output first. Guards against silent waits, where the human has to ask what is happening or why it is slow.
+- Run the shell tests with `tests/run.sh`, once, at the end; never loop over `tests/*.test.sh`. While working, run only the tests of the command you change.

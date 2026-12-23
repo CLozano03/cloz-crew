@@ -4,15 +4,13 @@ Autonomous multi-agent development with herdr. One **orchestrator** agent is the
 
 ## Quickstart
 
-New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe sandbox practice), or run `/cloz-tutorial`.
+New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe sandbox practice), or run `/cloz-tutorial` and the agent teaches you step by step.
 
-1. Install: `~/cloz-crew/install.sh` (runs `bootstrap.sh`; `--check` only reports missing tools; without user systemd it skips jevos). It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
+1. Install (needs Node 22.18 or newer): `~/cloz-crew/install.sh` (runs `bootstrap.sh`; `--check` only reports missing tools; without user systemd it skips jevos). It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
 2. Open a terminal **inside herdr**, in the git repo you want to work on.
 3. In your agent, run `/cloz-orchestrate <your idea>`.
 4. Answer the single form it shows (it batches every open question).
 5. Read the final report (10 lines or fewer). Workers ran in the project's own herdr workspace (label = project dir name, created if missing), tabs `worker-<profile>` (one per profile).
-
-New here? Run `/cloz-tutorial` and the agent will teach you step by step.
 
 ## How it fits together
 
@@ -33,7 +31,8 @@ flowchart LR
 
 - **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
 - **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `cloz-implement` + `tdd` + `ponytail`), so workers start small. `docs`, `security` and `migrate` cover documentation, read-only security review and cheap mechanical changes. Workers are named `<profile>-<id>` in herdr. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
-- **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE. Never decides `now`/`today` by itself.
+- **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE and, 3 days after they were created, are archived as `unanswered` (text kept; one with a default stays). Never decides `now`/`today` by itself.
+- **Automatic review, one automatic fix.** A finished ticket gets a review worker. If the review fails, one fix worker starts without asking; if the fix's review fails too, you decide. Turn off with `CLOZ_AUTO_REVIEW=0` / `CLOZ_AUTO_FIX=0`.
 - **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
 - **Borrowed ideas.** [Research notes](docs/research/rgpb-vs-cloz.md) compare Cloz Crew with the rgpb system.
@@ -82,6 +81,10 @@ flowchart LR
 | `cloz-status [feature\|dir]` | 3-line human summary of a feature, built from existing state |
 | `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker progress log; the last line shows in `cloz-status` and `cloz-panel` |
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
+| `cloz-panel [stop\|status]` | Web dashboard on 127.0.0.1:8780 (same as `cloz-dashboard`) |
+| `cloz-jira epic\|sync\|move\|comment ...` | Optional Jira mirror of the tickets; never blocks the flow |
+| `cloz-wt new\|merge\|drop\|gc\|list` | One git worktree and branch per worker, merged into `feat/<feature>` |
+| `cloz-dream run\|due\|approve <patch>` | Memory consolidation outside the flow; see [docs/DREAMING.md](docs/DREAMING.md) |
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
 | `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |
 | `cloz-jevos install\|status\|ask` | Local decision model |
@@ -90,15 +93,19 @@ flowchart LR
 | `cloz-start` | Read-only briefing after a reboot |
 | `clozpi` | The pi harness |
 
+More commands and exact flags: [docs/REFERENCE.md](docs/REFERENCE.md#commands).
+
 Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on same name. Workers run as clozpi (`KIND=pi`); `KIND=claude` is still supported.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal) |
+| `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal). `cloz-decide` and `cloz-status` are TypeScript in `scripts/lib/*.mts`, run by Node without a build; the `.sh` files only launch them |
+| `tests/` | Shell tests. `tests/run.sh` runs them in parallel; `--all` adds the slow worker-launch test, which otherwise runs only when launching changed. clozpi tests: `pi/scripts/test.sh` |
+| `dashboard/` | The web dashboard behind `cloz-panel` |
 | `skills/` | The cloz skills (orchestrate, plan, worker-report, tidy, tutorial, grill-to-learn) and trimmed copies of Matt's human-only ones |
-| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage` |
+| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate` |
 | `config/` | Allow rules, extra directories and the `jevos` service unit |
 | `docs/` | Guide, decision model, roadmap, research |
 | `pi/` | **clozpi**, the pi harness; see [pi/README.md](pi/README.md) |

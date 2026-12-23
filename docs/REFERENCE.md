@@ -9,6 +9,8 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 - `/corte` notice: when a ticket is reported DONE and merged with the orchestrator's context at or above the threshold, the report message gains one line with the token count, telling it to suggest `/corte`. Default 80000 tokens; `ROTATE_AT=<n>` in `budget.conf`, overridden by env `CLOZ_ROTATE_AT`; 0 = off. Never on review, FAIL or BLOCKED reports, nor when usage is unknown.
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
 
+Auto-fix: when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill. The human gets the decision instead if the fix's review fails, the review is BLOCKED, the original ticket is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
+
 Report format (worker writes, 15 lines or fewer):
 ```
 STATUS: DONE|FAIL|BLOCKED
@@ -40,12 +42,12 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-status [FEATURE\|ISSUES_DIR] [--detail\|--json\|--changed]` | 3-line human summary of a feature (`Estado` / `Necesito de ti` / `Siguiente`) from tickets, inbox, queue and decisions. Paste its output; do not write your own. See GUIDE.md `cloz-status` |
 | `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--why TEXT` and `--example TEXT` (one line each, shown before the question), `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
 | `cloz-decide pending [--json] [--project P]` | Open decisions as ready `ask_user_question` payloads after a `NOTIFY HUMAN` line (`cloz-await` prints it too). `--json`: one JSON line per batch of at most 4 questions; all STALE ones are grouped in ONE question (`dismiss` → `cloz-decide answer <id> obsolete` for each id, or `keep`) |
-| `cloz-decide list [--all] [--no-sweep] [--project P]` | Runs `sweep` first (unless `--no-sweep`), then open decisions most urgent first (`STALE`: see `sweep`); `--all` adds answered/superseded; only decisions of project P (default: this repo, `all` = every one) |
-| `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default; mark STALE (with `stale_reason`) the expired rest, and those whose worker reported DONE after asking or whose pane record is left but the agent is gone. Only marks, never closes or decides `today`/`now` |
+| `cloz-decide list [--all] [--no-sweep] [--project P]` | Runs `sweep` first (unless `--no-sweep`), then open decisions most urgent first (`STALE`: see `sweep`); `--all` adds answered/superseded/unanswered; only decisions of project P (default: this repo, `all` = every one) |
+| `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default; mark STALE (with `stale_reason`) the expired rest, and those whose worker reported DONE after asking or whose pane record is left but the agent is gone. A STALE one created 3+ days ago is archived as `unanswered` (not an expired one with a default). Never decides `today`/`now` |
 | `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask the local model (jevos) if the decision needs a human (`new` does it too; ≥0.9 → `escalation: act`, ≤0.1 → `ignore`, else untouched; logged in `decisions/log.jsonl`) / set that mark by hand. Never closes |
 | `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
 | `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
-| `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL |
+| `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL |
 | `cloz-wt <new, merge, drop, gc, list>` | One worktree+branch per worker, merged into `feat/<feature>` by `finish.sh`; `gc` cleans finished ones (see GATES.md) |
 | `cloz-phase approve <step>` | Approves a `/cloz-plan` step (`spec`, `tickets`); refused unless a form was answered |
 | `cloz-start` | Briefing (renames the herdr tab to `orchestrate-<repo>`; changes nothing else): budget, decisions, journal, agents, timers, git hygiene, pending reports |
@@ -110,6 +112,7 @@ flowchart LR
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
+| `cloz-decide` or `cloz-status` complains about Node | They need Node 22.18 or newer; update the `node` on your PATH |
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
 | `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED`, a `NOTIFY HUMAN` line with an `ask_user_question` payload, and exits 4; `cloz-spawn --drain` later, or `--force` to override |
 | `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |

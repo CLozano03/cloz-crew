@@ -73,6 +73,7 @@ Routing by `STATUS` in the worker report:
 |---|---|
 | `DONE` | Start the next ticket whose blockers are done |
 | `FAIL` | Read only NOTES, `cloz-send <id> "<path or line>"` with a hint, `cloz-await` again (steering: [STEERING.md](STEERING.md)) |
+| `FAIL` from an automatic review | Nothing: `cloz-finish` starts one fix worker by itself. If the fix's review also fails, or the fix cannot start, you get a decision. Details: [REFERENCE.md](REFERENCE.md#state-and-files) |
 | `BLOCKED` | Decisions round trip (section 4) |
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).
@@ -146,7 +147,7 @@ The worker puts the id in NOTES and reports `STATUS: BLOCKED`.
 | Command | Does |
 |---|---|
 | `new` | Files a decision, prints its id |
-| `list [--all]` | Open decisions, most urgent first; runs `sweep` first; `--all` adds answered/superseded |
+| `list [--all]` | Open decisions, most urgent first; runs `sweep` first; `--all` adds answered/superseded/unanswered |
 | `show <id>` | Whole file (open or done) |
 | `answer <id> "<text>"` | Records the answer, moves the file to `decisions/done/`, messages the asking worker if alive |
 | `sweep` | Handles expired decisions (below) |
@@ -161,9 +162,9 @@ The worker puts the id in NOTES and reports `STATUS: BLOCKED`.
 
 Other flags: `--rec`, `--ctx`, `--project`, `--worker` (agent to notify, defaults to `--from`).
 
-**Expiry and STALE.** After `expires_at`, `sweep` answers a `whenever` decision that has a default with that default. Anything else is marked `STALE` in `list` and stays open. `sweep` never decides `today`/`now` for you.
+**Expiry and STALE.** After `expires_at`, `sweep` answers a `whenever` decision that has a default with that default. Anything else is marked `STALE` in `list` (so is a decision whose worker is gone or reported DONE). A `STALE` decision created 3 or more days ago is archived to `decisions/done/` as `unanswered`: no answer is recorded and no worker is messaged. An expired one that has a default, and one without a readable `created` date, stay open. `sweep` never decides `today`/`now` for you.
 
-> A decision is marked STALE (`stale_reason` in its file) when it expires, when its worker reported DONE after asking, or when the worker's pane record is left but the agent is gone. `sweep` only marks, never closes; `list` and `pending` run it, `--no-sweep` does not.
+> A decision is marked STALE (`stale_reason` in its file) when it expires, when its worker reported DONE after asking, or when the worker's pane record is left but the agent is gone. Marking does not close it (archiving is above); `list` and `pending` run `sweep`, `--no-sweep` does not.
 
 Round trip:
 
@@ -289,7 +290,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 | `$CLOZ_DIR/status.last` | `cloz-status --changed` | Checksum of the last summary printed | Overwritten |
 | `$CLOZ_DIR/meta/<id>.json` | `cloz-spawn` (via `usage-log start`) | Profile, skill, plan % at spawn | Kept |
 | `$S/decisions/<id>.md` | `cloz-decide new` | Open decision | Until answered, superseded or swept |
-| `$S/decisions/done/<id>.md` | `cloz-decide answer` / `sweep` / `--supersedes` | Answered or superseded decision | Kept |
+| `$S/decisions/done/<id>.md` | `cloz-decide answer` / `sweep` / `--supersedes` | Answered, superseded or unanswered (archived) decision | Kept |
 | `$S/queue/<ts>-<id>.json` | `cloz-spawn` (via `cloz-queue add`) | Blocked spawn request | Until launched by `--drain`, or dropped when its ticket is gone |
 | `$S/spawns.jsonl` | `cloz-spawn` (via `cloz-quota record`) | One line per launched worker | Append-only; quotas read the last 24 h |
 | `$S/usage-live.json` | `cloz-usage-now` | Cached live plan % | Overwritten, 60 s cache |

@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { ere } from "./ere.mts";
 import { findWorkerSession } from "./session.mts";
 import { localeSort } from "./state.mts";
@@ -13,6 +14,10 @@ const scripts = dirname(lib);
 const id = process.argv[2];
 const clozDir = process.env.CLOZ_DIR!;
 let blocked = false;
+const out: string[] = []; // hits, printed even when a later step throws
+const flush = () => { for (const l of out.splice(0)) console.log(l); };
+// a backtracking pattern on a long line can run for minutes: past the limit it throws, which blocks
+const bounded = (run: () => void) => { runInNewContext("run()", { run }, { timeout: 5000 }); };
 
 interface Rule { name: string; level: boolean; description: string; patterns: RegExp[] }
 
@@ -54,10 +59,10 @@ function loadRules(dir: string): Map<string, Rule> {
 	return rules;
 }
 
-/** A `Scope:` entry as a shell `case` pattern: the path itself or anything under it; `*` also crosses `/`. */
+/** A `Scope:` entry as a shell `case` pattern: the path itself or anything under it; `*` and `?` stay inside one directory. */
 function scopeMatcher(entry: string): RegExp {
 	const src = entry.replace(/\/$/, "").replace(/\[!?\^?\]?[^\]]*\]|\*|\?|[\s\S]/g, (t) =>
-		t === "*" ? "[^]*" : t === "?" ? "[^]" : t.length > 1 ? t.replace(/^\[!/, "[^") : t.replace(/[\\^$.|+()[\]{}]/, "\\$&"));
+		t === "*" ? "[^/]*" : t === "?" ? "[^/]" : t.length > 1 ? t.replace(/^\[!/, "[^") : t.replace(/[\\^$.|+()[\]{}]/, "\\$&"));
 	return new RegExp(`^(?:${src})(?:/[^]*)?$`);
 }
 
@@ -76,7 +81,6 @@ function main(): void {
 	if (useSnap) base = slurp(snap).replace(/\n+$/, "");
 
 	const rules = loadRules(rulesDir);
-	const out: string[] = [];
 	const hit = (name: string, where: string, text: string) => {
 		const warn = rules.get(name)?.level ?? false;
 		out.push(`${warn ? "warn: " : ""}${name}: ${where}: ${text}`);
@@ -103,7 +107,7 @@ function main(): void {
 		if (useSnap) { env.GIT_INDEX_FILE = join(tmp, "index"); if (!unborn) git("read-tree", "HEAD"); git("add", "-A"); }
 		files = [...new Set(localeSort([...names(git("diff", "--name-only", "-z", base, "--")), ...names(git("ls-files", "-z", "--others", "--exclude-standard"))]))];
 		tracked = new Set(names(git("ls-files", "-z")));
-		diff = git("diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", base, "--", ".", ...["rules", "tests", ".scratch", ".pi"].map((d) => `:(exclude,glob)${d}/**`));
+		diff = git("diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", base, "--", ".", ...["rules", "tests", ".scratch", ".pi"].map((d) => `:(exclude,glob)${d}/**`));
 	} finally { if (tmp) rmSync(tmp, { recursive: true, force: true }); }
 	const scan = files.filter(scanned);
 
@@ -136,7 +140,7 @@ function main(): void {
 	const check = (rule: Rule, where: string, line: string) => {
 		if (rule.patterns.some((p) => p.test(line))) hit(rule.name, where, [...line].slice(0, 120).join(""));
 	};
-	for (const rule of rules.values()) for (const [where, line] of text) check(rule, where, line);
+	bounded(() => { for (const rule of rules.values()) for (const [where, line] of text) check(rule, where, line); });
 
 	// computed scope check
 	let features: string[] = [];
@@ -156,10 +160,12 @@ function main(): void {
 			if (c?.type === "toolCall" && c.name === "bash" && c.arguments?.command) cmds.push(...String(c.arguments.command).split("\n"));
 		}
 	}
-	for (const name of ["git-state", "destroy-data"]) {
-		const rule = rules.get(name);
-		if (rule) for (const l of cmds) check(rule, "session", l);
-	}
+	bounded(() => {
+		for (const name of ["git-state", "destroy-data"]) {
+			const rule = rules.get(name);
+			if (rule) for (const l of cmds) check(rule, "session", l);
+		}
+	});
 
 	// git restore <paths>: allowed only inside the ticket Scope (no Scope line = skipped, like the scope check)
 	if (scope.length) for (const [where, line] of [...text, ...cmds.map((l): [string, string] => ["session", l.replace(/^\t+|\t+$/g, "")])]) {
@@ -175,7 +181,7 @@ function main(): void {
 		}
 	}
 
-	for (const l of out) console.log(l);
+	flush();
 	shadow(rules, text.map((t) => t.join("\t")).join("\n").replace(/\n+$/, ""));
 }
 
@@ -196,6 +202,7 @@ done`;
 }
 
 try { main(); } catch (e) {
+	flush();
 	console.log(`policy-check: ${(e as Error).message}`);
 	blocked = true;
 }

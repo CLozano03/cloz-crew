@@ -31,6 +31,21 @@ Policy base and scope of the text scan:
 - **Moved lines:** for diff text, a blocking rule excuses only what was already there: each use on an added line needs an equal one on a removed line of the same file (moving or re-indenting = no hit; the hit shows an added line). A new value is a new use and blocks, and so does one more use on a line that already matched. What must be equal is set by the rule's `use:` line (see `rules/README.md`): by default everything on the line before the match plus the rest of its command, so another target (also one set by an earlier `cd` or variable) blocks, as does editing anything before the match (the only thing ignored is one leading `rc=0;`, exactly; changing or adding any other number there blocks). A use moved to another file or a renamed file still blocks. Limits: one line at a time (a continuation line or the body of a multi-line private key is not compared), and what follows the match is compared only up to the next `;`, `&&`, `|` (even inside quotes). Report, session commands and `warn` rules count every match.
 - **Report text** is scanned only for editing profiles (`TOOLS` contains `edit`). Read-only profiles (review, explore, verify...) may quote rule phrases. Unknown profile = scanned. Diff, scope check and exit codes are unchanged.
 
+## What counts as a command
+
+The session check (`git-state`, `destroy-data`) reads the bash tool calls of the worker's pi session, line by line. Text passed as an argument (`echo`, `printf`, a test helper, `git commit -m`) is judged like a command.
+
+**Heredoc bodies** are left out only when all of this holds (`scripts/lib/heredoc.mts`); anything else is judged:
+- the command is `cat` with a `>`/`>>` file, or `tee [-a] file >/dev/null`, with no pipe;
+- the file name is literal (a directory may be a variable), not under `/dev` or `/proc`, and not one that runs unnamed (Makefile, `package.json`, `*rc`, profile, `hooks/`, `bin/`);
+- no command of the session names that file except to read it (`cat`, `head`, `grep`, `diff`, `rm`, `git add`...), and none gives an interpreter a glob or a bare variable.
+
+The opening line and what follows the end are judged. In an unquoted heredoc, lines with a command substitution are judged too. Secrets are not affected: the diff and report scans see text written to a file as before.
+
+**Which session:** the newest run of the id in this state dir (by the start time in the session file name). If the runs cannot be ordered, all are judged and a `warn: session:` line says so.
+
+Known limits: a written file run without being named (a test runner or `make` picking it up, an import, a path built from parts) is not seen; a run with no pi session (another agent kind) leaves the previous run's session to be judged; a command passed by the `write` tool and run later is only judged through the diff.
+
 ## Levels
 
 A rule with `level: warn` reports without blocking: each hit is printed as `warn: <rule>: ...`, the DONE is still merged, and the orchestrator judges it. This covers every hit of the rule (report, diff, session commands, computed checks). No level, or an unknown one, blocks.

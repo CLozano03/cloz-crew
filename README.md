@@ -32,7 +32,7 @@ flowchart LR
 - **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; `cloz-spawn --drain` launches them in order.
 - **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `cloz-implement` + `tdd` + `ponytail`), so workers start small. `docs`, `security` and `migrate` cover documentation, read-only security review and cheap mechanical changes. Workers are named `<profile>-<id>` in herdr. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
 - **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE and, 3 days after they were created, are archived as `unanswered` (text kept; one with a default stays). Never decides `now`/`today` by itself.
-- **Automatic review, one automatic fix.** A finished ticket gets a review worker. If the review fails, one fix worker starts without asking; if the fix's review fails too, you decide. Turn off with `CLOZ_AUTO_REVIEW=0` / `CLOZ_AUTO_FIX=0`.
+- **Automatic review, one automatic fix.** A finished ticket gets a review worker and is merged into its feature branch only when the review approves it. If the review fails, you decide (work without its own worktree gets one automatic fix first). Turn off with `CLOZ_AUTO_REVIEW=0` / `CLOZ_AUTO_FIX=0`.
 - **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
 - **Borrowed ideas.** [Research notes](docs/research/rgpb-vs-cloz.md) compare Cloz Crew with the rgpb system.
@@ -83,7 +83,7 @@ flowchart LR
 | `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first |
 | `cloz-panel [stop\|status]` | Web dashboard on 127.0.0.1:8780 (same as `cloz-dashboard`) |
 | `cloz-jira epic\|sync\|move\|comment ...` | Optional Jira mirror of the tickets; never blocks the flow |
-| `cloz-wt new\|merge\|drop\|gc\|list` | One git worktree and branch per worker, merged into `feat/<feature>` |
+| `cloz-wt new\|merge\|drop\|gc\|list` | One git worktree and branch per worker, merged into `feat/<feature>` once reviewed |
 | `cloz-dream run\|due\|approve <patch>` | Memory consolidation outside the flow; see [docs/DREAMING.md](docs/DREAMING.md) |
 | `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
 | `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |

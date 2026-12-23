@@ -73,7 +73,7 @@ Routing by `STATUS` in the worker report:
 |---|---|
 | `DONE` | Start the next ticket whose blockers are done |
 | `FAIL` | Read only NOTES, `cloz-send <id> "<path or line>"` with a hint, `cloz-await` again (steering: [STEERING.md](STEERING.md)) |
-| `FAIL` from an automatic review | Nothing: `cloz-finish` starts one fix worker by itself. If the fix's review also fails, or the fix cannot start, you get a decision. Details: [REFERENCE.md](REFERENCE.md#state-and-files) |
+| `FAIL` from an automatic review | Unmerged work: you get a decision. Work with no worktree: `cloz-finish` starts one fix worker by itself, and you get a decision if that fails. Details: [REFERENCE.md](REFERENCE.md#state-and-files) |
 | `BLOCKED` | Decisions round trip (section 4) |
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).
@@ -230,14 +230,15 @@ Siguiente: esperar 03
 |---|---|---|
 | `Estado:` | Done/total, then a count and the ticket numbers per non-done state | always |
 | `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED, or HELD with no fix in progress | only if something needs the human |
-| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <fix>`, else "need your answer" | always |
+| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <tickets>`, else "need your answer" | always |
 
 Ticket states:
 
 | State | How it is derived |
 |---|---|
 | `DONE` / `FAIL` / `BLOCKED` | `STATUS:` line of `$CLOZ_DIR/inbox/<id>.md` |
-| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn). Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`, or a fix of that fix) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's) with an answer starting with `accept`; `fix`, `drop`, `obsolete`, free text and an archived or stale unanswered decision release nothing. `--detail` and `--json` (`held`) give the reason |
+| `REVIEW` | Reported `DONE`, not merged yet (`$CLOZ_DIR/review/<id>`): waiting for its review. Not counted as done, does not free dependents |
+| `HELD` | Reported `DONE`, but `inbox/<id>-review.md` says `FAIL` or `BLOCKED` (for `NN`/`tNN` ids, only a review not older than the spawn), or the review of unmerged work died or was not launched. Unmerged work stays `HELD` until it is merged (`cloz-wt merge <id>`), whatever the answer. Not counted as done, does not free dependents. It is `DONE` again when its fix ticket (`Fix-of:`, or a fix of that fix) is `DONE` with a `DONE` review, or you answer the decision of the failed review (the original's or the fix's) with an answer starting with `accept`; `fix`, `drop`, `obsolete`, free text and an archived or stale unanswered decision release nothing. `--detail` and `--json` (`held`) give the reason |
 | `RUNNING` | Pane recorded in `$CLOZ_DIR/panes/<id>` and no report yet (a report without a valid `STATUS:` also counts as running) |
 | `DEAD` | Pane recorded but `herdr agent get <id>` fails (only checked inside herdr) |
 | `QUEUED` | Waiting in `$S/queue/` for this project (budget or quota block) |

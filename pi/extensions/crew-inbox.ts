@@ -181,10 +181,12 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				if (seen.get(id) === m) continue;
 				seen.set(id, m);
 				if (!claim(dir, id)) continue;
-				const hadWorktree = existsSync(join(dir, "wt", `${id}.env`)); // before finish.sh drops it
+				// finish.sh drops the worktree when it merges: at the worker's DONE, or at its review's DONE
+				const wtEnv = join(dir, "wt", `${id.replace(/-review$/, "")}.env`);
+				const hadWorktree = existsSync(wtEnv);
 				const r = await finish(id);
 				if (r.code === 0 && r.stdout.trim()) {
-					const merged = hadWorktree && !id.endsWith("-review") && /^STATUS: *DONE/m.test(r.stdout) && !/^STATUS: *BLOCKED/m.test(r.stdout);
+					const merged = hadWorktree && !existsSync(wtEnv) && /^STATUS: *DONE/m.test(r.stdout) && !/^STATUS: *BLOCKED/m.test(r.stdout);
 					await push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}${merged ? cutNotice() : ""}`);
 				}
 				// never swallow a failed finish: the pane stays open and nobody hears of the report

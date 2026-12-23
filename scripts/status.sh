@@ -10,7 +10,7 @@
 # cloz-spawn (or the queue) recorded this very ticket for them.
 #
 # --json also gives per ticket agent_state: trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto (null = never spawned).
-# Ticket states: DONE HELD (DONE but its review failed) FAIL BLOCKED RUNNING DEAD QUEUED READY WAITING (see docs/GUIDE.md "cloz-status").
+# Ticket states: DONE REVIEW (DONE, not merged until its review approves) HELD (DONE but its review failed) FAIL BLOCKED RUNNING DEAD QUEUED READY WAITING (see docs/GUIDE.md "cloz-status").
 # Output (default, <=3 lines, empty parts omitted):
 #   Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04)
 #   Necesito de ti: 1 decisión abierta (1 urgente)

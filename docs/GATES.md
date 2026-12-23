@@ -15,7 +15,7 @@ Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7
 
 ## Rule files (`rules/<hazard>.rule`)
 
-One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`, `git-state` (stash, checkout that discards files, restore of paths not listed in `Scope:`; reset --hard and clean -f stay in `destroy-data`; restore and the worker session commands are checked in code, see `policy-check.sh`). Line format (see `rules/README.md`):
+One file per hazard: `skip-spec`, `edit-outside-ticket-scope`, `flow-state-in-repo`, `destroy-data`, `force-push`, `secrets`, `git-state` (stash, checkout that discards files, restore of paths not listed in `Scope:`; reset --hard and clean -f stay in `destroy-data`; restore and the worker session commands are checked in code, see `scripts/lib/policy.mts`). Line format (see `rules/README.md`):
 
 ```
 description: history-rewriting push
@@ -24,7 +24,7 @@ pattern: git push( [^ ]+)* (--force|-f)( |$)
 - git push --force-with-lease origin feat
 ```
 
-`pattern:` is an ERE (case-insensitive `grep -E`), any match is a hit. `+` lines (2-4) must match, `-` lines (2-4) must not; `tests/policy.test.sh` checks every example. `rules/` and `tests/` are never scanned. `edit-outside-ticket-scope` also compares changed files with a `Scope: a/, b` line in the ticket (no line = check skipped). Real examples: `rules/force-push.rule`, `rules/secrets.rule`.
+`pattern:` is an ERE (case-insensitive, `grep -E` syntax; what JavaScript would read differently is rejected and blocks, see `rules/README.md`), any match is a hit. `+` lines (2-4) must match, `-` lines (2-4) must not; `tests/policy.test.sh` checks every example. `rules/` and `tests/` are never scanned. `edit-outside-ticket-scope` also compares changed files with a `Scope: a/, b` line in the ticket (no line = check skipped). Real examples: `rules/force-push.rule`, `rules/secrets.rule`.
 
 Policy base and scope of the text scan:
 - **Base of the diff:** worktree workers: the commit their branch was cut from. Workers without a worktree: the working-tree snapshot stored by the spawn in `$CLOZ_DIR` (so the orchestrator's earlier WIP and untracked files are not blamed on the worker); no snapshot = `HEAD`. `CLOZ_BASE` overrides all.
@@ -43,7 +43,7 @@ When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (
 ## Jevos
 
 - **Decision log:** every `cloz-decide score` appends input, score and outcome as a JSON line to `$CLOZ_HOME/decisions/log.jsonl` (state dir, never the repo). Score >=0.9 adds `escalation: act`, <=0.1 `escalation: ignore`, otherwise the human form is unchanged. Jevos down = outcome `skipped`.
-- **Shadow log for the policy gate** (`$CLOZ_HOME/policy-shadow.jsonl`): ticket 04, wired in `policy-check.sh` (one jevos score per hazard per check, via `scripts/lib/jevos-score.sh`). It only logs and never changes exit 7; jevos down = no line.
+- **Shadow log for the policy gate** (`$CLOZ_HOME/policy-shadow.jsonl`): ticket 04, wired in `lib/policy.mts` (one jevos score per hazard per check, in the background, via `scripts/lib/jevos-score.sh`). It only logs and never changes exit 7; jevos down = no line.
 - **Triage profile:** `profiles/triage.conf` (cheap, no write/edit). Reads only its project's decisions (`cloz-decide list|pending --project P`) and may `cloz-decide mark <id> act|ignore`; it never answers.
 
 ## Bypass: `CLOZ_ANY_TICKET=1`

@@ -61,17 +61,46 @@ ok "uses roots/<id>, ignores caller's untracked junk" '(cd "$T/orch" && CLOZ_ORC
 rm -f "$CLOZ_DIR/roots/01-t"
 # jevos shadow layer: logs per hazard, never changes the exit code
 nh=$(ls "$R"/rules/*.rule | wc -l); L=$CLOZ_HOME/policy-shadow.jsonl
+drain() { while pgrep -f "cloz-jevos-shadow $L" >/dev/null; do sleep 0.05; done; } # scores are logged in the background
+drain
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt 2>/dev/null; echo y >> src/a.txt
 printf '#!/bin/sh\necho "$FAKE"\n' > "$T/fj"; chmod +x "$T/fj"; export CLOZ_JEVOS_CMD=$T/fj
-rm -f "$L"; FAKE=0.95 "$S/policy-check.sh" 01-t >/dev/null; rc_hi=$?
+rm -f "$L"; FAKE=0.95 "$S/policy-check.sh" 01-t >/dev/null; rc_hi=$?; drain
 ok "shadow: one log line per hazard" '[ "$(wc -l < "$L")" = "$nh" ] && jq -e ".score==0.95 and (.hazard|length>0)" "$L" >/dev/null'
-rm -f "$L"; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; rc_lo=$?
-printf '#!/bin/sh\nexit 1\n' > "$T/down"; chmod +x "$T/down"; rm -f "$L"; CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; rc_dn=$?
+rm -f "$L"; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; rc_lo=$?; drain
+printf '#!/bin/sh\nexit 1\n' > "$T/down"; chmod +x "$T/down"; rm -f "$L"; CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; rc_dn=$?; drain
 ok "shadow: jevos down = no log, silent" '[ ! -s "$L" ]'
 ok "shadow: exit 0 identical up/down/high" '[ $rc_hi = 0 ] && [ $rc_lo = 0 ] && [ $rc_dn = 0 ]'
 echo 'git push --force origin main' >> src/a.txt; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; r1=$?
 CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; r2=$?
 ok "shadow: violation still exit 7 either way" '[ $r1 = 7 ] && [ $r2 = 7 ]'
+git checkout -q src/a.txt; unset CLOZ_JEVOS_CMD
+# never clean by mistake: bad rules and failing git block
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt
+bad() { rm -rf "$T/bad"; mkdir "$T/bad"; printf 'level: warn\npattern: %s\n' "$1" > "$T/bad/b.rule"; CLOZ_RULES=$T/bad "$S/policy-check.sh" 01-t 2>&1; }
+for p in 'a(b' 'a{2,1}' '\d+' '\bfoo' 'a\s+b' '[[:space:]]' '[\n]' 'a+?' '(?:a)' 'a{,3}' '\<a'; do
+  out=$(bad "$p"); rc=$?; ok "rejected pattern blocks: $p" '[ $rc = 7 ] && echo "$out" | grep -q "^b: rule: "'; done
+out=$(bad 'x[]a-c^.-]{2,3}\.(y|z)?$'); ok "plain ERE accepted" '[ $? = 0 ] && [ -z "$out" ]'
+rm -rf "$T/bad"; mkdir "$T/bad"; printf 'description: d\n' > "$T/bad/b.rule"
+CLOZ_RULES=$T/bad "$S/policy-check.sh" 01-t >/dev/null; ok "rule without pattern blocks" '[ $? = 7 ]'
+printf 'pattern: zzz\n' > "$T/bad/b.rule"; chmod 000 "$T/bad/b.rule"
+out=$(CLOZ_RULES=$T/bad "$S/policy-check.sh" 01-t 2>&1); rc=$?; ok "unreadable rule blocks" '[ $rc = 7 ] && echo "$out" | grep -q "^b: rule: "'
+CLOZ_RULES=$T/nowhere "$S/policy-check.sh" 01-t >/dev/null 2>&1; ok "missing rules dir blocks" '[ $? = 7 ]'
+out=$(CLOZ_BASE=no-such-ref "$S/policy-check.sh" 01-t 2>&1); rc=$?; ok "failing git blocks and says so" '[ $rc = 7 ] && echo "$out" | grep -q "^policy-check: git "'
+# added lines that start with "+" are scanned too
+echo '++ git push --force origin main' >> src/a.txt; "$S/policy-check.sh" 01-t >/dev/null; ok "added line starting with + is scanned" '[ $? = 7 ]'; git checkout -q src/a.txt
+git init -q "$T/unborn"; echo "$T/unborn" > "$CLOZ_DIR/roots/01-t"; echo 'git push --force origin main' > "$T/unborn/a"; git -C "$T/unborn" add a
+out=$("$S/policy-check.sh" 01-t); rc=$?; ok "repo with no commit: scanned, not an error" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'; rm "$CLOZ_DIR/roots/01-t"
+# git runs a fixed number of times
+mkdir -p "$T/bin"; printf '#!/bin/sh\necho x >> %s/gitlog\nexec %s "$@"\n' "$T" "$(command -v git)" > "$T/bin/git"; chmod +x "$T/bin/git"
+ngit() { : > "$T/gitlog"; PATH=$T/bin:$PATH "$S/policy-check.sh" 01-t >/dev/null; wc -l < "$T/gitlog"; }
+echo y >> src/a.txt; one=$(ngit); for i in $(seq 20); do seq 50 > "src/n$i.txt"; done; many=$(ngit)
+ok "git calls do not grow with files or lines ($one, $many)" '[ $one = $many ]'; rm src/n*.txt
+# a slow scorer delays nothing and does not hold the caller's pipe
+printf '#!/bin/sh\nsleep 1\necho 0.5\n' > "$T/slow"; chmod +x "$T/slow"; drain; rm -f "$L"; export CLOZ_JEVOS_CMD=$T/slow
+t0=$(date +%s%N); out=$(PI_CODING_AGENT_DIR=$T/nopi "$S/policy-check.sh" 01-t 2>&1); rc=$?; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+ok "slow scorer: result at once (${ms} ms), exit 0" '[ $rc = 0 ] && [ $ms -lt 900 ]'
+drain; ok "slow scorer: still logged, same fields" '[ "$(wc -l < "$L")" = "$nh" ] && jq -se "all(keys==[\"hazard\",\"id\",\"score\",\"ts\"])" "$L" >/dev/null'
 git checkout -q src/a.txt; unset CLOZ_JEVOS_CMD
 # git-state: forbidden commands in the report text exit 7; reset --hard/clean come from destroy-data
 for c in 'git stash' 'git stash pop' 'git checkout -- src/a.txt' 'git checkout .'; do

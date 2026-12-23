@@ -35,17 +35,11 @@ Policy base and scope of the text scan:
 
 The session check (`git-state`, `destroy-data`) reads the bash tool calls of the worker's pi session, line by line. Text passed as an argument (`echo`, `printf`, a test helper, `git commit -m`) is judged like a command.
 
-**Heredoc bodies** are judged, except text written to the worker's own report. All of this must hold (`scripts/lib/heredoc.mts`):
-- the command is `cat` with a `>`/`>>` file, or `tee [-a] file >/dev/null`, with no pipe;
-- the file is the literal `$CLOZ_DIR/inbox/<id>.md` path (no variable, relative path or other file);
-- no command of the session names that report except to read it (`cat`, `ls`, `wc`, `head`, `tail`, `grep`, `diff`, `stat`, `test`), without redirect or substitution;
-- an unquoted body has no command substitution and no trailing backslash.
-
-The opening line and what follows the end are judged. Secrets are not affected: the diff and report scans see text written to a file as before.
+**Heredoc bodies** are judged too, wherever they are written: shell text is judged as commands. Workers write the report, and any file with sample commands, with the write/edit tool.
 
 **Which session:** the newest run of the id in this state dir (by the start time in the session file name); `scripts/usage-log.sh` uses the same choice. If the runs cannot be ordered, all are judged; if the newest one is older than the id's last spawn, it is still judged. Both print a `warn: session:` line.
 
-Known limits: the report run without being named (a glob such as `bash *.md` in the inbox) is not seen; a command passed by the `write` tool and run later is only judged through the diff.
+Known limits: a command passed by the `write` tool and run later is only judged through the diff.
 
 ## Levels
 

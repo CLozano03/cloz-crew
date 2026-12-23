@@ -148,20 +148,18 @@ sess 'git reset --hard'; out=$("$S/policy-check.sh" 01-t); rc=$?
 ok "session reset --hard: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'
 rm -rf "$PI_CODING_AGENT_DIR"/sessions/p; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
 ok "no session found: report-only, exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
-# heredoc bodies (tickets 13, 14): only text written to this worker's own report is not a command
+# heredoc bodies (ticket 14): none is excused, what is typed in the shell is judged
 mkdir -p "$PI_CODING_AGENT_DIR/sessions/p"
 BAD='git reset --hard'
 REP="$CLOZ_DIR/inbox/01-t.md" TO="cat > $CLOZ_DIR/inbox/01-t.md <<'EOF'"
 hd() { printf '%s\n%s\nEOF%s' "$1" "${2:-$BAD}" "${3:+$'\n'$3}"; } # <opening line> [body] [what follows]
-passes() { sess "$2"; out=$("$S/policy-check.sh" 01-t); rc=$?; ok "heredoc passes: $1" '[ $rc = 0 ] && ! echo "$out" | grep -q ": session:"'; }
 blocks() { sess "$2"; out=$("$S/policy-check.sh" 01-t); rc=$?; ok "heredoc blocks: $1" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'; }
-passes "quoted delimiter to the report" "$(hd "$TO")"
-passes "unquoted delimiter, appended" "$(hd "cat >> $REP <<EOF")"
-passes "redirect after the delimiter, quoted path, after cd" "$(hd "cd x && cat <<\"EOF\" > \"$REP\"" "$BAD" 'echo done')"
-passes "then read back" "$(hd "$TO" "$BAD" "cat $REP | head")"
-passes "tee to the report, stdout dropped" "$(hd "tee -a $REP >/dev/null <<'EOF'")"
-passes "tab-stripped delimiter" "cat > $REP <<-EOF"$'\n\t'"$BAD"$'\n\tEOF'
-passes "backticks in a quoted body" "$(hd "$TO" "\`$BAD\`")"
+blocks "to the report" "$(hd "$TO")"
+# last review of 14: the report read inside a wider construct
+R="cat $REP"
+for after in "{ $R; } | sh" $'{\n'"$R"$'\n} | sh' $'f() {\n'"$R"$'\n}\nf | sh' $'eval "$(\n'"$R"$'\n)"' \
+  $'{\n'"$R"$'\n} > run.sh\nsh run.sh' $'exec > >(bash)\n'"$R"; do
+  blocks "review 14: $after" "$(hd "$TO" "$BAD" "$after")"; done
 for o in "cat > notes.md <<'EOF'" "cat > $REP.draft <<'EOF'" "cat > $CLOZ_DIR/inbox/02-t.md <<'EOF'" "cat > inbox/01-t.md <<'EOF'" \
   'cat > "$CLOZ_DIR/inbox/01-t.md" <<EOF' "tee -a notes.md >/dev/null <<'EOF'" "$TO | sh"; do
   blocks "not the report: $o" "$(hd "$o")"; done

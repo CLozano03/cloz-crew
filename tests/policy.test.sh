@@ -173,4 +173,23 @@ rm src/new.txt; echo 'git push --force z' >> src/a.txt
 ok "snapshot: new change in a pre-dirty file is a hit" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
 rm "$CLOZ_DIR/base-01-t"
 ok "no snapshot: unchanged behaviour (pre-spawn WIP counts)" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
+# moved lines: a blocking rule counts, per file, only matching diff lines added beyond those removed
+git add -A; git commit -qm moved-base
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
+U='CLOZ_ANY_TICKET=1'
+printf '%s one\nkeep\n%s two\nend\n' "$U" "$U" > src/m.txt; echo end > src/n.txt; git add -A; git commit -qm uses
+run() { out=$("$S/policy-check.sh" 01-t); rc=$?; }
+printf 'keep\nend\n%s one\n  %s two, edited\n' "$U" "$U" > src/m.txt; run
+ok "moved + lightly edited uses: not a hit" '[ $rc = 0 ] && ! echo "$out" | grep -q skip-spec'
+printf '%s new\n' "$U" >> src/m.txt; run
+ok "one more use: exit 7, shows the new line only" '[ $rc = 7 ] && [ "$(echo "$out" | grep -c "^skip-spec: diff:")" = 1 ] && echo "$out" | grep -q "^skip-spec: diff: $U new"'
+printf 'keep\n%s two\nend\n' "$U" > src/m.txt; printf '%s one\n' "$U" >> src/n.txt; run
+ok "use moved to another file: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^skip-spec: diff: $U one"'
+git checkout -q src; mv src/m.txt src/m2.txt; run
+ok "file renamed (untracked new one): exit 7" '[ $rc = 7 ]'
+mv src/m2.txt src/m.txt; printf 'STATUS: DONE\nCHECKS: ok\nNOTES: %s\n' "$U" > "$CLOZ_DIR/inbox/01-t.md"; printf 'keep\n%s one\n%s two\nend\n' "$U" "$U" > src/m.txt; run
+ok "report use still blocks beside a moved diff line" '[ $rc = 7 ] && echo "$out" | grep -q "^skip-spec: report:" && ! echo "$out" | grep -q "^skip-spec: diff:"'
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src; echo 'git stash' >> src/m.txt; git commit -qam stash
+sed -i '/^git stash$/d;1i git stash' src/m.txt; run
+ok "warn rule: a moved line is still printed" '[ $rc = 0 ] && echo "$out" | grep -q "^warn: git-state: diff: git stash"'
 exit $fail

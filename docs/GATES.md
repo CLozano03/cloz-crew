@@ -28,6 +28,7 @@ pattern: git push( [^ ]+)* (--force|-f)( |$)
 
 Policy base and scope of the text scan:
 - **Base of the diff:** worktree workers: the commit their branch was cut from. Workers without a worktree: the working-tree snapshot stored by the spawn in `$CLOZ_DIR` (so the orchestrator's earlier WIP and untracked files are not blamed on the worker); no snapshot = `HEAD`. `CLOZ_BASE` overrides all.
+- **Moved lines:** for diff text, a blocking rule counts only the extra uses: in each file, matching lines added minus matching lines removed (moved or edited in place = no hit; the hit shows an added line). A use moved to another file or a renamed file still blocks. It counts lines, not values: replacing one match with another in the same file (e.g. one secret for a new one) is not a hit. Report, session commands and `warn` rules count every match.
 - **Report text** is scanned only for editing profiles (`TOOLS` contains `edit`). Read-only profiles (review, explore, verify...) may quote rule phrases. Unknown profile = scanned. Diff, scope check and exit codes are unchanged.
 
 ## Levels

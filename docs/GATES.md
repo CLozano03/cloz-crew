@@ -28,7 +28,18 @@ pattern: git push( [^ ]+)* (--force|-f)( |$)
 
 Policy base and scope of the text scan:
 - **Base of the diff:** worktree workers: the commit their branch was cut from. Workers without a worktree: the working-tree snapshot stored by the spawn in `$CLOZ_DIR` (so the orchestrator's earlier WIP and untracked files are not blamed on the worker); no snapshot = `HEAD`. `CLOZ_BASE` overrides all.
+- **Moved lines:** for diff text, a blocking rule excuses only what was already there: each use on an added line needs an equal one on a removed line of the same file (moving or re-indenting = no hit; the hit shows an added line). A new value is a new use and blocks, and so does one more use on a line that already matched. What must be equal is set by the rule's `use:` line (see `rules/README.md`): by default everything on the line before the match plus the rest of its command, so another target (also one set by an earlier `cd` or variable) blocks, as does editing anything before the match (the only thing ignored is one leading `rc=0;`, exactly; changing or adding any other number there blocks). A use moved to another file or a renamed file still blocks. Limits: one line at a time (a continuation line or the body of a multi-line private key is not compared), and what follows the match is compared only up to the next `;`, `&&`, `|` (even inside quotes). Report, session commands and `warn` rules count every match.
 - **Report text** is scanned only for editing profiles (`TOOLS` contains `edit`). Read-only profiles (review, explore, verify...) may quote rule phrases. Unknown profile = scanned. Diff, scope check and exit codes are unchanged.
+
+## What counts as a command
+
+The session check (`git-state`, `destroy-data`) reads the bash tool calls of the worker's pi session, line by line. Text passed as an argument (`echo`, `printf`, a test helper, `git commit -m`) is judged like a command.
+
+**Heredoc bodies** are judged too, wherever they are written: shell text is judged as commands. Workers write the report, and any file with sample commands, with the write/edit tool.
+
+**Which session:** the newest run of the id in this state dir (by the start time in the session file name); `scripts/usage-log.sh` uses the same choice. If the runs cannot be ordered, all are judged; if the newest one is older than the id's last spawn, it is still judged. Both print a `warn: session:` line.
+
+Known limits: a command passed by the `write` tool and run later is only judged through the diff.
 
 ## Levels
 

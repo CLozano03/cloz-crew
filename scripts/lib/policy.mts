@@ -19,7 +19,7 @@ const flush = () => { for (const l of out.splice(0)) console.log(l); };
 // a backtracking pattern on a long line can run for minutes: past the limit it throws, which blocks
 const bounded = (run: () => void) => { runInNewContext("run()", { run }, { timeout: 5000 }); };
 
-interface Rule { name: string; level: boolean; description: string; patterns: RegExp[] }
+interface Rule { name: string; level: boolean; use: string; description: string; patterns: RegExp[] }
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const slurp = (path: string) => readFileSync(path, "utf8").replaceAll("\0", "");
@@ -41,7 +41,8 @@ function loadRules(dir: string): Map<string, Rule> {
 		const name = basename(file, ".rule");
 		let text: string[];
 		try { text = lines(slurp(join(dir, file))); } catch (e) { fail(name, `unreadable: ${(e as Error).message}`); continue; }
-		const rule: Rule = { name, level: text.some((l) => /^level: *warn *$/.test(l)), description: "", patterns: [] };
+		const rule: Rule = { name, level: text.some((l) => /^level: *warn *$/.test(l)), use: "", description: "", patterns: [] };
+		rule.use = text.map((l) => /^use: *(match|word) *$/.exec(l)?.[1]).find(Boolean) ?? ""; // none = the whole command
 		rule.description = text.find((l) => l.startsWith("description:"))?.replace(/^description: */, "") ?? "";
 		let declared = 0;
 		for (const line of text) {
@@ -57,6 +58,23 @@ function loadRules(dir: string): Map<string, Rule> {
 		rules.set(name, rule);
 	}
 	return rules;
+}
+
+// shortcut: splits inside quotes too and sees one line only (no `\` continuations, no multi-line key bodies)
+const SEPARATOR = /;|&&|\|\|?/;
+
+/** What each match on a line uses; only an equal one removed from the same file excuses it (`use:` in rules/README.md). */
+function uses(rule: Rule, line: string): string[] {
+	return rule.patterns.flatMap((p) => [...line.matchAll(new RegExp(p, `${p.flags}g`))].map((m) => {
+		const rest = line.slice(m.index + m[0].length);
+		if (rule.use === "match") return m[0] + /^[\w+/=\\-]*/.exec(rest)![0];
+		// the whole prefix: an earlier command (comment, cd, variable) can change what the match does
+		// the only thing ignored is one leading `rc=0;` (4612959 added it to a moved line); any other number can pick the target
+		const before = line.slice(0, m.index).replace(/^\s*rc=0;/, "");
+		let after = rest.split(SEPARATOR)[0];
+		if (rule.use === "word") after = /^\s*\S*/.exec(after)![0].replace(/[,.:]+$/, "");
+		return [before.trim(), m[0].trim(), after.trim()].join("\0");
+	}));
 }
 
 /** A `Scope:` entry as a shell `case` pattern: the path itself or anything under it; `*` and `?` stay inside one directory. */
@@ -121,16 +139,20 @@ function main(): void {
 		readOnly = tools !== "" && !tools.includes(",edit,");
 	}
 
-	const text: [string, string][] = [];
-	const add = (where: string, line: string) => text.push([where, line.replace(/^\t+|\t+$/g, "")]);
+	const text: [where: string, line: string, file?: string][] = []; // file: diff header of an added line
+	const removed: [line: string, file: string][] = [];
+	const untab = (line: string) => line.replace(/^\t+|\t+$/g, "");
+	const add = (where: string, line: string, file?: string) => text.push([where, untab(line), file]);
 	const report = join(clozDir, "inbox", `${id}.md`);
 	if (!readOnly && isFile(report)) for (const l of lines(slurp(report))) add("report", l);
 	for (const f of scan) add("diff", `FILE: ${f}`);
 	let prefix = 0; // columns of +/- in the current hunk; 0 = in a file header
+	let file = "";
 	for (const l of lines(diff)) {
-		if (l.startsWith("diff ")) prefix = 0;
+		if (l.startsWith("diff ")) { prefix = 0; file = l; }
 		else if (l.startsWith("@@")) prefix = /^@+/.exec(l)![0].length - 1;
-		else if (prefix && l.slice(0, prefix).includes("+")) add("diff", l.slice(prefix));
+		else if (prefix && l.slice(0, prefix).includes("+")) add("diff", l.slice(prefix), file);
+		else if (prefix && l.slice(0, prefix).includes("-")) removed.push([untab(l.slice(prefix)), file]);
 	}
 	for (const f of scan) {
 		const path = join(cwd, f);
@@ -140,7 +162,27 @@ function main(): void {
 	const check = (rule: Rule, where: string, line: string) => {
 		if (rule.patterns.some((p) => p.test(line))) hit(rule.name, where, [...line].slice(0, 120).join(""));
 	};
-	bounded(() => { for (const rule of rules.values()) for (const [where, line] of text) check(rule, where, line); });
+	bounded(() => {
+		for (const rule of rules.values()) {
+			if (rule.level) { for (const [where, line] of text) check(rule, where, line); continue; }
+			// blocking rules: a removed use excuses one equal added use of the same file; identical (moved) lines first, so a hit shows the new line
+			const spare = new Map<string, number>();
+			const gone = new Set<string>();
+			for (const [line, file] of removed) {
+				gone.add(`${file}\0${line.trim()}`);
+				for (const use of uses(rule, line)) spare.set(`${file}\0${use}`, (spare.get(`${file}\0${use}`) ?? 0) + 1);
+			}
+			const moved = ([, line, file]: (typeof text)[number]) => Number(gone.has(`${file}\0${line.trim()}`));
+			for (const [where, line, file] of [...text].sort((a, b) => moved(b) - moved(a))) {
+				const extra = uses(rule, line).filter((use) => {
+					const left = spare.get(`${file}\0${use}`) ?? 0;
+					if (left) spare.set(`${file}\0${use}`, left - 1);
+					return !left;
+				});
+				if (extra.length) check(rule, where, line);
+			}
+		}
+	});
 
 	// computed scope check
 	let features: string[] = [];
@@ -154,12 +196,15 @@ function main(): void {
 
 	// worker commands: bash tool calls of the worker's pi session. None found = report text only.
 	const cmds: string[] = [];
-	for (const m of findWorkerSession(id)?.messages ?? []) {
+	const session = findWorkerSession(id);
+	if (session?.unsure) out.push(`warn: session: cannot tell which of ${session.unsure} sessions is this run: all judged`);
+	for (const m of session?.messages ?? []) {
 		if (m.role !== "assistant" || !Array.isArray(m.content)) continue;
 		for (const c of m.content) {
 			if (c?.type === "toolCall" && c.name === "bash" && c.arguments?.command) cmds.push(...String(c.arguments.command).split("\n"));
 		}
 	}
+	if (session?.stale) out.push("warn: session: none found for this run: judged an earlier run of the id");
 	bounded(() => {
 		for (const name of ["git-state", "destroy-data"]) {
 			const rule = rules.get(name);
@@ -182,7 +227,7 @@ function main(): void {
 	}
 
 	flush();
-	shadow(rules, text.map((t) => t.join("\t")).join("\n").replace(/\n+$/, ""));
+	shadow(rules, text.map((t) => `${t[0]}\t${t[1]}`).join("\n").replace(/\n+$/, ""));
 }
 
 /** jevos shadow layer: one score per hazard, LOGGED ONLY, by a detached process that holds none of our pipes. */

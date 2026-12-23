@@ -3,12 +3,13 @@
 // Pure so it can be tested without pi.
 
 export type Phase = "think" | "routine";
-export type Trigger = "human" | "cloz-report" | "cloz-dead" | "cloz-blocked" | "cloz-budget";
+export type Trigger = "human" | "cloz-report" | "cloz-dead" | "cloz-blocked" | "cloz-budget" | "cloz-heartbeat";
 
 /** Which model the turn woken by this trigger should run on. */
 export function phaseFor(trigger: Trigger, text = ""): Phase {
 	if (trigger !== "cloz-report") return "think";
-	return /NOTIFY HUMAN|STATUS:\s*(FAIL|BLOCKED)|BLOCKED \(policy/.test(text) ? "think" : "routine";
+	// routine only for a positive DONE: a failed finish.sh carries no STATUS and needs thought
+	return /^STATUS:\s*DONE/m.test(text) && !/NOTIFY HUMAN|decision filed|STATUS:\s*(FAIL|BLOCKED)|BLOCKED \(policy/.test(text) ? "routine" : "think";
 }
 
 /** Model id to switch to, or undefined to leave it alone. Never touches a model outside the pair (manual /model wins),

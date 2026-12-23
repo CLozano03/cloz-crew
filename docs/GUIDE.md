@@ -179,6 +179,24 @@ Round trip:
 
 The inbox is global: decisions from every project and agent land in one list.
 
+### Orchestrator model per phase
+
+On by default in the pi orchestrator (`pi/extensions/crew-inbox.ts`), only with herdr; workers are never affected.
+
+- `claude-opus-5-6` (`CLOZ_MODEL_THINK`): your messages, FAIL, BLOCKED, dead workers, budget notices and filed decisions.
+- `claude-sonnet-5-6` (`CLOZ_MODEL_ROUTINE`): DONE reports with nothing to decide.
+
+A model outside the pair (your `/model` choice) is left alone, and a running turn is never downgraded. If the wanted model is not available the session keeps its model and says so once. Turn it off with `CLOZ_MODEL_SWITCH=0` or `/model-switch off`. Each switch is logged in `events.jsonl` as `model.switched` (time, from, to, trigger; no message text).
+
+### Notice to delegate
+
+The pi orchestrator gets a short notice asking it to delegate the next block (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
+
+- 20 own tool calls in a row (read, search, run, edit; cloz commands and question forms do not count). Restarts when a worker is spawned or queued (`--queue`, `--help` and a drain that launches nothing do not count), a `bg_delegate` is launched, or you write. `DELEGATE_AFTER` / `CLOZ_DELEGATE_AFTER`.
+- Context at 80000 tokens or more, once until it falls below again. Unknown size never triggers it. `DELEGATE_CONTEXT` / `CLOZ_DELEGATE_CONTEXT`.
+
+Set the limits in `~/.config/cloz/budget.conf` (the env var wins); 0 turns one off. Each notice is logged in `events.jsonl` as `delegate.notice` with `reason`, `n` and `delegated` (1 if a delegation followed within 5 tool calls).
+
 ## 5. Budget, quotas, queue, live usage
 
 Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.config/cloz/budget.conf`. Key names and formats: [REFERENCE.md](REFERENCE.md#commands).

@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructive-command-guard.ts";
+import { confirmDialog, describeDeletion, explain } from "../lib/confirm-delete.ts";
 import { sameFile } from "../lib/corte.ts";
 import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
@@ -60,6 +61,7 @@ export default function guard(pi: ExtensionAPI): void {
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as { command?: unknown; path?: unknown; file_path?: unknown };
 		let what: string | undefined;
+		let destructive: string | undefined; // gets the explained dialog
 		if (!worker && event.toolName === "read" && typeof input.path === "string" && ORCH_MARK.test(input.path)) orchestrator = true;
 		const previous = !worker && event.toolName === "read" && typeof input.path === "string" ? ctx.sessionManager?.getHeader()?.parentSession : undefined;
 		if (previous && sameFile(input.path as string, ctx.cwd, previous)) return { block: true, reason: `That is the previous session's transcript: never read it whole. Search it for the missing fact: \`rg -m5 -o '.{0,200}<term>.{0,200}' ${previous}\`.` };
@@ -74,7 +76,10 @@ export default function guard(pi: ExtensionAPI): void {
 			if (LONG_SLEEP.test(input.command)) return { block: true, reason: "Long foreground `sleep` blocks the whole turn. Use `bg_run` (it notifies on completion) instead of sleeping/polling." };
 			if (!worker && ORCH_MARK.test(input.command)) orchestrator = true;
 			const found = recognizeDestructiveCommands(input.command);
-			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
+			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) {
+				destructive = input.command;
+				what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
+			}
 		} else if (event.toolName === "write" || event.toolName === "edit") {
 			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
 			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
@@ -91,7 +96,13 @@ export default function guard(pi: ExtensionAPI): void {
 		if (!ctx.hasUI) return { block: true, reason: `Blocked without a human to confirm. ${what}` };
 		pi.events.emit("cloz:confirm:blocked", { active: true, label: "Confirm destructive action" }); // herdr sidebar icon
 		try {
-			return (await ctx.ui.confirm("Confirm", what)) ? undefined : { block: true, reason: "Blocked by the user." };
+			let ok: boolean | undefined;
+			if (destructive !== undefined && ctx.mode === "tui") {
+				const command = destructive;
+				const dialog = confirmDialog(command, describeDeletion(command, ctx.cwd), (signal) => explain(ctx, command, signal));
+				ok = await ctx.ui.custom<boolean>(dialog, { blocked: { kind: "permission", message: "Confirmar borrado" } });
+			} else ok = await ctx.ui.confirm("Confirm", what);
+			return ok === true ? undefined : { block: true, reason: "Blocked by the user." };
 		} finally {
 			pi.events.emit("cloz:confirm:blocked", { active: false });
 		}

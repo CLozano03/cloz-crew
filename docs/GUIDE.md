@@ -73,6 +73,7 @@ Routing by `STATUS` in the worker report:
 |---|---|
 | `DONE` | Start the next ticket whose blockers are done |
 | `FAIL` | Read only NOTES, `cloz-send <id> "<path or line>"` with a hint, `cloz-await` again (steering: [STEERING.md](STEERING.md)) |
+| `FAIL` from an automatic review | Nothing: `cloz-finish` starts one fix worker by itself. If the fix's review also fails, or the fix cannot start, you get a decision. Details: [REFERENCE.md](REFERENCE.md#state-and-files) |
 | `BLOCKED` | Decisions round trip (section 4) |
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).

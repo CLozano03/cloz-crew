@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # doctor.sh [--full] -> end-to-end health check of the planning flow (cloz-plan) without calling any model: deps, commands, skills,
-# upstream drift, gates run against good/bad fixtures, guard tests. --full also runs tests/*.test.sh. Exit 1 on any FAIL; WARN does not fail.
+# upstream drift, gates run against good/bad fixtures, guard tests. --full also runs tests/run.sh --all. Exit 1 on any FAIL; WARN does not fail.
 set -uo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd); fails=0; warns=0
 ok() { echo "ok    $*"; }; warn() { echo "WARN  $*"; warns=$((warns+1)); }; fail() { echo "FAIL  $*"; fails=$((fails+1)); }

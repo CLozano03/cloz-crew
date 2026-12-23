@@ -47,7 +47,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask the local model (jevos) if the decision needs a human (`new` does it too; ≥0.9 → `escalation: act`, ≤0.1 → `ignore`, else untouched; logged in `decisions/log.jsonl`) / set that mark by hand. Never closes |
 | `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
 | `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
-| `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/*.test.sh`. Exit 1 on FAIL |
+| `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL |
 | `cloz-wt <new, merge, drop, gc, list>` | One worktree+branch per worker, merged into `feat/<feature>` by `finish.sh`; `gc` cleans finished ones (see GATES.md) |
 | `cloz-phase approve <step>` | Approves a `/cloz-plan` step (`spec`, `tickets`); refused unless a form was answered |
 | `cloz-start` | Briefing (renames the herdr tab to `orchestrate-<repo>`; changes nothing else): budget, decisions, journal, agents, timers, git hygiene, pending reports |
@@ -112,6 +112,7 @@ flowchart LR
 ## Troubleshooting
 | Symptom | Cause / fix |
 |---|---|
+| `cloz-decide` or `cloz-status` complains about Node | They need Node 22.18 or newer; update the `node` on your PATH |
 | `not inside herdr` | `HERDR_ENV` is not `1`; start your agent inside herdr |
 | `BUDGET BLOCK` / `QUOTA BLOCK` | Units ≥ `BLOCK_AT × LIMIT`, plan % ≥ `BLOCK_PCT`/`BLOCK_PCT_7D`, or a spawn quota hit. `cloz-spawn` prints `QUEUED`, a `NOTIFY HUMAN` line with an `ask_user_question` payload, and exits 4; `cloz-spawn --drain` later, or `--force` to override |
 | `unknown profile <name>` | `cloz-profiles list`; create with `cloz-profiles new <name>` or `/profiles` |

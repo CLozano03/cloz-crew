@@ -1,5 +1,7 @@
 # clozpi
 
+[← Cloz Crew](../README.md) · [All docs](../docs/README.md)
+
 A personal [pi](https://pi.dev) harness: pi with Vim editing, a fixed topbar, a usage panel, a destructive-command guard and worker profiles.
 It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)).
 

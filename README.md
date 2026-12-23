@@ -1,6 +1,28 @@
+<div align="center">
+
 # Cloz Crew
 
-Autonomous multi-agent development with herdr. One **orchestrator** agent is the only one that talks to you. It turns an idea into tickets and hands each ticket to a **worker**: a fresh agent bound to exactly one skill and one ticket. Workers report back in 15 lines or fewer, and everything that needs your judgment reaches you as one batched form. Fewer tokens come from small, focused contexts, not from clever prompts.
+**Describe a feature once. A crew of small, focused agents builds it, and only bothers you when your judgment matters.**
+
+![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=nodedotjs&logoColor=white)
+![Runs on herdr](https://img.shields.io/badge/runs%20on-herdr-5A67D8)
+![Harness](https://img.shields.io/badge/harness-clozpi-8A2BE2)
+![Local decision model](https://img.shields.io/badge/decision%20model-local%20CPU-F59E0B)
+
+[Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-makes-it-different) · [Docs](docs/README.md)
+
+</div>
+
+---
+
+Autonomous multi-agent development with herdr. One **orchestrator** agent is the only one that talks to you. It turns an idea into tickets and hands each ticket to a **worker**: a fresh agent bound to exactly one skill and one ticket.
+
+| | |
+|---|---|
+| 🎯 **One conversation** | Everything that needs your judgment reaches you as one batched form. |
+| 🧩 **Small contexts** | One skill and one ticket per worker. Fewer tokens come from focus, not from clever prompts. |
+| 📝 **Short reports** | Workers report back in 15 lines or fewer. |
+| 🚦 **Guard rails in code** | Budget, spawn quotas, ticket gate and automatic review are scripts, not prompt promises. |
 
 ## Quickstart
 
@@ -12,7 +34,11 @@ New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe 
 4. Answer the single form it shows (it batches every open question).
 5. Read the final report (10 lines or fewer). Workers ran in the project's own herdr workspace (label = project dir name, created if missing), tabs `worker-<profile>` (one per profile).
 
-## How it fits together
+```text
+/cloz-orchestrate add dark mode to the settings page
+```
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -25,6 +51,24 @@ flowchart LR
   D -->|cloz-decide list| O
   O -->|cloz-decide answer + cloz-send path| W
   R[(profiles)] --> O
+```
+
+### A ticket, start to finish
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant O as Orchestrator
+  participant W as Worker
+  participant R as Reviewer
+  You->>O: /cloz-orchestrate "add X"
+  O->>You: one form with every open question
+  You->>O: answers
+  O->>W: one skill + one ticket
+  W->>O: report (15 lines max)
+  O->>R: review the change
+  R->>O: pass, or one automatic fix
+  O->>You: final report (10 lines max)
 ```
 
 ## What makes it different
@@ -41,6 +85,7 @@ flowchart LR
 
 | I want to... | Read |
 |---|---|
+| Browse all documentation | [docs/README.md](docs/README.md) |
 | Understand the idea and run a feature end to end | [docs/GUIDE.md](docs/GUIDE.md) |
 | Look up a command, file format or error | [docs/REFERENCE.md](docs/REFERENCE.md) |
 | Know what an agent must do when operating the flow | [skills/cloz-orchestrate/SKILL.md](skills/cloz-orchestrate/SKILL.md) |
@@ -53,6 +98,9 @@ flowchart LR
 
 ## Skills
 
+<details>
+<summary>Show the skills</summary>
+
 | Skill | Who uses it | Purpose |
 |---|---|---|
 | `cloz-orchestrate` | orchestrator | The loop: decisions, tickets, spawn, await, route, close |
@@ -63,7 +111,12 @@ flowchart LR
 | `cloz-grill-to-learn` | you + agent | Design interview where you answer before seeing the recommendation |
 | `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
 
+</details>
+
 ## Commands
+
+<details>
+<summary>Show every <code>cloz-*</code> command</summary>
 
 | Command | Does |
 |---|---|
@@ -97,7 +150,12 @@ More commands and exact flags: [docs/REFERENCE.md](docs/REFERENCE.md#commands).
 
 Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on same name. Workers run as clozpi (`KIND=pi`); `KIND=claude` is still supported.
 
+</details>
+
 ## Repository layout
+
+<details>
+<summary>Show the folders</summary>
 
 | Path | What |
 |---|---|
@@ -109,6 +167,8 @@ Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on s
 | `config/` | Allow rules, extra directories and the `jevos` service unit |
 | `docs/` | Guide, decision model, roadmap, research |
 | `pi/` | **clozpi**, the pi harness; see [pi/README.md](pi/README.md) |
+
+</details>
 
 ## Known limits
 

@@ -1,5 +1,7 @@
 # Cloz Crew guide
 
+[← Home](../README.md) · [All docs](README.md) · [Reference](REFERENCE.md)
+
 Walkthrough from zero to a finished feature. Exact formats and error tables are in [REFERENCE.md](REFERENCE.md). New and want to practice first? [TUTORIAL.md](TUTORIAL.md) (Spanish, with a safe sandbox).
 
 ## 1. Mental model

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import delegateNotice from "../extensions/delegate-notice.ts";
-import { type Call, fresh, humanWrote, type Limits, step, text } from "../lib/delegate-notice.ts";
+import { type Call, fresh, humanWrote, isDelegation, type Limits, step, text } from "../lib/delegate-notice.ts";
 
 const L: Limits = { calls: 20, context: 80_000 };
 const read: Call = { tool: "read" };
@@ -98,3 +98,21 @@ test("only an orchestrator sees it: a steer that starts no turn, logged with its
 });
 
 test("workers never see it", () => assert.deepEqual(setup({ CLOZ_WORKER: "1" }).on, {}));
+
+test("listing, help and an empty drain are not delegation; a drain that launches is", () => {
+	for (const c of [sh("cloz-spawn --queue"), sh("cloz-spawn --help | head"), sh("cloz-spawn --drain", false, "drained 0"), sh("cloz-queue drain", false, "drained 0")])
+		assert.equal(isDelegation(c), false, c.command);
+	for (const c of [sh("cloz-spawn --drain", false, "launched a\ndrained 1"), sh("cloz-queue drain", false, "launched a\ndrained 1"),
+		sh("cloz-spawn --queue; cloz-spawn implement tdd a t.md"), sh("cloz-spawn --force implement tdd a t.md")])
+		assert.equal(isDelegation(c), true, c.command);
+});
+
+test("a spawn under timeout is delegation", () => {
+	for (const c of ["timeout 60 cloz-spawn x", "cd r; timeout -k 5 60s cloz-spawn x", "scripts/spawn.sh x"]) assert.equal(isDelegation(sh(c)), true, c);
+});
+
+test("cloz commands do not count after `cd;`, a newline, under timeout or by relative script path", () => {
+	for (const c of ["cd r; cloz-status", "cd r\ncloz-status", "timeout 60 cloz-status", "scripts/status.sh", "bash ./scripts/status.sh a"])
+		assert.equal(run([...times(19), sh(c)]).notices.length, 0, c);
+	assert.equal(run([...times(19), sh("scripts/deploy.sh")]).notices.length, 1);
+});

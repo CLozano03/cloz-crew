@@ -38,10 +38,10 @@ if [ "$force" = 0 ]; then
     if [ "${CLOZ_NO_QUEUE:-0}" = 1 ]; then echo "$why" >&2; exit $rc; fi
     "$here/scripts/queue.sh" add "$root" "$role" "$skill" "$id" "$ticket" "$why"
     case $rc in 3) key="BLOCK_AT / BLOCK_PCT / BLOCK_PCT_7D";; *) key="MAX_SPAWN_HOUR / MAX_SPAWN_DAY / MAX_CONCURRENT";; esac
-    notify_human "Worker $id is QUEUED: $why" "Spawn blocked by the $([ $rc = 3 ] && echo budget || echo quota) gate; it will not start by itself." \
-      "wait: do other work, then cloz-spawn --drain after a worker ends or the window resets" \
-      "raise: raise $key in ~/.config/cloz/budget.conf, then cloz-spawn --drain" \
-      "direct: skip the worker and do the ticket directly"
+    notify_human "Worker $id is QUEUED: $why" "Spawn blocked by the $([ $rc = 3 ] && echo budget || echo quota) gate; an open orchestrator launches it when the gate allows." \
+      "wait: do other work, it starts by itself after a worker ends or the window resets" \
+      "raise: raise $key in ~/.config/cloz/budget.conf; it starts within 5 minutes" \
+      "direct: skip the worker, delete ${CLOZ_HOME:-$HOME/.local/state/cloz}/queue/*-$id.json and do the ticket directly"
     exit 4
   fi
 fi
@@ -133,6 +133,10 @@ done
 "$here/scripts/usage-log.sh" start "$id" "$role" "$skill" "$kind" 2>/dev/null || true # usage dataset (never blocks a spawn)
 "$here/scripts/jira.sh" move "$id" start "cloz: worker $role/$skill started" >/dev/null 2>&1 || true # Jira mirror (no-op unless CLOZ_JIRA_PROJECT)
 spawn_ok=1
+# Launched by hand (--force, or after a limit was raised) while still queued: drop the entry, or a drain would launch it twice.
+for q in "${CLOZ_HOME:-$HOME/.local/state/cloz}"/queue/*-"$id".json; do
+  jq -e --arg i "$id" --arg r "$root" '.id==$i and .root==$r' "$q" >/dev/null 2>&1 && rm -f "$q" || true
+done
 "$here/scripts/emit.sh" worker.started id="$id" agent="$agent" profile="$role" skill="$skill" kind="$kind" model="$(sed -n 's/.*--model \([^ ]*\).*/\1/p' <<<"$p_args")" \
   ticket="$ticket" feature="${feature:-}" worktree="$wt" branch="${wt:+$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null)}" pane="$pane" # dashboard event log (best effort)
 echo "$id $pane"

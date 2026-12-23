@@ -6,6 +6,7 @@
  *   - inbox/<id>.md that is new or changed  -> `finish.sh <id>` (prints report, Jira, usage, closes pane) -> pushed to the agent
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
  *   - every 5 min while workers run: heartbeat.sh (ping silent workers, then one decision)
+ *   - a non-empty cloz queue: `queue.sh drain --auto` after a worker ends and every 5 min (this project only; one line pushed)
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
@@ -17,6 +18,7 @@
  * Only the orchestrator pane that spawned a worker (orchs/<id>) gets its report; if orchs/<id> is empty (spawned outside herdr), the first session to see its report or dead pane claims it. Workers (CLOZ_WORKER=1) and sessions outside a git repo or herdr do nothing. `cloz-await` still works as the blocking fallback.
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -27,6 +29,7 @@ const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scrip
 const TICK_MS = 4000;
 const BUDGET_EVERY_MS = 150_000; // same cadence as cloz-await
 const BEAT_EVERY_MS = 300_000; // heartbeat.sh: ping silent workers (its own windows decide who is silent)
+const DRAIN_EVERY_MS = 300_000; // queued spawns, when no worker ends
 const SPAWN_GRACE_MS = 90_000; // counted from the last touch of panes/<id>: spawn.sh refreshes it until the pane is ready, then starts the agent
 const LIVENESS_EVERY = 3; // ticks between herdr liveness checks (cheaper than the inbox scan)
 
@@ -100,10 +103,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 	let gen = 0; // bumps on shutdown: a scan still in flight must not touch the stale pi/ctx
 	let paused = false;
 	let scanning: Promise<void> | undefined;
+	let draining: Promise<void> | undefined; // apart from the scan: launching workers must not hold back reports
 	const unpause = pi.events.on("cloz:reports", (data) => {
 		const e = data as { paused: boolean; idle?: Promise<void> };
 		paused = e.paused;
-		e.idle = scanning; // the sender waits for the report in hand
+		e.idle = Promise.resolve(scanning); // the report in hand; never a drain, which can take minutes
 	});
 	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-6", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-6" };
 	let switchOn = process.env.CLOZ_MODEL_SWITCH !== "0";
@@ -153,6 +157,10 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let tick = 0;
 		let lastBudget = Date.now();
 		let lastBeat = Date.now();
+		let lastDrain = 0;
+		let ended = false; // a worker ended since the last drain
+		let held = ""; // a drain that ended while paused: its line waits
+		const queue = join(process.env.CLOZ_HOME || join(homedir(), ".local", "state", "cloz"), "queue");
 
 		const push = async (customType: Trigger, text: string) => {
 			if (mine !== gen) return;
@@ -185,6 +193,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				const wtEnv = join(dir, "wt", `${id.replace(/-review$/, "")}.env`);
 				const hadWorktree = existsSync(wtEnv);
 				const r = await finish(id);
+				if (r.stdout.trim()) ended = true;
 				if (r.code === 0 && r.stdout.trim()) {
 					const merged = hadWorktree && !existsSync(wtEnv) && /^STATUS: *DONE/m.test(r.stdout) && !/^STATUS: *BLOCKED/m.test(r.stdout);
 					await push("cloz-report", `Worker ${id} reported (pushed, no cloz-await needed):\n${r.stdout.trim()}${merged ? cutNotice() : ""}`);
@@ -192,7 +201,27 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				// never swallow a failed finish: the pane stays open and nobody hears of the report
 				else if (r.code !== 0) await push("cloz-report", `Worker ${id} reported but finish.sh failed (exit ${r.code}${r.killed ? ", timeout" : ""}): ${(r.stderr || r.stdout).trim().slice(0, 300)}\nRun: bash ${join(SCRIPTS, "finish.sh")} ${id}`);
 			}
-			if (paused || tick++ % LIVENESS_EVERY !== 0) return;
+			if (paused) return;
+			if (held) {
+				const line = held;
+				held = "";
+				await push("cloz-queue", line);
+			}
+			if (paused) return;
+			if (!draining && (ended || Date.now() - lastDrain >= DRAIN_EVERY_MS) && ls(queue).some((f) => f.endsWith(".json"))) {
+				ended = false;
+				lastDrain = Date.now();
+				// no timeout: killing it between a launch and the entry's removal would launch that worker twice
+				draining = pi.exec("bash", [join(SCRIPTS, "queue.sh"), "drain", "--auto"], { cwd: ctx.cwd })
+					.then((d) => {
+						const line = d.stdout.trim();
+						if (paused) held = line;
+						else if (line) return push("cloz-queue", line);
+					})
+					.catch(() => undefined)
+					.finally(() => (draining = undefined));
+			}
+			if (tick++ % LIVENESS_EVERY !== 0) return;
 			if (Date.now() - lastBudget >= BUDGET_EVERY_MS && ls(join(dir, "panes")).length > 0) {
 				lastBudget = Date.now();
 				const b = await pi.exec("bash", [join(SCRIPTS, "budget-watch.sh")], { cwd: ctx.cwd, timeout: 30_000 });
@@ -215,7 +244,9 @@ export default function crewInbox(pi: ExtensionAPI): void {
 				if (!status) {
 					if (!claim(dir, id)) continue;
 					const r = await finish("--dead", id);
-					if (r.stdout.trim()) await push("cloz-dead", r.stdout.trim());
+					if (!r.stdout.trim()) continue; // worker_gone says it is alive
+					ended = true;
+					await push("cloz-dead", r.stdout.trim());
 				} else if (status === "blocked" && !blocked.has(id)) {
 					blocked.add(id);
 					await push("cloz-blocked", `Worker ${id} is BLOCKED (dialog or decision). Run cloz-decide list; if empty, herdr agent read ${name} --lines 30.`);

@@ -57,9 +57,14 @@ ok "auto review off merges at once" 'merged clash && [ ! -d "$p" ]'
 rep 08-c-review DONE; fin 08-c-review
 ok "conflict after approval: blocked, worktree kept" '[ -d "$p8" ] && [ "$(git show feat/f:clash.txt)" = theirs ] && grep -q "^STATUS: BLOCKED (policy: merge conflict" <<<"$out" && [ "$(st 08-c)" = BLOCKED ]'
 "$S/queue.sh" add "$PWD" review code-review 07-q-review "$CLOZ_DIR/briefs/07-q-review.md" x >/dev/null
-o=$("$S/queue.sh" drain 2>&1)
+o=$(env -u CLOZ_SPAWN_CMD "$S/queue.sh" drain 2>&1) # the real spawn.sh
 ok "a queued review passes the ticket gate when drained" 'grep -q "failed 07-q-review.*not inside herdr" <<<"$o"'
 ok "queued review that fails to launch: one decision, out of the queue" '[ "$(asked 07-q)" = 1 ] && [ "$(st 07-q)" = HELD ] && [ "$("$S/queue.sh" list)" = "queue empty" ]'
+
+tk 16-r; STUB_RC=4 work 16-r
+"$S/queue.sh" add "$PWD" review code-review 16-r-review "$CLOZ_DIR/briefs/16-r-review.md" x >/dev/null
+o=$(STUB_RC=1 "$S/queue.sh" drain --auto 2>&1)
+ok "auto drain of a review that cannot launch: the one line says a decision was filed" '[ "$o" = "Queue: decision filed for 16-r-review (cloz-decide list)" ] && [ "$(asked 16-r)" = 1 ]'
 
 # A review approves only the commit it was briefed with.
 brief() { sed -n 's/^Commit: //p' "$CLOZ_DIR/briefs/$1-review.md"; }

@@ -48,7 +48,7 @@ auto_fix() { # original-id review-report
   (cd "$oroot" && CLOZ_ORCH_DIR=$CLOZ_DIR "${CLOZ_SPAWN_CMD:-$here/spawn.sh}" "$prof" "$skill" "$fid" "$fix") >/dev/null 2>&1 9>&- || rc=$?
   case $rc in
     0) echo launched >> "$claim"; echo "AUTO FIX: launched $fid ($prof) for the failed review of $orig; do not start your own fix." ;;
-    4) echo queued >> "$claim"; echo "AUTO FIX: queued $fid ($prof) for the failed review of $orig (cloz-spawn --drain launches it); do not start your own fix." ;;
+    4) echo queued >> "$claim"; echo "AUTO FIX: queued $fid ($prof) for the failed review of $orig (it launches from the queue by itself); do not start your own fix." ;;
     *) if [ $rc -gt 128 ]; then note="Automatic fix $fid may already be launched (spawn killed): check it before respawning."; return 1; fi
       # refused: leave nothing behind that blocks a later fix (the worktree only if this spawn made it)
       [ "$had_wt" = 1 ] || [ ! -f "$CLOZ_DIR/wt/$fid.env" ] || (cd "$oroot" && CLOZ_ORCH_DIR=$CLOZ_DIR "$here/wt.sh" drop "$fid") >/dev/null 2>&1 || true

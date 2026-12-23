@@ -96,7 +96,7 @@ With `CLOZ_JIRA_PROJECT` set, spawn moves the issue to In Progress, a DONE repor
 |---|---|---|
 | 0 | Worker launched, prints `<id> <pane>` | `cloz-await <id>` |
 | 3 | Budget gate (only seen while draining, see below) | Wait for the window to reset |
-| 4 | Gate blocked: spawn **queued**, prints `QUEUED ...` | Later: `cloz-spawn --drain` |
+| 4 | Gate blocked: spawn **queued**, prints `QUEUED ...` | An open orchestrator launches it; by hand: `cloz-spawn --drain` |
 | 5 | Spawn quota (only seen while draining) | Wait, or raise `MAX_*` |
 | 6 | Ticket gate: the ticket is not a valid `.scratch/<feature>/issues/NN-*.md` (see below) | Create it with `/cloz-plan`; check with `cloz-ticket-check` |
 | 1 | Not in herdr, unknown profile, missing skill, worker not idle in 60 s | Fix and re-run |
@@ -121,7 +121,7 @@ Queue commands:
 | `cloz-spawn --queue` (= `cloz-queue list`) | Lists queued spawns: id, profile, skill, project, reason |
 | `cloz-spawn --drain` (= `cloz-queue drain`) | Launches queued spawns oldest first, stops at the first gate that still blocks; drops entries whose ticket file is gone |
 
-Nothing drains by itself: run `--drain` (or let the orchestrator) after the limit resets. Details: [REFERENCE.md](REFERENCE.md#commands).
+While an orchestrator session is open, its project's queue drains by itself: after a worker ends and every 5 minutes, stopping at the first block. With every session closed nothing launches. `--drain` covers every project. An entry older than 24 h, or one that fails for another reason, stays queued and files one decision (`cloz-decide list`); the next drain carries out the answer. Details: [REFERENCE.md](REFERENCE.md#commands).
 
 ## Skills and health check
 
@@ -252,7 +252,7 @@ Re-spawning an id moves its old `inbox/<id>.md` to `$CLOZ_DIR/archive/<id>.<time
 
 ## 6. After a reboot
 
-Run `cloz-start`. It prints budget and quota, queued spawns, open decisions, the last journal lines, live agents, timers and reports waiting per project. It changes nothing. Then `cloz-spawn --drain` if the queue is not empty.
+Run `cloz-start`. It prints budget and quota, queued spawns, open decisions, the last journal lines, live agents, timers and reports waiting per project. It changes nothing. An orchestrator opened afterwards drains its project's queue; `cloz-spawn --drain` covers the rest.
 
 ## 7. Learning mode
 
@@ -292,7 +292,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 | `$CLOZ_DIR/meta/<id>.json` | `cloz-spawn` (via `usage-log start`) | Profile, skill, plan % at spawn | Kept |
 | `$S/decisions/<id>.md` | `cloz-decide new` | Open decision | Until answered, superseded or swept |
 | `$S/decisions/done/<id>.md` | `cloz-decide answer` / `sweep` / `--supersedes` | Answered, superseded or unanswered (archived) decision | Kept |
-| `$S/queue/<ts>-<id>.json` | `cloz-spawn` (via `cloz-queue add`) | Blocked spawn request | Until launched by `--drain`, or dropped when its ticket is gone |
+| `$S/queue/<ts>-<id>.json` | `cloz-spawn` (via `cloz-queue add`) | Blocked spawn request | Until launched (drain or by hand), removed by a decision, or dropped when its ticket is gone |
 | `$S/spawns.jsonl` | `cloz-spawn` (via `cloz-quota record`) | One line per launched worker | Append-only; quotas read the last 24 h |
 | `$S/usage-live.json` | `cloz-usage-now` | Cached live plan % | Overwritten, 60 s cache |
 | `~/.local/state/cloz/usage.jsonl` | `cloz-await` (via `usage-log record`) | Per-worker cost row | Append-only. Path is `CLOZ_USAGE_LOG`, not `CLOZ_HOME` |

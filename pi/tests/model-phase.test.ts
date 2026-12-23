@@ -6,6 +6,10 @@ const pair = { think: "opus", routine: "sonnet" };
 test("human, dead, blocked, budget think", () => {
 	for (const t of ["human", "cloz-dead", "cloz-blocked", "cloz-budget"] as const) assert.equal(phaseFor(t), "think");
 });
+test("queue line: routine unless it filed a decision", () => {
+	assert.equal(phaseFor("cloz-queue", "Queue: launched a"), "routine");
+	assert.equal(phaseFor("cloz-queue", "Queue: decision filed for a (cloz-decide list)"), "think");
+});
 test("DONE report is routine", () => assert.equal(phaseFor("cloz-report", "STATUS: DONE\nCHECKS: ok"), "routine"));
 test("FAIL / BLOCKED / NOTIFY HUMAN reports think", () => {
 	assert.equal(phaseFor("cloz-report", "STATUS: FAIL"), "think");

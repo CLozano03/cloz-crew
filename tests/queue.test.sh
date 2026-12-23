@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # queue.sh drain: the real queue and decision commands, temp state, fake spawn command. No herdr needed.
 set -uo pipefail
+. "$(dirname "$0")/env.sh"
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HOME=$T CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=false; unset CLOZ_ORCH_DIR CLOZ_ANY_TICKET; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
@@ -71,4 +72,9 @@ ok "old entry without state dir: its repo launches it" '[ "$(ids)" = "o1 " ]'
 reset; add old; age old; drain --auto; answer "not today"; drain --auto; drain --auto
 ok "free-text answer: asked once more, not launched" '[ -z "$(ids)" ] && queued old && [ "$(ndec)" = 1 ] && grep -q "not today" "$D"/*.md'
 answer remove; drain --auto; ok "answer to the second question is carried out" '! queued old'
+reset; : > "$T/g.md"; (cd "$T/a" && "$S/queue.sh" add "$T/a" implement tdd g1 "$T/g.md" blocked >/dev/null); rm "$T/g.md"
+drain --auto; ok "ticket file gone: the auto drain says it drops the entry" '[ "$out" = "Queue: dropped g1 (ticket file is gone)" ] && ! queued g1 && [ -z "$(ids)" ]'
+drain --auto; ok "... once" '[ -z "$out" ]'
+: > "$T/g.md"; (cd "$T/a" && "$S/queue.sh" add "$T/a" implement tdd g2 "$T/g.md" blocked >/dev/null); rm "$T/g.md"
+drain; ok "manual drain says what it drops" 'echo "$out" | grep -qx "drop g2: ticket file is gone"'
 exit $fail

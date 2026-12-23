@@ -21,7 +21,7 @@ case "${1:-list}" in
     for f in "${fs[@]}"; do jq -r '"\(.id)\t\(.role)\t\(.skill)\t\(.root|split("/")|last)\t\(.reason)"' "$f"; done | column -t -s $'\t' ;;
   drain) auto=0; [ "${2:-}" != --auto ] || { auto=1; mine=$(git rev-parse --show-toplevel); mydir=$(. "$here/lib.sh"; printf %s "$CLOZ_DIR"); }
     exec 9>"$Q/.lock"; flock 9 # one drain at a time: an entry is launched once
-    shopt -s nullglob; n=0; launched=(); filed=(); old=()
+    shopt -s nullglob; n=0; launched=(); filed=(); old=(); gone=()
     say() { [ $auto = 1 ] || echo "$@"; }
     edit() { jq -c "$@" "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }
     # ask <key> <title> <yes-option>: file one decision for entry $f and remember it under <key>
@@ -36,7 +36,7 @@ case "${1:-list}" in
       dir=$(jq -r '.dir // empty' "$f")
       if [ $auto = 1 ]; then if [ -n "$dir" ]; then [ "$dir" = "$mydir" ]; else [ "$root" = "$mine" ]; fi || continue; fi
       project=$(basename "$root"); [ -z "$dir" ] || { project=${dir##*/}; project=${project%-*}; } # where its human looks
-      [ -f "$(jq -r .ticket "$f")" ] || { say "drop $id: ticket file is gone"; rm -f "$f"; continue; }
+      [ -f "$(jq -r .ticket "$f")" ] || { say "drop $id: ticket file is gone"; rm -f "$f"; gone+=("$id"); continue; }
       for k in age fail; do # carry out an answered decision
         opt="launch: start it now"; [ $k = age ] || opt="retry: try to launch it again"
         d=$(jq -r ".${k}_dec // empty" "$f"); a="$Q/../decisions/done/$d.md"
@@ -85,6 +85,7 @@ case "${1:-list}" in
       line=""
       [ ${#launched[@]} = 0 ] || line="launched $(list "${launched[@]}")"
       [ ${#filed[@]} = 0 ] || line="${line:+$line; }decision filed for $(list "${filed[@]}") (cloz-decide list)"
+      [ ${#gone[@]} = 0 ] || line="${line:+$line; }dropped $(list "${gone[@]}") (ticket file is gone)"
       [ -z "$line" ] || echo "Queue: $line"
     fi ;;
   *) echo "usage: cloz-queue add|list|drain [--auto]" >&2; exit 2 ;;

@@ -142,6 +142,9 @@ d=$(ask 31-x); sed -i 's/^---$/stale: yes\n---/' "$CLOZ_HOME/decisions/$d.md"
 ok "stale open decision: still held"         '[ "$(st 31-x)" = HELD ]'
 reply "$d"
 ok "answered decision: done again"           '[ "$(st 31-x)" = DONE ] && [ "$(st 32-x)" = READY ]'
+A=$(ls -t "$CLOZ_HOME"/decisions/done/*.md | xargs grep -l '^answered_by: ' | head -1); cp -p "$A" "$T/answer.bak"
+for a in "fix: respawn a worker on the findings" "drop: abandon the ticket"; do sed -i "s/^answer: .*/answer: $a/" "$A"; ok "answered \"${a%%:*}\": still held" '[ "$(st 31-x)" = HELD ]'; done
+cp -p "$T/answer.bak" "$A"
 touch -d "+1 minute" "$CLOZ_DIR/inbox/31-x-review.md"
 ok "a newer failed review needs a new answer" '[ "$(st 31-x)" = HELD ]'
 touch "$CLOZ_DIR/inbox/31-x-review.md"; rm "$CLOZ_HOME"/decisions/done/*31-x-review*

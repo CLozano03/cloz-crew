@@ -189,7 +189,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | `cloz-status` o `cloz-ticket-check` sin argumento | Varias features en el repo | Usan la más reciente y avisan por stderr; fija otra con `CLOZ_FEATURE=<nombre>` |
 | Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Al relanzar el mismo id, `cloz-spawn` lo mueve a `$CLOZ_DIR/archive/` |
 | El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
-| clozpi te pide confirmar un `rm` | Solo se confirman los `rm` fuera de cwd, `/tmp`, `node_modules`, `dist`, `build` | Define `CLOZ_RM_SAFE=/tmp:node_modules:dist:build:<otro>` antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
+| clozpi te pide confirmar un `rm` | No se confirman los `rm` de cosas temporales (`/tmp`, `/var/tmp`, `/dev/shm`) o regenerables (`node_modules`, `dist`, `build`, cachés, informes de test); un `rm` suelto tampoco dentro de cwd | Define `CLOZ_RM_SAFE` (reemplaza la lista por defecto) antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
 | Claude Code pregunta por un "external directory" | El directorio no está permitido | Añádelo a `config/claude-dirs.json` y ejecuta `cloz-claude-dirs` (los repos git de `~` ya entran) |
 | clozpi bloquea un `sleep` largo | `guard` no deja dormir 30 s o más en primer plano | Usa `bg_run`; avisa al terminar |
 | `not inside herdr` | clozpi no está dentro de herdr | Arranca herdr primero (`HERDR_ENV` debe ser `1`) |

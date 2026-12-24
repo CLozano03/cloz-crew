@@ -41,12 +41,13 @@ check() { # commit
   if [ $b = 0 ] && [ $a = 1 ]; then echo "$1 ok"; else echo "$1 BAD after=$b before=$a: $(grep -h BENCH-FAIL "$t/b.log")"; fi; rm -rf "$t"; }
 prep() { # skills...: puts the ticket in the trial; uses the caller's t f tk, fills its args (mounts) and sk (skill flags)
   local s d
-  mkdir -p "$t/w/.scratch/$f/issues"; cp "$repo/.scratch/$f/spec.md" "$t/w/.scratch/$f/"; sed '/^## Second round/,$d' "$repo/.scratch/$tk" > "$t/w/.scratch/$tk" # added after the graded commit
+  mkdir -p "$t/w/.scratch/$f/issues"; cp "$repo/.scratch/$f/spec.md" "$t/w/.scratch/$f/"; sed '/^## Second round/,$d; /^- \[.\] .*4612959/d' "$repo/.scratch/$tk" > "$t/w/.scratch/$tk" # added after the graded commit; a criterion on a commit the trial cannot have
+  [ ! -f "$here/extra/$c.md" ] || cat "$here/extra/$c.md" >> "$t/w/.scratch/$tk" # what the hidden test demands and the ticket never said
   for s in "$@" cloz-worker-report; do
     for d in "$conf/skills" "$HOME/.agents/skills" "$A/npm/node_modules/@dietrichgebert/ponytail/skills"; do [ -f "$d/$s/SKILL.md" ] && break; done
     args+=" --ro-bind $(readlink -f "$d/$s") /tmp/skills/$s"; sk+=(--skill "/tmp/skills/$s"); done
   # the ticket a fix is for, and the review reports it points to, are part of its brief
-  d=$(sed -n 's/^Fix-of: *//p' "$t/w/.scratch/$tk"); [ -z "$d" ] || cp "$d" "$t/w/.scratch/$f/issues/"
+  d=$(sed -n 's/^Fix-of: *//p' "$t/w/.scratch/$tk"); [ -z "$d" ] || sed '/^- \[.\] .*4612959/d' "$d" > "$t/w/.scratch/$f/issues/${d##*/}"
   for d in $(grep -oE "$HOME/\.local/state/cloz/[^ )]*/inbox/[^ )]*\.md" "$t/w/.scratch/$tk" | sort -u); do [ -f "$d" ] && args+=" --ro-bind $d $d"; done; }
 trial() { # label run commit ticket
   local label=$1 n=$2 c=$3 tk=$4 o=$out/$1/$3.$2 t s0 rc g f=${4%%/*} prof m args= sk=()

@@ -53,7 +53,7 @@ Hard limits: current repo only; never the default branch history or other people
 
 **Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit) scored by the local model (`cloz-jevos`, see `docs/DECISION-MODEL.md`; score unmeasured). At P >= 0.7 (`THRESHOLD=`) it prints `SUGGESTED`. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section. Without the model it prints the counts only.
 
-`tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate (`scripts/spawn.sh:18-21`).
+`tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate (`scripts/lib/spawn.mts`, "Gate 0").
 
 ## 3. A feature end to end
 

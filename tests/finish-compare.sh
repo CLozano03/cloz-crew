@@ -10,6 +10,7 @@ mkdir "$W/old" "$W/new"
 git -C "$repo" archive "$base" scripts rules profiles | tar -x -C "$W/old"
 cp -r "$repo"/{scripts,rules,profiles} "$W/new/"
 export HOME=$W/run CLOZ_HOME=$W/run/home CLOZ_JEVOS_CMD=/bin/true CLOZ_USAGE_LOG=$W/run/usage.jsonl CLOZ_FOCUS_GRACE=0
+export PI_CODING_AGENT_DIR=$W/run/pi # never the live sessions and usage.json
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z'
 
 setup() {

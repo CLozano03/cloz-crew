@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { file as fileDecision } from "./decide.mts";
+import { accepted, file as fileDecision } from "./decide.mts";
 import { agentName, cat, checksum, isFile, reviewed, stateDir, workerGone } from "./shared.mts";
 import { flock, localeSort, reportStatus } from "./state.mts";
 import { record as recordUsage } from "./usage.mts";
@@ -65,6 +65,10 @@ function sendOnce(key: string): void {
 	mkdirSync(at("sent"), { recursive: true });
 	process.env.CLOZ_ONCE = at("sent", key);
 }
+/** The same for a step the queue runs again, dated by the file it is about. */
+const onceFor = (key: string, about: string) => {
+	if (process.env.CLOZ_TEST_ENGINE === "graph" && isFile(about)) sendOnce(`${key}${mtime(about)}`);
+};
 /** A launched worker must not inherit that key: what it sends is its own. */
 const noOnce = { CLOZ_ONCE: "" };
 
@@ -180,14 +184,19 @@ function closePane(id: string): void {
 	remove(at("panes", id), at("agents", id));
 }
 
-/** Queued launches of the review of <id> for this brief. */
-function queued(id: string): string[] {
+/** Queued launches of this worker id. */
+function queuedAs(id: string): string[] {
 	const q = `${clozHome()}/queue`;
-	let brief = at("briefs", `${id}-review.md`);
-	try { brief = realpathSync(brief); } catch { /* not written yet */ }
 	let names: string[];
 	try { names = readdirSync(q); } catch { return []; }
-	return names.filter((n) => !n.startsWith(".") && n.endsWith(`-${id}-review.json`)).map((n) => `${q}/${n}`).filter((f) => {
+	return names.filter((n) => !n.startsWith(".") && n.endsWith(`-${id}.json`)).map((n) => `${q}/${n}`);
+}
+
+/** Queued launches of the review of <id> for this brief. */
+function queued(id: string): string[] {
+	let brief = at("briefs", `${id}-review.md`);
+	try { brief = realpathSync(brief); } catch { /* not written yet */ }
+	return queuedAs(`${id}-review`).filter((f) => {
 		try { return JSON.parse(readFileSync(f, "utf8")).ticket === brief; } catch { return false; }
 	});
 }
@@ -289,35 +298,51 @@ function accept(id: string, sha: string, reportVersion: string): void {
 	if (!inReview(id) || !isFile(at("wt", `${id}.env`))) return; // already merged or dropped
 	const oroot = rootOf(id);
 	const tip = commit(oroot, id), head = headOf(id);
-	const free = () => !pane(id) && !held(id) && head === sha;
 	let review = "";
 	if (acceptable(id, sha, reportVersion, oroot, tip.sha)) review = mergeReviewed(id, sha, oroot);
 	else {
+		if (process.env.CLOZ_TEST_ENGINE === "graph") put(refusal(id, sha, reportVersion), ""); // refused, not killed: never tried again
 		if (tip.why) say(`NOT MERGED: cannot read the work of ${id}: ${tip.why}`);
 		else say(`NOT MERGED: ${id} has newer work than the report you answered about (by hand: cloz-wt merge ${id}).`);
-		if (free() && tip.sha && tip.sha !== sha) { put(reviewFile(id), `${tip.sha}\n`); review = id; }
+		if (free(id, sha) && tip.sha && tip.sha !== sha) { put(reviewFile(id), `${tip.sha}\n`); review = id; }
 	}
 	if (review) launchReview(review, oroot);
 }
 
+/** Nobody works on it, and what is in review is still that commit. */
+const free = (id: string, sha: string) => !pane(id) && !held(id) && headOf(id) === sha;
 /** The work an accept was about is still all there is. */
 const acceptable = (id: string, sha: string, reportVersion: string, oroot: string, tip = commit(oroot, id).sha) =>
-	!pane(id) && !held(id) && headOf(id) === sha && tip === sha && version(id) === reportVersion && !outdated(id, sha, oroot);
+	free(id, sha) && tip === sha && version(id) === reportVersion && !outdated(id, sha, oroot);
+const refusal = (id: string, sha: string, reportVersion: string) => at("refused", `${id}@${sha}@${reportVersion}`);
 
 /** Graph engine, from --orphans: the human answered accept and finish was killed before merging. Silent unless it still applies;
  * a merge that conflicted is not tried again. */
 function reaccept(id: string): void {
 	if (!inReview(id) || !isFile(at("wt", `${id}.env`)) || record(id)[1] === "conflict") return;
-	const done = `${clozHome()}/decisions/done`, report = `Review report: ${at("inbox", `${id}-review.md`)}.`;
+	const done = `${clozHome()}/decisions/done`;
 	let names: string[];
 	try { names = readdirSync(done); } catch { return; }
 	const oroot = rootOf(id);
 	for (const name of names) {
 		const t = cat(`${done}/${name}`);
-		const work = / Work: ([0-9a-f]+) ([^ ;\n]+);/.exec(t);
-		if (!work || !t.includes(report) || !/^answer: accept\b/im.test(t) || !/^answered_by: human$/m.test(t)) continue;
-		if (acceptable(id, work[1], work[2], oroot)) return accept(id, work[1], work[2]);
+		const a = accepted(t, /^answer: (.*)$/m.exec(t)?.[1] ?? "", /^answered_by: (.*)$/m.exec(t)?.[1] ?? "");
+		if (!a || a.dir !== D || a.id !== id || isFile(refusal(id, a.sha, a.version))) continue;
+		if (acceptable(id, a.sha, a.version, oroot)) return accept(id, a.sha, a.version);
 	}
+}
+
+/** Graph engine, from --orphans: a kill after a fix merged can leave it, or the ticket it fixes, behind. Drops one of those two
+ * when all its work is in the feature branch. */
+function sweepMerged(id: string): void {
+	// a fix still in review is not merged yet (the ticket it fixes keeps its record until here)
+	if (!wtEnv(id) || pane(id) || held(id) || (fixed(id) !== null && inReview(id))) return;
+	const report = at("inbox", `${id}.md`);
+	if (isFile(report) && cat(at("done", id)) !== mtime(report)) return; // its own finish comes
+	const oroot = rootOf(id), w = worktree(id), tip = commit(oroot, id).sha;
+	if (!tip || tip === w.base || !ancestor(oroot, tip, `feat/${w.feature}`)) return;
+	remove(reviewFile(id));
+	if (wt(oroot, "drop", id).status === 0) say(`MERGED: ${id} (left over from a killed merge).`);
 }
 
 /** --orphan: in review, but no reviewer runs, none is queued and nobody was asked (killed before the launch, or the worker died
@@ -384,7 +409,10 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 		if (isFile(claim)) {
 			const [first, outcome] = readFileSync(claim, "utf8").split("\n");
 			const [old, fid] = first.split(" ");
-			if (!outcome) { note.text = `Automatic fix ${fid} may already be launched (launch interrupted): check it before respawning.`; return false; }
+			// graph engine: a kill left the claim open, but the launch is under way (its pane, report or queued entry says so)
+			const launched = !outcome && process.env.CLOZ_TEST_ENGINE === "graph" && (pane(fid) || isFile(at("inbox", `${fid}.md`)) || queuedAs(fid).length > 0);
+			if (launched) appendFileSync(claim, "launched\n");
+			else if (!outcome) { note.text = `Automatic fix ${fid} may already be launched (launch interrupted): check it before respawning.`; return false; }
 			if (old !== sum) return false;
 			say(`AUTO FIX: ${fid} already launched or queued for this report; do not start your own fix.`);
 			return true;
@@ -685,26 +713,35 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 	switch (cmd) {
 		case "--closed": return closeThread(arg(argv[0]), arg(argv[1])); // no lock: finish may hold it while wt.sh drop runs
 		case "--orphans": { // crew-inbox, every 5 min
-			let names: string[];
-			try { names = readdirSync(at("review")); } catch { return; }
-			for (const id of localeSort(names.filter((n) => !n.startsWith(".")))) {
+			const list = (dir: string) => { try { return localeSort(readdirSync(at(dir)).filter((n) => !n.startsWith("."))); } catch { return []; } };
+			const graph = process.env.CLOZ_TEST_ENGINE === "graph";
+			const each = (id: string, work: () => void) => {
 				const theirs = cat(at("orchs", id)), mine = process.env.HERDR_PANE_ID;
-				if ((theirs && mine && theirs !== mine) || !inReview(id)) continue; // another orchestrator's: its crew-inbox does it
-				try { locked(id, () => { if (process.env.CLOZ_TEST_ENGINE === "graph") reaccept(id); orphan(id); }); } catch (e) { fail(e); process.exitCode = 0; }
-			}
+				if (theirs && mine && theirs !== mine) return; // another orchestrator's: its crew-inbox does it
+				try { locked(id, work); } catch (e) { fail(e); process.exitCode = 0; }
+			};
+			// the fix first, then the ticket it fixes
+			if (graph) for (const fix of list("fixof")) for (const id of [fix, fixed(fix)!]) if (wtEnv(id)) each(fix, () => sweepMerged(id));
+			for (const id of list("review")) if (inReview(id)) each(id, () => { if (graph) reaccept(id); orphan(id); });
+			// again: an accept finished just now can have been killed half way before
+			if (graph) for (const fix of list("fixof")) for (const id of [fix, fixed(fix)!]) if (wtEnv(id)) each(fix, () => sweepMerged(id));
 			return;
 		}
 		case "--orphan": { const id = arg(argv[0]); return locked(id, () => orphan(id)); }
 		case "--accept": { const id = arg(argv[0]); return locked(id, () => accept(id, argv[1] ?? "", argv[2] ?? "")); }
 		case "--nolaunch": { // queue.mts could not launch a queued review. Exit 1 = no decision filed.
 			const id = arg(argv[0]);
-			return locked(id, () => { if (!nolaunch(id.replace(/-review$/, ""), argv[1] ?? "")) process.exitCode = 1; });
+			return locked(id, () => {
+				onceFor(`${id}@nolaunch`, at("briefs", `${id}.md`));
+				if (!nolaunch(id.replace(/-review$/, ""), argv[1] ?? "")) process.exitCode = 1;
+			});
 		}
 		case "--nofix": { // queue.mts removed a queued automatic fix, so the ticket it fixes needs a human. Exit 1 = no decision.
 			const id = arg(argv[0]);
 			return locked(id, () => {
 				const o = fixed(id);
 				if (o === null || !inReview(o)) return;
+				onceFor(`${id}@nofix`, at("inbox", `${o}-review.md`));
 				if (!decision(`${o}-review`, `Automatic fix of ${o} will not run`, `Review report: ${at("inbox", `${o}-review.md`)}. ${unmerged}. ${argv[1] ?? ""}`)) process.exitCode = 1;
 			});
 		}

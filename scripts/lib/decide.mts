@@ -83,12 +83,19 @@ msglog human "\${3:-$4}" decision "$5" "$6"; msglog "$4" human decision "$7" "$6
 	});
 }
 
-/** "accept" on a failed review merges the work that decision was about (finish.sh --accept refuses anything newer). */
-function accept(t: string, answer: string, by: string): void {
+/** The work a decision's "accept" is about, when the human answered that. */
+export function accepted(t: string, answer: string, by: string): { dir: string; id: string; sha: string; version: string } | null {
 	const report = /Review report: (.+)\/inbox\/([^/\n]+)-review\.md\./.exec(t);
 	const work = / Work: ([0-9a-f]+) ([^ ;\n]+);/.exec(t);
-	if (by !== "human" || !/^accept\b/i.test(answer) || !report || !work) return;
-	bash('cd "$(cat "$1/roots/$2" 2>/dev/null || pwd)" && CLOZ_ORCH_DIR=$1 "$3/finish.sh" --accept "$2" "$4" "$5"', [report[1], report[2], scripts, work[1], work[2]], "inherit");
+	if (by !== "human" || !/^accept\b/i.test(answer) || !report || !work) return null;
+	return { dir: report[1], id: report[2], sha: work[1], version: work[2] };
+}
+
+/** "accept" on a failed review merges that work (finish.sh --accept refuses anything newer). */
+function accept(t: string, answer: string, by: string): void {
+	const a = accepted(t, answer, by);
+	if (!a) return;
+	bash('cd "$(cat "$1/roots/$2" 2>/dev/null || pwd)" && CLOZ_ORCH_DIR=$1 "$3/finish.sh" --accept "$2" "$4" "$5"', [a.dir, a.id, scripts, a.sha, a.version], "inherit");
 }
 
 const markStale = (f: string, reason: string) => { if (!has(f, "stale") && claim(f) && !has(f, "stale")) addHeader(f, `stale: yes\nstale_reason: ${headerValue(reason)}`); };
@@ -200,8 +207,8 @@ function create(argv: string[]): string {
 	else throw new Exit("type must be decision|approval|info", 2);
 	const worker = a.worker || from;
 	const opened = (id: string) => spawnSync(join(scripts, "emit.sh"), ["decision.opened", `id=${id}`, `worker=${worker}`, `title=${title}`, `urgency=${urgency}`, `kind=${type}`], { stdio: "inherit" });
-	// Graph engine (CLOZ_ONCE names the report version): a step run again after a kill finds its question, open or answered.
-	const once = process.env.CLOZ_ONCE ? headerValue(`${basename(process.env.CLOZ_ONCE)} ${from} ${title}`) : "";
+	// Graph engine (CLOZ_ONCE names the state dir and report version; decisions/ is shared by every repo): a step run again after a kill finds its question, open or answered.
+	const once = process.env.CLOZ_ONCE ? headerValue(`${process.env.CLOZ_ONCE} ${from} ${title}`) : "";
 	const asked = once && [...markdownFiles(D), ...markdownFiles(DONE)].find((f) => header(read(f)).includes(`once: ${once}`));
 	if (asked) { opened(idOf(asked)); return idOf(asked); }
 	const hours = a.expires || { now: "none", today: "24", whenever: "72" }[urgency]!;

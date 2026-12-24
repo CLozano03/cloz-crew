@@ -1,8 +1,9 @@
 // The crash bench: the same repo, git commands and fake workers, with each engine of cloz-finish. Every cloz-finish call is killed
 // before every single thing it does, then restarted, with the world unchanged or changed in between (the ticket reports FAIL, is
 // dropped, or is launched again).  node tests/graph-cuts.mts [jobs] [case]
-// Exit 1 unless every cut of the graph engine ends as the old engine ends from the same state at the kill; a killed accept, which
-// the old engine loses, may also end as without a kill (graph: --orphans finishes it). About 10 min with 16 jobs.
+// Exit 1 unless every cut of the graph engine ends as the old engine ends from the same state at the kill; where 01-w does not
+// change, it may also end as without a kill (the old engine can lose a killed accept, leave worktrees or ask; the graph recovers).
+// It may also leave fewer worktrees of merged work than the old engine. About 10 min with 16 jobs.
 // Processing one report, no crash (2026-12, 16 cores, median): old engine about 175 ms, graph about 350 ms.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, chmodSync } from "node:fs";
@@ -117,6 +118,13 @@ async function each<T>(todo: T[], label: string, work: (c: T) => Promise<void>) 
 // every operation of every call, plus one past the last
 const cuts = (calls: number[]) => calls.flatMap((n, call) => Array.from({ length: n + 1 }, (_, i) => ({ call, op: i + 1 })));
 
+// the same end, but for worktrees of merged work the old engine leaves behind (graph: --orphans drops them)
+const LEFT = /left=([^/ ]*)\//;
+function tidier(graph: string, old: string) {
+	const envs = (s: string) => LEFT.exec(s)![1].split(",").filter(Boolean);
+	return graph.replace(LEFT, "") === old.replace(LEFT, "") && envs(graph).every((e) => envs(old).includes(e));
+}
+
 let failed = false;
 const before: Record<string, Set<string>> = {}; // case/change/state at the kill -> how the old engine ends
 for (const kind of ["old", "graph"] as Kind[]) for (const kase of (only ? [only] : ["approved", "direct", "fix", "accept"]) as Case[]) {
@@ -131,7 +139,7 @@ for (const kind of ["old", "graph"] as Kind[]) for (const kase of (only ? [only]
 			const r = await scenario(kind, kase, c, change), key = `${kase}/${change}/${r.state}`;
 			tally[r.result] = (tally[r.result] ?? 0) + 1;
 			if (kind === "old") (before[key] ??= new Set()).add(r.outcome);
-			else if (!before[key]?.has(r.outcome) && !(kase === "accept" && (change === "none" || change === "relaunch") && r.outcome === base.outcome))
+			else if (!before[key]?.has(r.outcome) && !((change === "none" || change === "relaunch") && r.outcome === base.outcome) && ![...(before[key] ?? [])].some((o) => tidier(r.outcome, o)))
 				bad.push(`  call ${c.call} op ${c.op}: ${r.outcome}  old: ${[...(before[key] ?? ["never in this state"])].join(" | ")}  at the kill: ${r.state}`);
 		});
 		console.log(`${kind}/${kase}/${change}: ${todo.length} cuts -> ${JSON.stringify(tally)}${kind === "graph" ? `, ${bad.length} end unlike the old engine` : ""}`);

@@ -12,7 +12,7 @@ export interface Steps {
 	mergeDirect(id: string, oroot: string): string;
 	keep(id: string, s: { st: string; why: string; wants: boolean; own: boolean; oroot: string }): { why: string; review: string };
 	judge(id: string, s: { st: string; why: string; orig: string; oroot: string }): { stale: boolean; review: string; sha: string };
-	mergeApproved(orig: string, sha: string, oroot: string): string;
+	mergeApproved(id: string, s: { st: string; why: string; orig: string; oroot: string; sha: string }): { review: string; stale: boolean };
 	merged(orig: string): boolean;
 	publish(id: string, ver: string, s: { st: string; why: string; orig: string; own: boolean; stale: boolean }): void;
 	launchReview(id: string, oroot: string, notes?: string): void;
@@ -51,7 +51,7 @@ export function build(steps: Steps) {
 		.addNode("merge_direct", (s: S) => ({ why: steps.mergeDirect(s.id, s.oroot) }))
 		.addNode("keep_work", (s: S) => steps.keep(s.id, s))
 		.addNode("judge_review", (s: S) => steps.judge(s.id, s))
-		.addNode("merge_approved", (s: S) => ({ review: steps.mergeApproved(s.orig, s.sha, s.oroot) || s.review }))
+		.addNode("merge_approved", (s: S) => steps.mergeApproved(s.id, s))
 		.addNode("publish", (s: S) => {
 			steps.publish(s.id, s.ver, s);
 			// merged or discarded; a task that never had a worktree ends at its passing DONE

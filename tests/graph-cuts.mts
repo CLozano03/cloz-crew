@@ -1,6 +1,6 @@
 // The crash bench: the same repo, git commands and fake workers, with each engine of cloz-finish. Every cloz-finish call is killed
 // before every single thing it does, then restarted, with the world unchanged or changed in between (the ticket reports FAIL, is
-// dropped, or is launched again).  node tests/graph-cuts.mts [jobs] [case]
+// reports DONE again with new work, is dropped, or is launched again).  node tests/graph-cuts.mts [jobs] [case]
 // Exit 1 unless every cut of the graph engine ends as the old engine ends from the same state at the kill; where 01-w does not
 // change, it may also end as without a kill (the old engine can lose a killed accept, leave worktrees or ask; the graph recovers).
 // It may also leave fewer worktrees of merged work than the old engine. About 10 min with 16 jobs.
@@ -14,7 +14,7 @@ const here = import.meta.dirname, S = join(here, "../scripts");
 type Kind = "old" | "graph";
 // implement -> review -> merge | no review, merges at once | review FAIL -> auto fix -> merge | the fix's review FAILs too -> accept
 type Case = "approved" | "direct" | "fix" | "accept";
-type Change = "none" | "report" | "drop" | "relaunch"; // what happens to 01-w between the kill and the restart
+type Change = "none" | "report" | "again" | "drop" | "relaunch"; // what happens to 01-w between the kill and the restart
 interface Crash { call: number; op: number }
 
 const sh = (cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) => new Promise<{ code: number | string; out: string }>((done) =>
@@ -51,8 +51,10 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 		state = await snapshot();
 		if (change === "drop") await sh(`${S}/wt.sh`, ["drop", "01-w", "--force"], repo, env);
 		if (change === "relaunch") writeFileSync(`${D}/panes/01-w`, "p");
-		if (change !== "report") return;
-		report("01-w", "FAIL");
+		if (change !== "report" && change !== "again") return;
+		const p = join(D, "wt/01-w"); // gone once merged
+		if (change === "again" && existsSync(p)) writeFileSync(`${p}/again.txt`, "again\n");
+		report("01-w", change === "again" ? "DONE" : "FAIL");
 		utimesSync(`${D}/inbox/01-w.md`, new Date(), new Date(Date.now() + 5000)); // another version: they are whole seconds
 		await sh(`${S}/finish.sh`, ["01-w"], repo, env);
 	};
@@ -80,8 +82,9 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 		for (const id of unhandled()) if (!killed) await coordinate([id]);
 		await sh(`${S}/finish.sh`, ["--orphans"], repo, env);
 		if (killed) { killed = false; continue; } // restarted before anybody works
-		for (const id of new Set(spawned())) if (!worked.has(id)) { // the reviewer approves (in "fix", not the first time), the fix works
-			worked.add(id);
+		// a second report gets a second review under the same id: with "again" every launch works, not every id
+		for (const [n, id] of spawned().entries()) if (!worked.has(change === "again" ? `${n}` : id)) { // the reviewer approves (in "fix", not the first time), the fix works
+			worked.add(change === "again" ? `${n}` : id);
 			if (id.endsWith("-review")) report(id, kase === "accept" || (kase === "fix" && id === "01-w-review") ? "FAIL" : "DONE");
 			else await work(id);
 		}
@@ -133,7 +136,7 @@ for (const kind of ["old", "graph"] as Kind[]) for (const kase of (only ? [only]
 	const base = runs[0], ms = runs.flatMap((r) => r.times).sort((a, b) => a - b), todo = cuts(base.calls);
 	console.log(`\n${kind}/${kase}: no crash -> ${base.result}; per report (median of ${ms.length}) ${ms[ms.length >> 1]} ms; operations per call ${base.calls}  ${base.detail}`);
 	if (base.result !== "ok") { failed = true; continue; }
-	for (const change of ["none", "report", "drop", "relaunch"] as Change[]) {
+	for (const change of ["none", "report", "again", "drop", "relaunch"] as Change[]) {
 		const tally: Record<string, number> = {}, bad: string[] = [];
 		await each(todo, `${kind}/${kase}/${change}`, async (c) => {
 			const r = await scenario(kind, kase, c, change), key = `${kase}/${change}/${r.state}`;

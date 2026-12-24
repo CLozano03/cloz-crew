@@ -108,7 +108,7 @@ sequenceDiagram
 | `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
 | `cloz-tidy` | `tidy` worker | Git cleanup in two phases, approval before changes |
 | `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder` | you / flow | Trimmed copies of Matt Pocock's human-only skills (originals hashed in `skills/UPSTREAM.sha`) |
-| `cloz-grill-to-learn` | you + agent | Design interview where you answer before seeing the recommendation |
+| `cloz-grill-to-learn` | you + agent | Default design interview: it teaches, you reason through 1-2 key decisions, then it recommends |
 | `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
 
 </details>

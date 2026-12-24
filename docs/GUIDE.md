@@ -60,7 +60,7 @@ Hard limits: current repo only; never the default branch history or other people
 | Step | Who | Command or skill | Result |
 |---|---|---|---|
 | 1. Idea | you | `/cloz-orchestrate "add X"` | Orchestrator starts its loop |
-| 2. Grill | orchestrator + you | `grilling` + `domain-modeling` (first step of `/cloz-plan`) | Open questions arrive as one form |
+| 2. Grill | orchestrator + you | `cloz-grill-to-learn`, which runs `grilling` + `domain-modeling` (first step of `/cloz-plan`) | Open questions arrive as one form |
 | 3. Spec and tickets | orchestrator | `/cloz-plan` (`cloz-spec` → `cloz-tickets` → `cloz-ticket-check`; each step printed, approved by form, then `cloz-phase approve`) | Tickets with blocking edges, verified |
 | 4. Spawn | orchestrator | `cloz-spawn implement implement t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Await | orchestrator | `cloz-await t01 t02` | Prints each report, closes panes |
@@ -129,8 +129,8 @@ While an orchestrator session is open, its project's queue drains by itself: aft
 
 - **Cloz skills** (`skills/`, each ≤13 lines; mechanical rules live in scripts and gates, extra detail in [ORCHESTRATE-REF.md](ORCHESTRATE-REF.md)): `cloz-orchestrate`, `cloz-plan`, `cloz-worker-report`, `cloz-tidy`, `cloz-tutorial`, `cloz-grill-to-learn`.
 - **Trimmed copies of Matt Pocock's human-only skills** (`disable-model-invocation: true`): `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`. Hashes of the originals: `skills/UPSTREAM.sha`.
-- **Callable originals** used as-is from `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`.
-- **Planning flow**: `/cloz-plan` runs `grilling` + `domain-modeling` → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step is printed as text, then a form, then `cloz-phase approve`. The pi guard (`pi/extensions/guard.ts`) blocks `ask_user_question` unless the same message has visible text.
+- **Callable originals** used as-is from `~/.agents/skills` (`grilling` has one local line pointing to `cloz-grill-to-learn`; an upstream update removes it): `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`.
+- **Planning flow**: `/cloz-plan` runs `cloz-grill-to-learn` (`grilling` + `domain-modeling`) → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step is printed as text, then a form, then `cloz-phase approve`. The pi guard (`pi/extensions/guard.ts`) blocks `ask_user_question` unless the same message has visible text.
 - **`cloz-doctor [--full]`** checks the flow without a model (deps, links, skills, upstream drift, gates against fixtures, guard tests). Run it after `install.sh` or editing a skill; see [GATES.md](GATES.md).
 
 ## 4. Decisions
@@ -277,12 +277,15 @@ Run `cloz-start`. It prints budget and quota, queued spawns, open decisions, the
 
 ## 7. Learning mode
 
-`/cloz-grill-to-learn` runs the design interview so that **you** learn:
+`cloz-grill-to-learn` is the default grilling mode (`/cloz-plan` and plain `grilling` both use it), so that **you** build judgment:
 
-1. Options and a short concept note are shown, **no recommendation**, plus your confidence (`guess`, `fairly sure`, `sure`).
-2. After you answer, the agent reveals its recommendation and compares.
-3. "Accept recommended" without a reason marks the decision `not understood`.
-4. At the end: a short quiz and records in `~/learning/records/NNNN-*.md` (personal, outside the repo).
+1. Before each form you see a map: goal, decided, now, left. The agent marks a decision as important if it is hard to undo, affects other people, data, money or security, or many others depend on it. It decides the rest and lists it for you to veto. You reason in depth through the 1-2 most important.
+2. It explains the case and each option first, then asks about your context, not the technical answer. "No lo sé" is valid and gets a simpler example.
+3. It then gives its recommendation and when it would be wrong; you say whether that applies to you.
+4. Important decisions get a second look later, from another angle (never the same question again). At the end you see every decision and can reopen one.
+5. You keep one rule of thumb per in-depth decision in `~/learning/records/NNNN-*.md` (personal, outside the repo), reused in later sessions.
+
+In a hurry? Say so and that session uses the normal form.
 
 ## 8. Token rules
 

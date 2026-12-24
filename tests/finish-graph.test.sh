@@ -4,10 +4,35 @@
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-for t in finish finish-errors review-merge-gate; do
+for t in finish finish-errors review-merge-gate review-merge-names; do
   ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
 done
 ok "the graph is drawn from the code" 'scripts/finish.sh --draw | grep -q "judge_review -.-> merge_approved"'
+# graph-engine/05: ticket 01-w in two repos at once (one CLOZ_HOME), each with features a then b, through review to merge.
+# Two features of one repo never have 01-w live together: its state is keyed by the bare id.
+same() ( # $1 = repo
+  R=$PWD; report() { printf 'STATUS: %s\nCHECKS: x\n' "$2" > "$CLOZ_DIR/inbox/$1.md"; }
+  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true CLOZ_TEST_ENGINE=graph
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$T/noherdr:$PATH"
+  git init -qb develop "$T/$1" && cd "$T/$1" && git commit -qm i --allow-empty || exit 1
+  . "$R/scripts/lib.sh"; mkdir -p "$CLOZ_DIR"/{meta,tickets}
+  echo '{"profile":"implement","skill":"cloz-implement"}' > "$CLOZ_DIR/meta/01-w.json"
+  for f in a b; do
+    mkdir -p .scratch/$f/issues; printf '# 01\n- [ ] x\n' > .scratch/$f/issues/01-w.md
+    rm -f "$CLOZ_DIR"/{inbox,done}/01-w{,-review}{,.md} # as cloz-spawn archives the previous run's
+    echo "$PWD/.scratch/$f/issues/01-w.md" > "$CLOZ_DIR/tickets/01-w"
+    p=$("$R/scripts/wt.sh" new $f 01-w | tail -1); echo $1-$f > "$p/$1-$f.txt"
+    report 01-w DONE; "$R/scripts/finish.sh" 01-w >/dev/null || exit 1
+    git cat-file -e feat/$f:$1-$f.txt 2>/dev/null && exit 1 # not before its review
+    report 01-w-review DONE; "$R/scripts/finish.sh" 01-w-review >/dev/null || exit 1
+  done
+  [ "$(git ls-tree --name-only feat/a)" = $1-a.txt ] && [ "$(git ls-tree --name-only feat/b)" = $1-b.txt ] || exit 1
+  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints order by 1").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null |
+    diff - <(printf '%s|%s|01-w\n' "$PWD" a "$PWD" b)
+)
+mkdir "$T/noherdr"; printf '#!/bin/sh\nexit 1\n' > "$T/noherdr/herdr"; chmod +x "$T/noherdr/herdr"
+same r1 > "$T/r1.out" 2>&1 & p1=$!; same r2 > "$T/r2.out" 2>&1 & p2=$!
+ok "same ticket name in two repos at once and two features: each merged into its own, one thread each" 'wait $p1; a=$?; wait $p2 && [ $a = 0 ] || { cat "$T"/r?.out; false; }'
 # a copy of the scripts with nothing installed
 cp -r scripts rules profiles "$T/"; rm -rf "$T/scripts/lib/graph/node_modules"; git init -q "$T/repo"
 o=$(cd "$T/repo" && export CLOZ_HOME=$T/home && . "$T/scripts/lib.sh" && echo 'STATUS: FAIL' > "$CLOZ_DIR/inbox/a.md" && CLOZ_TEST_ENGINE=graph "$T/scripts/finish.sh" a 2>&1)
@@ -81,6 +106,7 @@ done
 (W=$T/thread; fixture tidy; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null > "$T/threads")
 ok "same ticket name in two features: the thread is the worktree's" 'grep -q "|b|01-w$" "$T/threads"'
+
 # graph-engine/06: events, Jira and usage rows. One finish is killed and run again; every send must end up there once.
 # $1 = direct | approved | rejected | dead: leaves the ticket one finish short of its end, that finish's arguments in $last
 sending() {

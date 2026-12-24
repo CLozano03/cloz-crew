@@ -135,6 +135,38 @@ function dequeue(id: string, root: string): void {
 	}
 }
 
+/** The feature of a ticket file (.scratch/<feature>/issues/); "" for a brief or a skill file. */
+const featureOf = (path: string) => /\/\.scratch\/([^/]+)\/(?:.*\/)?issues\//s.exec(path)?.[1] ?? "";
+
+/** The worktree of <id>: its feature, and whether it still has work neither merged nor dropped. */
+function worktreeOf(dir: string, id: string): { feature: string; alive: boolean } | undefined {
+	if (!existsSync(`${dir}/wt/${id}.env`)) return;
+	// merged = it has commits of its own, all in feat/<feature>, nothing uncommitted and no review pending
+	const [feature, merged] = sync("bash", ["-c", '. "$1"; echo "$feature"; tip=$(git rev-parse -q --verify "$branch") && [ "$tip" != "$base" ] && git merge-base --is-ancestor "$tip" "feat/$feature" && changes=$(git -C "$path" status --porcelain) && [ -z "$changes" ] && [ ! -f "$2" ] && echo merged',
+		"cloz-spawn", `${dir}/wt/${id}.env`, `${dir}/review/${id}`]).out.split("\n");
+	return { feature, alive: merged !== "merged" };
+}
+
+/** State is keyed by the bare id: the other feature of this repo where it is queued, running or unmerged, else "". */
+function aliveElsewhere(root: string, dir: string, id: string, feature: string): string {
+	const found: string[] = [];
+	const owner = cat(`${dir}/roots/${id}`);
+	if (!owner || owner === root) {
+		if (existsSync(`${dir}/panes/${id}`)) found.push(featureOf(cat(`${dir}/tickets/${id}`)));
+		const wt = worktreeOf(dir, id);
+		if (wt?.alive) found.push(wt.feature);
+	}
+	const queue = `${env.CLOZ_HOME || `${HOME}/.local/state/cloz`}/queue`;
+	for (const name of existsSync(queue) ? readdirSync(queue) : []) {
+		if (name.startsWith(".") || !name.endsWith(`-${id}.json`)) continue;
+		try {
+			const e = JSON.parse(readFileSync(`${queue}/${name}`, "utf8"));
+			if (e.id === id && e.root === root) found.push(featureOf(e.ticket));
+		} catch { /* a broken entry is not this one */ }
+	}
+	return found.find((f) => f && f !== feature) ?? "";
+}
+
 async function main(argv: string[]): Promise<void> {
 	let force = false;
 	if (argv[0] === "--force") { force = true; argv.shift(); }
@@ -170,6 +202,11 @@ async function main(argv: string[]): Promise<void> {
 		if (owner !== root && (owner || env.CLOZ_ORCH_DIR))
 			throw new Exit(`task id '${id}' already used in ${dir} by ${owner || "an unknown project"} (id collision): pick another id`);
 	}
+	let tk = ticket; // as `realpath`: only the last component may be missing
+	try { tk = realpathSync(ticket); }
+	catch { try { tk = join(realpathSync(dirname(ticket)), basename(ticket)); } catch { /* as given */ } }
+	const other = featureOf(tk) && aliveElsewhere(root, dir, id, featureOf(tk));
+	if (other) throw new Exit(`task id '${id}' is still alive in feature ${other} (not merged or discarded): pick another name for this ticket`);
 	if (!force) gates(root, role, skill, id, ticket);
 	const p = profile(role);
 	const flags = p.kind === "pi" && env.CLOZ_ALL_SKILLS !== "1" ? skillFlags(skill, p.skills) : "";
@@ -177,13 +214,12 @@ async function main(argv: string[]): Promise<void> {
 	// Worktree per worker (scripts/wt.sh): a worker that can edit runs on its own branch of feat/<feature>, so the policy gate sees only ITS
 	// diff. Feature = the ticket's .scratch/<feature>/ dir; no such ticket (tidy, explore, CLOZ_ANY_TICKET briefs) = the main checkout.
 	const ro = `,${p.tools},`.includes(",edit,") ? "0" : "1"; // profile without the edit tool: guard limits its writes to notes/reports
-	let tk = ticket; // as `realpath`: only the last component may be missing
-	try { tk = realpathSync(ticket); }
-	catch { try { tk = join(realpathSync(dirname(ticket)), basename(ticket)); } catch { /* as given */ } }
 	let wt = "", feature = env.feature ?? "";
-	if ((p.kind !== "pi" || ro === "0") && env.CLOZ_NO_WT !== "1" && /\/\.scratch\/.*\/issues\//s.test(tk)) {
-		feature = tk.slice(tk.indexOf("/.scratch/") + "/.scratch/".length).split("/")[0];
+	if ((p.kind !== "pi" || ro === "0") && env.CLOZ_NO_WT !== "1" && featureOf(tk)) {
+		feature = featureOf(tk);
 		ticket = tk; // .scratch is untracked: the worker reads it by absolute path
+		// merged but left behind by another feature: wt.sh new would reuse it
+		if ((worktreeOf(dir, id)?.feature ?? feature) !== feature) sync(script("wt.sh"), ["drop", id]);
 		const made = sync(script("wt.sh"), ["new", feature, id]);
 		if (made.code !== 0) throw new Exit(`could not create worktree for ${id}`);
 		wt = made.out;

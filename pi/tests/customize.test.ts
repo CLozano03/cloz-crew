@@ -81,7 +81,7 @@ async function run(keys: string[], settings: string, editor = true) {
 		registerCommand: (_n: string, c: any) => (handler = c.handler),
 		getThinkingLevel: () => "low",
 		setModel: async (m: any) => (sent.push(`model ${m.id}`), true),
-		getCommands: () => [{ name: "corte", source: "extension" }, { name: "usage", source: "extension" }, { name: "customize", source: "extension" }, { name: "skill:x", source: "skill" }],
+		getCommands: () => [{ name: "corte", source: "extension" }, { name: "voice-settings", source: "extension" }, { name: "customize", source: "extension" }, { name: "skill:x", source: "skill" }],
 		events: { emit: (_n: string, e: any) => { if (editor) { e.sent = true; sent.push(e.text); } } },
 	} as any);
 	const ui = {
@@ -113,7 +113,7 @@ test("/customize: changing the palette previews, Esc restores and writes nothing
 	assert.equal(r.saved, SETTINGS);
 	assert.deepEqual(r.files, ["settings.json"]);
 	const text = plain(r.frames[1]!);
-	for (const s of ["Customize", "› Aspecto", "Modelo", "Workers", "Comandos", "Pi…", "‹ Catppuccin ›", "● Sí", "DONE · 01-ticket"]) assert.ok(text.includes(s), s);
+	for (const s of ["Customize", "› Aspecto", "Modelo", "Workers", "Voz", "Pi…", "‹ Catppuccin ›", "● Sí", "DONE · 01-ticket"]) assert.ok(text.includes(s), s);
 	for (const line of r.frames[1]!) assert.equal(visibleWidth(line), 60);
 });
 
@@ -160,13 +160,14 @@ test("prefs: the environment beats the file; wrong types and broken files give d
 	assert.equal(readFileSync(file, "utf8"), "{ broken");
 });
 
-test("/customize: rows open pi's menus, or type the command when no editor takes it; commands are typed", async () => {
+test("/customize: rows open pi's menus, or type the command when no editor takes it; plain commands are not listed", async () => {
 	assert.deepEqual((await run([TAB, DOWN, DOWN, DOWN, ENTER], SETTINGS)).sent, ["/scoped-models"]);
 	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS)).sent, ["/settings"]);
 	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS, false)).sent, ["typed /settings"]);
-	const r = await run([TAB, TAB, TAB, TAB, ENTER], SETTINGS);
-	assert.deepEqual(r.sent, ["typed /corte "]);
-	assert.ok(!plain(r.frames.at(-1)!).includes("/skill:x"));
+	const CTRL_N = "\x0e", CTRL_P = "\x10";
+	const r = await run([CTRL_N, CTRL_N, CTRL_P, CTRL_P, CTRL_P, ESC], SETTINGS);
+	for (const [i, category] of ["Aspecto", "Modelo", "Workers", "Modelo", "Aspecto", "Pi…"].entries()) assert.ok(plain(r.frames[i]!).includes(`│ › ${category}`), category);
+	assert.ok(!r.frames.some((f) => plain(f).includes("/corte")));
 });
 
 test("prefs and the usage reading are shared between the copies pi gives each extension", async () => {

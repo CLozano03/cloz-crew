@@ -69,7 +69,7 @@ export interface Row {
 
 const LEFT = 10, LABEL = 17, VISIBLE = 9;
 
-/** Overlay: up/down or j/k move, Tab jumps to the next category, left/right or h/l change the value, Enter runs, Esc closes. */
+/** Overlay: up/down or j/k move, Tab / Ctrl+N and Shift+Tab / Ctrl+P jump category, left/right or h/l change the value, Enter runs, Esc closes. */
 export class CustomizePanel {
 	private cursor = 0;
 	private source: () => Row[];
@@ -155,8 +155,8 @@ export class CustomizePanel {
 		const n = this.rows.length, row = this.rows[this.cursor]!;
 		if (is(Key.up, "k")) this.cursor = (this.cursor + n - 1) % n;
 		else if (is(Key.down, "j")) this.cursor = (this.cursor + 1) % n;
-		else if (is(Key.shift("tab"))) this.jump(-1);
-		else if (is(Key.tab)) this.jump(1);
+		else if (is(Key.shift("tab")) || is(Key.ctrl("p"))) this.jump(-1);
+		else if (is(Key.tab) || is(Key.ctrl("n"))) this.jump(1);
 		else if (is(Key.left, "h")) this.change(-1);
 		else if (is(Key.right, "l")) this.change(1);
 		else if (is(Key.escape)) this.done();
@@ -196,7 +196,7 @@ export class CustomizePanel {
 		return box(body, [
 			fg("muted", current.hint),
 			`${promptBand(" ❯ tu prompt con su franja", Math.min(inner, 30), theme)}  ${fg("success", "✔ DONE")} · 01-ticket`,
-			fg("dim", "↑↓ mover · Tab categoría · ←→ cambiar · Enter · Esc"),
+			fg("dim", "↑↓ mover · ^N/^P categoría · ←→ cambiar · Enter · Esc"),
 		]);
 	}
 	invalidate(): void {}

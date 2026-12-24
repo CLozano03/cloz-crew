@@ -5,16 +5,19 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+export const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 /** As `$(cat file)`: "" when unreadable, trailing newlines dropped. */
-const cat = (path: string): string => { try { return readFileSync(path, "utf8").replace(/\n+$/, ""); } catch { return ""; } };
-const cksum = (text: string): string => spawnSync("cksum", { input: text, encoding: "utf8" }).stdout.split(" ")[0];
+export const cat = (path: string): string => { try { return readFileSync(path, "utf8").replace(/\n+$/, ""); } catch { return ""; } };
+/** `cksum` of some content: "<crc> <bytes>". */
+export const checksum = (content: string | Buffer): string => spawnSync("cksum", { input: content, encoding: "utf8" }).stdout.trim();
+const cksum = (text: string): string => checksum(text).split(" ")[0];
 
 /** lib.sh's $root and $CLOZ_DIR for the current directory; creates the inbox, as sourcing lib.sh does. */
-export function stateDir(): { root: string; dir: string } {
+export function stateDir(needRepo = false): { root: string; dir: string } {
 	// outside a repository git says why and root stays "", as in lib.sh under `$(...)`
 	const git = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 	const root = (git.stdout ?? "").replace(/\n+$/, "");
+	if (needRepo && !root) throw new Error("not in a git repository");
 	const { CLOZ_HOME: home, CLOZ_ORCH_DIR: orch } = process.env;
 	// an explicit CLOZ_HOME beats an orchestrator dir outside it
 	const own = orch && (!home || orch.startsWith(`${home}/`)) ? orch : "";

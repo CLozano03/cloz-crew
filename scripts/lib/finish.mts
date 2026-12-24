@@ -332,17 +332,30 @@ function reaccept(id: string): void {
 	}
 }
 
-/** Graph engine, from --orphans: a kill after a fix merged can leave it, or the ticket it fixes, behind. Drops one of those two
- * when all its work is in the feature branch. */
+/** Graph engine, from --orphans: a kill after a merge can leave the worktree behind (of a ticket, a fix, or the ticket it fixes).
+ * Drops one whose worker reported and whose work is all in the feature branch. */
 function sweepMerged(id: string): void {
 	// a fix still in review is not merged yet (the ticket it fixes keeps its record until here)
-	if (!wtEnv(id) || pane(id) || held(id) || (fixed(id) !== null && inReview(id))) return;
-	const report = at("inbox", `${id}.md`);
-	if (isFile(report) && cat(at("done", id)) !== mtime(report)) return; // its own finish comes
-	const oroot = rootOf(id), w = worktree(id), tip = commit(oroot, id).sha;
-	if (!tip || tip === w.base || !ancestor(oroot, tip, `feat/${w.feature}`)) return;
+	if (!wtEnv(id) || !isFile(at("done", id)) || pane(id) || held(id) || (fixed(id) !== null && inReview(id))) return;
+	if (pending(id)) return; // its own finish comes
+	// read only: unsaved work of a stopped worker is never committed here, and a dirty worktree is never dropped
+	const oroot = rootOf(id), w = worktree(id), tip = run("git", ["-C", w.path, "rev-parse", "HEAD"]), dirty = run("git", ["-C", w.path, "status", "--porcelain"]);
+	if (tip.status !== 0 || dirty.status !== 0 || dirty.out || tip.out === w.base || !ancestor(oroot, tip.out, `feat/${w.feature}`)) return;
 	remove(reviewFile(id));
 	if (wt(oroot, "drop", id).status === 0) say(`MERGED: ${id} (left over from a killed merge).`);
+}
+
+/** A report no finish has marked handled. */
+function pending(id: string): boolean {
+	const report = at("inbox", `${id}.md`);
+	return isFile(report) && cat(at("done", id)) !== mtime(report);
+}
+/** A worker's (the inbox also holds what others write there). */
+const spawned = (id: string) => pane(id) || isFile(at("orchs", id));
+/** Spawned outside herdr: the session that claimed it, as crew-inbox.ts names the claim. "" = none. */
+function claimedBy(id: string): string {
+	const s = statSync(at("orchs", id), { throwIfNoEntry: false });
+	return s ? cat(at("orchs", `${id}.${s.mtimeMs}.claim`)) : "";
 }
 
 /** --orphan: in review, but no reviewer runs, none is queued and nobody was asked (killed before the launch, or the worker died
@@ -351,8 +364,7 @@ function orphan(id: string): void {
 	if (!inReview(id) || !isFile(at("wt", `${id}.env`)) || record(id)[1]) return;
 	if (pane(id) || pane(`${id}-review`) || queued(id).length) return;
 	for (const i of [id, `${id}-review`]) { // a report not handled yet: its own finish comes
-		const report = at("inbox", `${i}.md`);
-		if (isFile(report) && cat(at("done", i)) !== mtime(report)) return;
+		if (pending(i)) return;
 	}
 	// a FAIL/BLOCKED verdict on this very commit was already asked about, or its automatic fix is under way
 	if (/^STATUS: *(FAIL|BLOCKED)/m.test(cat(at("inbox", `${id}-review.md`))) && reviewing(id) === headOf(id)) return;
@@ -365,23 +377,30 @@ function orphan(id: string): void {
 function dead(id: string): void {
 	if (id.endsWith(".ready")) return remove(at("panes", id)); // old spawn.sh ready signal left in panes/: not a worker
 	if (!workerGone(id, D)) return; // still alive or still starting: say nothing, close nothing (callers may be stale)
-	if (process.env.CLOZ_TEST_ENGINE === "graph" && pane(id)) sendOnce(`${id}@dead${mtime(at("panes", id))}`); // the record dates this death
+	const graph = process.env.CLOZ_TEST_ENGINE === "graph";
+	if (graph && pane(id)) sendOnce(`${id}@dead${mtime(at("panes", id))}`); // the record dates this death
 	emit("worker.dead", `id=${id}`);
-	closePane(id);
+	// graph engine: the pane record goes last, so a killed --dead is run again
+	if (!graph) closePane(id);
+	const done = () => { if (graph) closePane(id); };
 	const o = reviewed(id, D, root);
 	if (o !== id && inReview(o)) {
 		mark(o, "dead");
 		if (!held(o) && reviewing(o) !== headOf(o)) { // it was reviewing an old commit
 			say(`${id}: agent gone, no report; reviewing the newer commit of ${o}`);
 			put(reviewFile(o), `${headOf(o)}\n`);
+			done(); // the new review reuses this id
 			launchReview(o, rootOf(o));
-		} else if (decision(id, `Review of ${o} died without a report`, `Review report: ${at("inbox", `${id}.md`)}. ${unmerged}`))
+			return;
+		}
+		if (decision(id, `Review of ${o} died without a report`, `Review report: ${at("inbox", `${id}.md`)}. ${unmerged}`))
 			say(`${id}: agent gone, no report; ${o} is not merged, decision filed (cloz-decide list)`);
-		return;
+		return done();
 	}
 	say(`${id}: agent gone, no report`);
 	notifyHuman(`Worker ${id} died without a report`, "No inbox report and no agent.",
 		["retry: cloz-spawn it again", "direct: do the ticket directly", "drop: abandon this ticket"]);
+	done();
 }
 
 const meta = (id: string): { profile: string; skill: string } => {
@@ -715,16 +734,20 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 		case "--orphans": { // crew-inbox, every 5 min
 			const list = (dir: string) => { try { return localeSort(readdirSync(at(dir)).filter((n) => !n.startsWith("."))); } catch { return []; } };
 			const graph = process.env.CLOZ_TEST_ENGINE === "graph";
-			const each = (id: string, work: () => void) => {
-				const theirs = cat(at("orchs", id)), mine = process.env.HERDR_PANE_ID;
+			const each = async (id: string, work: () => void | Promise<void>) => {
+				const theirs = cat(at("orchs", id)) || (graph ? claimedBy(id) : ""), mine = process.env.HERDR_PANE_ID;
 				if (theirs && mine && theirs !== mine) return; // another orchestrator's: its crew-inbox does it
-				try { locked(id, work); } catch (e) { fail(e); process.exitCode = 0; }
+				try { await locked(id, work); } catch (e) { fail(e); process.exitCode = 0; }
 			};
-			// the fix first, then the ticket it fixes
-			if (graph) for (const fix of list("fixof")) for (const id of [fix, fixed(fix)!]) if (wtEnv(id)) each(fix, () => sweepMerged(id));
-			for (const id of list("review")) if (inReview(id)) each(id, () => { if (graph) reaccept(id); orphan(id); });
-			// again: an accept finished just now can have been killed half way before
-			if (graph) for (const fix of list("fixof")) for (const id of [fix, fixed(fix)!]) if (wtEnv(id)) each(fix, () => sweepMerged(id));
+			if (graph) {
+				// reports nobody finished handling: judged anew, as their first finish would
+				for (const name of list("inbox")) {
+					const id = name.replace(/\.md$/, "");
+					if (name !== id && spawned(id) && pending(id)) await each(id, () => graphReport(id));
+				}
+				for (const id of list("wt").filter((n) => n.endsWith(".env")).map((n) => n.slice(0, -4))) await each(id, () => sweepMerged(id));
+			}
+			for (const id of list("review")) if (inReview(id)) await each(id, () => { if (graph) reaccept(id); orphan(id); });
 			return;
 		}
 		case "--orphan": { const id = arg(argv[0]); return locked(id, () => orphan(id)); }

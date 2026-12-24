@@ -40,7 +40,9 @@ function build(steps: Steps) {
 	return new StateGraph(State)
 		.addNode("wait_report", () => ({ id: interrupt<string, string>("report"), review: "", sha: "", stale: false }))
 		.addNode("check_report", (s: S) => {
-			const ver = steps.unhandled(s.id), g = steps.gate(s.id);
+			const ver = steps.unhandled(s.id);
+			if (!ver) return { ver }; // an answer a kill left saved, for a report already handled
+			const g = steps.gate(s.id);
 			return { ...g, notes: g.notes ?? null, ver };
 		})
 		.addNode("merge_direct", (s: S) => ({ why: steps.mergeDirect(s.id, s.oroot) }))
@@ -58,8 +60,8 @@ function build(steps: Steps) {
 		.addEdge(START, "wait_report")
 		.addEdge("wait_report", "check_report")
 		.addConditionalEdges("check_report", (s: S) =>
-			!s.own ? "judge_review" : !s.why && s.st === "DONE" && !s.wants && steps.wtEnv(s.id) ? "merge_direct" : "keep_work",
-			["judge_review", "merge_direct", "keep_work"])
+			!s.ver ? "wait_report" : !s.own ? "judge_review" : !s.why && s.st === "DONE" && !s.wants && steps.wtEnv(s.id) ? "merge_direct" : "keep_work",
+			["wait_report", "judge_review", "merge_direct", "keep_work"])
 		.addEdge("merge_direct", "keep_work")
 		.addEdge("keep_work", "publish")
 		.addConditionalEdges("judge_review", (s: S) => (s.sha ? "merge_approved" : "publish"), ["merge_approved", "publish"])
@@ -75,19 +77,21 @@ export async function draw(): Promise<string> {
 }
 
 /** Hand one report to the thread of its ticket, after finishing whatever a kill left half done. The caller holds the ticket's lock. */
-export async function handle({ db, thread, id, unhandled, steps }: { db: string; thread: string; id: string; unhandled: () => string; steps: Steps }): Promise<void> {
+export async function handle({ db, thread, id, unhandled, current, steps }: { db: string; thread: string; id: string; unhandled: () => string; current: (id: string, ver: string) => boolean; steps: Steps }): Promise<void> {
 	const app = build(steps).compile({ checkpointer: openSaver(db) });
 	const config = { configurable: { thread_id: thread }, durability: "sync" as const };
 	// not .next: it is empty, as if finished, when the kill landed after a step was saved but before the graph moved on
 	const tasks = async () => (await app.getState(config)).tasks;
 	const waiting = async () => (await tasks()).some((t) => t.interrupts.length);
-	if ((await tasks()).length && !(await waiting())) {
+	const { values } = await app.getState(config);
+	// A saved step acts on what it read. A report written since drops it: the thread starts again and judges from scratch.
+	if ((await tasks()).length && !(await waiting()) && current(values.id, values.ver)) {
 		// a step that cannot run must not block the reports that follow: they start the thread again
 		try { await app.invoke(null, config); } catch (e) { process.stderr.write(`cloz-finish: an interrupted step failed: ${(e as Error).message}\n`); }
 	}
-	// twice: a kill can leave an older report's id saved as the answer to the wait
-	for (let i = 0; i < 2 && unhandled(); i++) {
-		if (!(await waiting())) await app.invoke({ id }, config);
+	if (unhandled()) {
+		// always a new wait: a kill can leave another report's id saved as the answer to the old one
+		await app.invoke({ id }, config);
 		await app.invoke(new Command({ resume: id }), config);
 	}
 }

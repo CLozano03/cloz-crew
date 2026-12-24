@@ -579,12 +579,18 @@ function launched(id: string): boolean {
 async function graphReport(id: string): Promise<void> {
 	const { handle } = await import("./graph/flow.mts").catch(missing);
 	const orig = reviewed(id, D, root), oroot = rootOf(orig);
-	// Thread = repo + feature + ticket. The ticket file does not move; the worktree record disappears on merge.
-	const ticket = ticketFiles(oroot, orig)[0];
-	const feature = ticket ? basename(dirname(dirname(ticket))) : wtEnv(orig) ? worktree(orig).feature : "";
+	// Thread = repo + feature + ticket, from the ticket file the worker was launched with (tickets/ outlives the merge).
+	const featureOf = (t: string) => (t.endsWith(`/issues/${orig}.md`) ? basename(dirname(dirname(t))) : "");
+	let feature = featureOf(cat(at("tickets", orig)));
+	// an unreadable worktree record is the steps' to report, not a reason to stop here
+	if (!feature && wtEnv(orig)) try { feature = worktree(orig).feature; } catch { /* next */ }
+	feature ||= featureOf(ticketFiles(oroot, orig)[0] ?? "");
+	const written = (i: string) => (statSync(at("inbox", `${i}.md`), { throwIfNoEntry: false })?.size ? unhandled(i) : "");
 	await handle({
 		db: at("langgraph.db"), thread: `${oroot}|${feature}|${orig}`, id,
 		unhandled: () => unhandled(id),
+		// false = the ticket or its review has a report that the saved step (on report <saved>, version <ver>) did not read
+		current: (saved: string, ver: string) => [orig, `${orig}-review`].every((i) => { const v = written(i); return !v || (i === saved && v === ver); }),
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
 			mergeApproved: (o: string, sha: string, repo: string) => (wtEnv(o) ? mergeReviewed(o, sha, repo) : ""),

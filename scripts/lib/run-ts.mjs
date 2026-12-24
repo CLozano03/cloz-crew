@@ -5,7 +5,11 @@ if (!process.features.typescript) {
 	process.exit(1);
 }
 const [name] = process.argv.splice(2, 1);
+// Keeps the type-stripped code on disk (Node's own cache in tmp): without it every run strips it again.
+(await import("node:module")).enableCompileCache?.();
 // Some Node versions warn that type stripping is experimental; that would change the commands' output.
 const warn = process.emitWarning;
 process.emitWarning = (w, ...a) => { if (!String(w).includes("Type Stripping")) warn.call(process, w, ...a); };
-await import(new URL(name, import.meta.url).href);
+const module = await import(new URL(name, import.meta.url).href);
+// A module that others import exports main instead of running on load.
+await module.main?.(process.argv.slice(2));

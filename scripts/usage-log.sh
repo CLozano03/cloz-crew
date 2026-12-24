@@ -18,20 +18,7 @@ case "$cmd" in
     mkdir -p "$CLOZ_DIR/meta"
     jq -cn --arg id "$id" --arg profile "$profile" --arg skill "$skill" --arg kind "$kind" --argjson t "$(date +%s)" --argjson s "$(snap)" \
       '{id:$id,profile:$profile,skill:$skill,kind:$kind,started:$t,start:$s}' > "$CLOZ_DIR/meta/$id.json" ;;
-  record) . "$(dirname "$(readlink -f "$0")")/lib.sh"; id=$1; m="$CLOZ_DIR/meta/$id.json"
-    [ -f "$m" ] || exit 0
-    grep -q "\"id\":\"$id\".*\"end\"" "$LOG" 2>/dev/null && exit 0 # already recorded
-    tok='{"calls":null,"input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd":null,"model":null}'
-    if [ "$(jq -r .kind "$m")" = pi ]; then
-      # which session is this run's is decided once, in lib/session.mts
-      f=$(CLOZ_DIR=$CLOZ_DIR node "$(dirname "$(readlink -f "$0")")/lib/run-ts.mjs" session-path.mts "$id" 2>/dev/null) || f=""
-      [ -z "$f" ] || tok=$(jq -s -c '[.[]|select(.message.role=="assistant" and .message.usage)] as $a
-        | {calls:($a|length), input:($a|map(.message.usage.input//0)|add), output:($a|map(.message.usage.output//0)|add),
-           cache_read:($a|map(.message.usage.cacheRead//0)|add), cache_write:($a|map(.message.usage.cacheWrite//0)|add), cost_usd:($a|map(.message.usage.cost.total//0)|add), model:($a|last|.message.model)}' "$f")
-    fi
-    jq -c --argjson end "$(snap)" --argjson tok "$tok" --argjson now "$(date +%s)" \
-      '. + {ended:$now, secs:($now-.started), end:$end} + {tokens:$tok}
-       | .delta_5h = (if .start.p5h!=null and .end.p5h!=null then (.end.p5h-.start.p5h) else null end)' "$m" >> "$LOG" ;;
+  record) exec node "$(dirname "$(readlink -f "$0")")/lib/run-ts.mjs" usage.mts "$1" ;; # also called in-process by lib/finish.mts
   report) n=${1:-50}; [ -s "$LOG" ] || { echo "no data yet ($LOG)"; exit 0; }
     tail -n "$n" "$LOG" | jq -rs '
       def r: (.*10|round)/10;

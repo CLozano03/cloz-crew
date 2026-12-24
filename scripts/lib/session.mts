@@ -1,6 +1,6 @@
 // Finding a worker's pi session: the one whose FIRST user message is the expanded skill prompt ("<skill...") and names
 // inbox/<id>.md (not the orchestrator's, which only mentions it later). An id can be launched again: the newest run of
-// this state dir wins (usage-log.sh asks here too, through session-path.mts).
+// this state dir wins (usage.mts asks here).
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";

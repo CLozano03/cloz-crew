@@ -577,7 +577,7 @@ async function graphReport(id: string): Promise<void> {
 	// an unreadable worktree record is the steps' to report, not a reason to stop here
 	if (!feature && wtEnv(orig)) try { feature = worktree(orig).feature; } catch { /* next */ }
 	feature ||= featureOf(ticketFiles(oroot, orig)[0] ?? "");
-	await handle({
+	const lost = await handle({
 		db: at("langgraph.db"), thread: `${oroot}|${feature}|${orig}`, id,
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
@@ -586,6 +586,16 @@ async function graphReport(id: string): Promise<void> {
 			launchReview,
 		},
 	});
+	const asked = at("lost", orig); // the human is asked once
+	if (!lost) return remove(asked);
+	if (!existsSync(asked)) {
+		fileDecision(["--from", id, "--title", `Ticket ${orig} cannot go on`, "--ctx",
+			`${lost}. Report not handled, nothing merged: ${at("inbox", `${id}.md`)}`,
+			"--opt", `restore: put the graph's step back, then run cloz-finish ${id}`,
+			"--opt", `old: run CLOZ_TEST_ENGINE= cloz-finish ${id}`, "--rec", "restore"], D);
+		put(asked, "");
+	}
+	throw new Exit(`cloz: ${orig} cannot go on: ${lost}. Report not handled, nothing merged (cloz-decide list).`);
 }
 const graphDir = join(import.meta.dirname, "graph");
 function missing(e: NodeJS.ErrnoException): never {

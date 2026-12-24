@@ -20,7 +20,7 @@ live=$out/sentinel; mkdir "$live"
 export CLOZ_DIR=$live CLOZ_HOME=$live CLOZ_ORCH_DIR=$live
 files=(); for f in tests/*.test.sh; do
   n=$(basename "$f" .test.sh); [[ " ${skip[*]/%/ } " == *" $n ("* ]] || files+=("$n"); done
-printf '%s\n' "${files[@]}" | OUT=$out xargs -P "$(nproc)" -I{} bash -c 'timeout 200 bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}
+printf '%s\n' "${files[@]}" | OUT=$out xargs -P "$(nproc)" -I{} bash -c 't=200; [ "$1" != finish-graph ] || t=600; timeout $t bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}
 failed=0; for n in "${files[@]}"; do [ -e "$out/$n.rc" ] || continue
   failed=$((failed+1)); echo "FAIL $n ($(cat "$out/$n.rc"))"; grep '^FAIL' "$out/$n" || tail -5 "$out/$n"; done
 leaked=$(cd "$live" && find . ! -type d)

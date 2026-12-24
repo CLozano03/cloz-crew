@@ -17,13 +17,20 @@ export function read(path: string): string {
 
 let lockFd: number | undefined;
 
-/** Exclusive lock for changing state files, held until unlock(); the kernel drops it if the process dies. */
-export function lock(path: string): void {
-	if (lockFd !== undefined) return;
+/** flock(1) on a file, waiting at most `seconds`; released by closing the returned descriptor or by the process ending.
+ * Node opens files close-on-exec, so no command we start inherits it. */
+export function flock(path: string, seconds?: number): number {
 	const fd = openSync(path, "a");
 	// flock locks the open file we share with it, so the lock outlives the flock process.
-	if (spawnSync("flock", ["-w", "120", "3"], { stdio: ["ignore", "ignore", "inherit", fd] }).status !== 0) throw new Error(`cannot lock ${path}`);
-	lockFd = fd;
+	const args = [...(seconds ? ["-w", String(seconds)] : []), "3"];
+	if (spawnSync("flock", args, { stdio: ["ignore", "ignore", "inherit", fd] }).status !== 0) throw new Error(`cannot lock ${path}`);
+	return fd;
+}
+
+/** Exclusive lock for changing state files, held until unlock(). */
+export function lock(path: string): void {
+	if (lockFd !== undefined) return;
+	lockFd = flock(path, 120);
 	cache.clear(); // what was read before the lock may be stale
 }
 

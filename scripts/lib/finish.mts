@@ -567,14 +567,6 @@ function report(id: string): void {
 	if (review) launchReview(review, g.oroot, review === id ? g.notes : undefined);
 }
 
-/** A step interrupted after it launched runs again: one launch per report version, or per commit of work in review. */
-function launched(id: string): boolean {
-	const mt = (p: string) => statSync(p, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-	const brief = at("briefs", `${id}-review.md`);
-	if (mt(brief) < mt(at("inbox", `${id}.md`)) || (inReview(id) && reviewing(id) !== headOf(id))) return false;
-	return pane(`${id}-review`) || queued(id).length > 0 || mt(at("inbox", `${id}-review.md`)) >= mt(brief);
-}
-
 /** CLOZ_TEST_ENGINE=graph: the same steps, run by the LangGraph graph of the ticket. */
 async function graphReport(id: string): Promise<void> {
 	const { handle } = await import("./graph/flow.mts").catch(missing);
@@ -585,17 +577,13 @@ async function graphReport(id: string): Promise<void> {
 	// an unreadable worktree record is the steps' to report, not a reason to stop here
 	if (!feature && wtEnv(orig)) try { feature = worktree(orig).feature; } catch { /* next */ }
 	feature ||= featureOf(ticketFiles(oroot, orig)[0] ?? "");
-	const written = (i: string) => (statSync(at("inbox", `${i}.md`), { throwIfNoEntry: false })?.size ? unhandled(i) : "");
 	await handle({
 		db: at("langgraph.db"), thread: `${oroot}|${feature}|${orig}`, id,
-		unhandled: () => unhandled(id),
-		// false = the ticket or its review has a report that the saved step (on report <saved>, version <ver>) did not read
-		current: (saved: string, ver: string) => [orig, `${orig}-review`].every((i) => { const v = written(i); return !v || (i === saved && v === ver); }),
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
 			mergeApproved: (o: string, sha: string, repo: string) => (wtEnv(o) ? mergeReviewed(o, sha, repo) : ""),
 			merged: (o: string) => !inReview(o) && !wtEnv(o),
-			launchReview: (review: string, repo: string, notes?: string) => { if (!launched(review)) launchReview(review, repo, notes); },
+			launchReview,
 		},
 	});
 }

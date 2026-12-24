@@ -38,14 +38,45 @@ cut() (
   merged && echo "$1: killed at $2, merged after the FAIL report" >> "$T/stale"
   exit 1
 )
+# The world changes between a kill and the restart: approved work is being merged, finish dies before operation $2, then
+# $1 = held (an approved fix of 01-w; 01-w reports FAIL) | dropped (the same; 01-w is dropped) | running (01-w is launched again).
+moved() (
+  W=$T/$1-$2; fixture implement
+  fin() { "$R/scripts/finish.sh" "$1" >/dev/null 2>&1; }
+  fin 01-w; id=01-w; f=w.txt
+  if [ $1 != running ]; then
+    report 01-w-review FAIL; fin 01-w-review
+    id=$(ls "$CLOZ_DIR/fixof"); f=f.txt; echo '{"profile":"implement","skill":"cloz-implement"}' > "$CLOZ_DIR/meta/$id.json"
+    p=$("$R/scripts/wt.sh" new b "$id" | tail -1); echo f > "$p/$f"; report "$id" DONE; fin "$id"
+  fi
+  report "$id-review" DONE
+  { CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" "$id-review" >/dev/null 2>&1; rc=$?; } 2>/dev/null
+  [ $rc = 137 ] || exit 0
+  git cat-file -e "feat/b:$f" 2>/dev/null && exit 1
+  case $1 in
+    held) sleep 1.1; report 01-w FAIL; fin 01-w ;; # versions are whole seconds
+    dropped) "$R/scripts/wt.sh" drop 01-w --force >/dev/null 2>&1 ;;
+    running) mkdir -p "$CLOZ_DIR/panes"; echo p > "$CLOZ_DIR/panes/$id" ;;
+  esac
+  fin "$id-review"
+  git cat-file -e "feat/b:$f" 2>/dev/null && echo "$1: killed at $2, merged anyway" >> "$T/stale"
+  exit 1
+)
 R=$PWD
-for kase in tidy implement; do
-  k=1; done_=
+# every operation, 16 at a time, until finish is not killed any more: $@ = the cut and its first argument
+sweep() {
+  local k=1 done_= pids p
   while [ -z "$done_" ] && [ $k -lt 200 ]; do
-    pids=(); for _ in $(seq 16); do cut $kase $k & pids+=($!); k=$((k+1)); done
+    pids=(); for _ in $(seq 16); do "$@" $k & pids+=($!); k=$((k+1)); done
     for p in "${pids[@]}"; do wait "$p" && done_=1; done
   done
-  ok "$kase: a report rewritten after a kill is never overtaken by the old merge" '[ $k -gt 17 ] && ! grep "^$kase:" "$T/stale" 2>/dev/null'
+  [ $k -gt 17 ]
+}
+for kase in tidy implement; do
+  ok "$kase: a report rewritten after a kill is never overtaken by the old merge" 'sweep cut $kase && ! grep "^$kase:" "$T/stale" 2>/dev/null'
+done
+for kase in held dropped running; do
+  ok "fix approved, finish killed, the world changes ($kase): the restart does not merge" 'sweep moved $kase && ! grep "^$kase:" "$T/stale" 2>/dev/null'
 done
 (W=$T/thread; fixture tidy; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null > "$T/threads")

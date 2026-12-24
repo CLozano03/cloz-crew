@@ -48,4 +48,17 @@ ok "no record: legacy derivation (old ids keep working)" '[ "$(CLOZ_DIR=/nonexis
 touch "$T/herdr.log.exists"; : > "$STUB_LOG"
 out=$("$S/spawn.sh" --force implement tdd t01 ".scratch/f/issues/$id.md" 2>&1); rc=$?
 ok "respawn of an existing agent name renames the old one first" '[ $rc = 0 ] && grep -q "^agent rename implement-t01 old" "$STUB_LOG"'
+# A name still alive in another feature of the repo is refused before anything is created or touched (graph-engine/05).
+rm -f "$T/herdr.log.exists"; mkdir -p .scratch/g/issues; cp .scratch/f/issues/$id.md .scratch/g/issues/; cp .scratch/f/spec.md .scratch/f/.approved .scratch/g/
+snap() { { find "$CLOZ_HOME" -type f -exec cksum {} + ; git for-each-ref; git worktree list; } | sort; }
+g() { "$S/spawn.sh" --force implement tdd "$1" ".scratch/g/issues/$id.md" 2>&1; }
+refused() { : > "$STUB_LOG"; before=$(snap); out=$(g "$1"); rc=$?; [ $rc != 0 ] && grep -q "still alive in feature f.*another name" <<<"$out" && [ "$before" = "$(snap)" ] && ! grep -qv "^pane get" "$STUB_LOG"; }
+ok "unmerged in feature f: refused in g, nothing touched" 'refused t01'
+out=$("$S/spawn.sh" --force implement tdd t01 ".scratch/f/issues/$id.md" 2>&1); rc=$?
+ok "the same ticket of the same feature relaunches"   '[ $rc = 0 ]'
+mkdir -p "$CLOZ_HOME/queue"; printf '{"id":"q01","root":"%s","ticket":"%s"}\n' "$PWD" "$PWD/.scratch/f/issues/$id.md" > "$CLOZ_HOME/queue/1-q01.json"
+ok "queued in feature f: refused in g"                'refused q01'
+echo w > "$CLOZ_DIR/wt/t01/w.txt"; "$S/wt.sh" merge t01 >/dev/null 2>&1; rm -f "$CLOZ_DIR/panes/t01"
+out=$(g t01); rc=$?
+ok "merged (worktree left behind): g starts in its own worktree" '[ $rc = 0 ] && [ "$(git -C "$CLOZ_DIR/wt/t01" rev-parse --abbrev-ref HEAD)" = cloz/g/t01 ]'
 exit $fail

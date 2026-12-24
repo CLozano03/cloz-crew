@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-for t in finish finish-errors review-merge-gate review-merge-names; do
+for t in finish finish-errors review-merge-gate review-merge-names autofix autofix-once review-merge-fix; do
   ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
 done
 ok "the graph is drawn from the code" 'scripts/finish.sh --draw | grep -q "judge_review -.-> merge_approved"'
@@ -121,8 +121,9 @@ sending() {
     dead) mkdir -p "$CLOZ_DIR/panes"; echo p > "$CLOZ_DIR/panes/01-w"; touch -d '1 hour ago' "$CLOZ_DIR/panes/01-w"; last=(--dead 01-w) ;;
   esac
 }
-# one line per thing sent. decision.opened is left out: a second decision after a kill is graph-engine/03's
-sends() { { jq -r 'select(.type != "decision.opened") | "event \(.type) \(.id) \(.status // "")"' "$W/events"
+# one line per thing sent; decision ids differ from run to run
+sends() { { jq -r '"event \(.type) \(if .type == "decision.opened" then .worker else .id end) \(.status // "")"' "$W/events"
+  ls "$W/home/decisions" 2>/dev/null | grep '\.md$' | sed 's/.*/decision/'
   sed 's/^/jira /' "$W/jira.log"; jq -r '"usage \(.id)"' "$W/usage"; } 2>/dev/null | sort; }
 resend() (
   sending $1 $2
@@ -216,4 +217,76 @@ ok "a thread saves the graph version it started with; a merge closes it" '[ "$(s
 ok "a thread not merged stays open" '[ "$(state "$T/unchanged")" = "1 false" ]'
 ok "cloz-wt drop closes the thread" '[ "$(state "$T/drop")" = "1 true" ]'
 ok "a merge by --accept closes the thread" '[ "$(state "$T/accept")" = "1 true" ]'
+# graph-engine/03: the human answered accept and finish --accept is killed before its operation $1: --orphans ends the merge
+accepted() (
+  W=$T/acc-$1; fixture implement
+  "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; report 01-w-review FAIL; CLOZ_AUTO_FIX=0 "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1
+  d=$(ls "$W/home/decisions" | grep '\.md$')
+  { CRASH_ONLY=--accept CRASH_AT=$1 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/decide.sh" answer "${d%.md}" accept >"$W/answer" 2>&1; } 2>/dev/null
+  merged && [ ! -e "$CLOZ_DIR/review/01-w" ] && exit 0 # not killed any more, or killed after the end
+  "$R/scripts/finish.sh" --orphans >/dev/null 2>&1
+  merged || echo "accept killed at $1: never merged" >> "$T/lost"
+  exit 1
+)
+MIN=1
+ok "a killed accept is finished by --orphans" 'sweep accepted && ! cat "$T/lost" 2>/dev/null'
+# graph-engine/14: an accept that was refused (the worker is running again) is not carried out later
+(W=$T/refused; fixture implement
+ "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; report 01-w-review FAIL; CLOZ_AUTO_FIX=0 "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1
+ mkdir -p "$CLOZ_DIR/panes"; echo p > "$CLOZ_DIR/panes/01-w"; d=$(ls "$W/home/decisions" | grep '\.md$')
+ "$R/scripts/decide.sh" answer "${d%.md}" accept > "$W/answer" 2>&1; rm "$CLOZ_DIR/panes/01-w"; "$R/scripts/finish.sh" --orphans >/dev/null 2>&1
+ grep -q "NOT MERGED" "$W/answer" && ! merged); rc=$?
+ok "a refused accept is not retried by --orphans" '[ $rc = 0 ]'
+# the automatic fix: leaves the fix's review about to report $1 (the spawner writes the pane record, as spawn.sh does)
+fixing() {
+  fixture implement; printf '#!/bin/sh\necho p > "$CLOZ_DIR/panes/$3"\n' > "$W/bin/spawn"; chmod +x "$W/bin/spawn"; export CLOZ_SPAWN_CMD=$W/bin/spawn
+  mkdir -p "$CLOZ_DIR/panes"; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; rm "$CLOZ_DIR"/panes/*; report 01-w-review FAIL
+}
+fixed_up() {
+  "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1; fid=$(ls "$CLOZ_DIR/fixof"); rm "$CLOZ_DIR"/panes/*
+  echo '{"profile":"implement","skill":"cloz-implement"}' > "$CLOZ_DIR/meta/$fid.json"
+  p=$("$R/scripts/wt.sh" new b "$fid" | tail -1); echo f > "$p/f.txt"; report "$fid" DONE; "$R/scripts/finish.sh" "$fid" >/dev/null 2>&1; rm "$CLOZ_DIR"/panes/*
+  report "$fid-review" "$1"
+}
+left() { ls "$CLOZ_DIR"/wt/*.env "$CLOZ_DIR"/review/* 2>/dev/null; }
+# $1 = accept | approve, $2 = the operation the merging finish is killed before
+fixcut() (
+  W=$T/fix-$1-$2; fixing
+  if [ $1 = accept ]; then
+    fixed_up FAIL; "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1; d=$(ls "$W/home/decisions" | grep '\.md$')
+    { CRASH_ONLY=--accept CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/decide.sh" answer "${d%.md}" accept >/dev/null 2>&1; } 2>/dev/null
+    [ -n "$(left)" ]; cut=$?
+  else
+    fixed_up DONE
+    { CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1; rc=$?; } 2>/dev/null
+    [ $rc = 137 ]; cut=$?; [ $cut = 0 ] && "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1
+  fi
+  "$R/scripts/finish.sh" --orphans >/dev/null 2>&1
+  { merged && [ -z "$(left)" ]; } || echo "$1: killed at $2: left $(left | sed "s|$CLOZ_DIR/||" | tr '\n' ' ')" >> "$T/untidy"
+  exit $cut
+)
+for kase in accept approve; do
+  ok "a killed $kase of a fix leaves nothing behind after --orphans" 'sweep fixcut $kase && ! grep "^$kase:" "$T/untidy" 2>/dev/null'
+done
+# a kill during the automatic fix: once the fix is launched, nobody is asked whether it is
+fixkill() (
+  W=$T/auto-$1; fixing
+  { CRASH_AT=$1 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1; rc=$?; } 2>/dev/null
+  [ $rc = 137 ] || exit 0
+  ls "$CLOZ_DIR"/panes/*-fix-w >/dev/null 2>&1 || exit 1
+  "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1
+  [ "$(asked)" = 0 ] || echo "killed at $1: asked about a launched fix" >> "$T/refix"
+  exit 1
+)
+ok "a kill after the fix is launched asks nothing" 'sweep fixkill && ! cat "$T/refix" 2>/dev/null'
+(W=$T/nofix; fixing; "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1; fid=$(ls "$CLOZ_DIR/fixof")
+ for i in 1 2; do "$R/scripts/finish.sh" --nofix "$fid" why >/dev/null 2>&1; done; asked > "$W/asked")
+ok "a queued fix removed, its step run again: one question" '[ "$(cat "$T/nofix/asked")" = 1 ]'
+(W=$T/nolaunch; fixture implement; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
+ for i in 1 2; do "$R/scripts/finish.sh" --nolaunch 01-w-review 2 >/dev/null 2>&1; done; asked > "$W/asked")
+ok "a queued review not launched, its step run again: one question" '[ "$(cat "$T/nolaunch/asked")" = 1 ]'
+# one decisions dir for every repo: the same ticket and report second elsewhere is another question
+(export CLOZ_HOME=$T/oncekey CLOZ_JEVOS_CMD=/bin/true; for s in r1 r2; do
+   CLOZ_DIR=$T/oncekey/$s CLOZ_ONCE=$T/oncekey/$s/sent/01-w@1 "$R/scripts/decide.sh" new --from 01-w --title t --opt a --opt b >/dev/null 2>&1; done)
+ok "two repos, same ticket and report second: two questions" '[ "$(ls "$T/oncekey/decisions" | grep -c "\.md$")" = 2 ]'
 exit $fail

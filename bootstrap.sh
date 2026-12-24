@@ -32,6 +32,8 @@ npm install --silent --prefix ~/.cloz-pi/runtime @earendil-works/pi-coding-agent
 for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.json); do
   PI_CODING_AGENT_DIR=~/.pi/agent ~/.cloz-pi/runtime/node_modules/.bin/pi install "$p"
 done
+# Graph engine of cloz-finish (LangGraph): exact versions from the lock file, no third-party install scripts.
+npm ci --silent --omit=dev --ignore-scripts --prefix "$here/scripts/lib/graph"
 # Voice dictation (pi/voice, loaded by package "pi"): its native engine is not committed.
 npm ci --silent --omit=dev --prefix "$here/pi/voice"
 # Herdr sidebar status (working/blocked/idle): herdr's own pi bridge.

@@ -1,7 +1,7 @@
-// What happens to a paused ticket when the graph's code changes under it? node migrate.mts
+// What happens to a paused ticket when the graph's code changes under it? node --preserve-symlinks tests/graph-migrate.mts
 import { rmSync } from "node:fs";
-import { Annotation, Command, END, START, StateGraph, interrupt } from "@langchain/langgraph";
-import { openSaver } from "./saver.mts";
+import { Annotation, Command, END, START, StateGraph, interrupt } from "../scripts/lib/graph/node_modules/@langchain/langgraph/dist/index.js";
+import { openSaver } from "../scripts/lib/graph/saver.mts";
 const db = "/tmp/migrate.db";
 const Old = Annotation.Root({ log: Annotation<string[]>({ reducer: (a, b) => a.concat(b), default: () => [] }) });
 const New = Annotation.Root({ ...Old.spec, risk: Annotation<string>({ reducer: (_, b) => b, default: () => "low" }), owner: Annotation<string> });

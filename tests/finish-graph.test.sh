@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# The graph engine (graph-engine/01): the old engine's finish tests, unmodified, with CLOZ_TEST_ENGINE=graph. Run: tests/finish-graph.test.sh
+. "$(dirname "$0")/env.sh"
+cd "$(dirname "$0")/.." || exit 1
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
+ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+for t in finish finish-errors review-merge-gate; do
+  ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
+done
+ok "the graph is drawn from the code" 'scripts/finish.sh --draw | grep -q "judge_review -.-> merge_approved"'
+# a copy of the scripts with nothing installed
+cp -r scripts rules profiles "$T/"; rm -rf "$T/scripts/lib/graph/node_modules"; git init -q "$T/repo"
+o=$(cd "$T/repo" && export CLOZ_HOME=$T/home && . "$T/scripts/lib.sh" && echo 'STATUS: FAIL' > "$CLOZ_DIR/inbox/a.md" && CLOZ_TEST_ENGINE=graph "$T/scripts/finish.sh" a 2>&1)
+ok "LangGraph missing: says how to install it" 'grep -q "LangGraph is not installed.*npm ci --ignore-scripts" <<<"$o"'
+# one repo with ticket 01-w in two features, its work done in feature b: $1 = profile. Leaves the shell in the repo.
+fixture() {
+  export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true CLOZ_TEST_ENGINE=graph
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$W/bin:$PATH"
+  mkdir -p "$W/bin" "$CLOZ_DIR"/{inbox,meta} "$W"/repo/.scratch/{a,b}/issues; printf '#!/bin/sh\nexit 1\n' > "$W/bin/herdr"; chmod +x "$W/bin/herdr"
+  cd "$W/repo" && git init -qb develop && echo a > a && git add a && git commit -qm i || exit 1
+  for f in a b; do touch .scratch/$f/spec.md; printf 'spec\ntickets\n' > .scratch/$f/.approved; printf '# 01\n**Blocked by:** None\n- [ ] x\n' > .scratch/$f/issues/01-w.md; done
+  echo "{\"profile\":\"$1\",\"skill\":\"cloz-implement\"}" > "$CLOZ_DIR/meta/01-w.json"
+  p=$("$R/scripts/wt.sh" new b 01-w | tail -1); echo w > "$p/w.txt"; report 01-w DONE
+}
+report() { printf 'STATUS: %s\nCHECKS: x\n' "$2" > "$CLOZ_DIR/inbox/$1.md"; }
+merged() { git cat-file -e feat/b:w.txt 2>/dev/null; }
+# Kill the finish that merges before its operation $2, the worker then reports FAIL: a kill that left it unmerged must keep it so.
+# $1 = tidy (merges at once) | implement (merges when its review approves). Returns 0 when finish was not killed any more.
+cut() (
+  W=$T/$1-$2; fixture "$1"; id=01-w
+  if [ "$1" = implement ]; then "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; id=01-w-review; report $id DONE; fi
+  touch -d '1 hour ago' "$CLOZ_DIR/inbox/01-w.md" "$CLOZ_DIR/done/01-w" 2>/dev/null
+  # the outer redirect swallows bash's "Killed"
+  { CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" $id >/dev/null 2>&1; rc=$?; } 2>/dev/null
+  [ $rc = 137 ] || exit 0
+  merged && exit 1
+  report 01-w FAIL; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
+  merged && echo "$1: killed at $2, merged after the FAIL report" >> "$T/stale"
+  exit 1
+)
+# The world changes between a kill and the restart: approved work is being merged, finish dies before operation $2, then
+# $1 = held (an approved fix of 01-w; 01-w reports FAIL) | dropped (the same; 01-w is dropped) | running (01-w is launched again).
+moved() (
+  W=$T/$1-$2; fixture implement
+  fin() { "$R/scripts/finish.sh" "$1" >/dev/null 2>&1; }
+  fin 01-w; id=01-w; f=w.txt
+  if [ $1 != running ]; then
+    report 01-w-review FAIL; fin 01-w-review
+    id=$(ls "$CLOZ_DIR/fixof"); f=f.txt; echo '{"profile":"implement","skill":"cloz-implement"}' > "$CLOZ_DIR/meta/$id.json"
+    p=$("$R/scripts/wt.sh" new b "$id" | tail -1); echo f > "$p/$f"; report "$id" DONE; fin "$id"
+  fi
+  report "$id-review" DONE
+  { CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" "$id-review" >/dev/null 2>&1; rc=$?; } 2>/dev/null
+  [ $rc = 137 ] || exit 0
+  git cat-file -e "feat/b:$f" 2>/dev/null && exit 1
+  case $1 in
+    held) sleep 1.1; report 01-w FAIL; fin 01-w ;; # versions are whole seconds
+    dropped) "$R/scripts/wt.sh" drop 01-w --force >/dev/null 2>&1 ;;
+    running) mkdir -p "$CLOZ_DIR/panes"; echo p > "$CLOZ_DIR/panes/$id" ;;
+  esac
+  fin "$id-review"
+  git cat-file -e "feat/b:$f" 2>/dev/null && echo "$1: killed at $2, merged anyway" >> "$T/stale"
+  exit 1
+)
+R=$PWD
+# every operation, 16 at a time, until finish is not killed any more: $@ = the cut and its first argument
+sweep() {
+  local k=1 done_= pids p
+  while [ -z "$done_" ] && [ $k -lt 200 ]; do
+    pids=(); for _ in $(seq 16); do "$@" $k & pids+=($!); k=$((k+1)); done
+    for p in "${pids[@]}"; do wait "$p" && done_=1; done
+  done
+  [ $k -gt 17 ]
+}
+for kase in tidy implement; do
+  ok "$kase: a report rewritten after a kill is never overtaken by the old merge" 'sweep cut $kase && ! grep "^$kase:" "$T/stale" 2>/dev/null'
+done
+for kase in held dropped running; do
+  ok "fix approved, finish killed, the world changes ($kase): the restart does not merge" 'sweep moved $kase && ! grep "^$kase:" "$T/stale" 2>/dev/null'
+done
+(W=$T/thread; fixture tidy; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
+ node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null > "$T/threads")
+ok "same ticket name in two features: the thread is the worktree's" 'grep -q "|b|01-w$" "$T/threads"'
+exit $fail

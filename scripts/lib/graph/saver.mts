@@ -2,7 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 
-const tick = () => (globalThis as { crashTick?: () => void }).crashTick?.(); // crash.mjs: a kill can land before any save
+const tick = () => (globalThis as { crashTick?: () => void }).crashTick?.(); // tests/graph-crash.mjs: a kill can land before any save
 export function openSaver(path: string): SqliteSaver {
 	const db = new DatabaseSync(path, { timeout: 5000 });
 	const prepare = db.prepare.bind(db);

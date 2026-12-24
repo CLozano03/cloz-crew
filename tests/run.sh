@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 skip=()
 [ -x dashboard/.venv/bin/python ] || skip+=("dashboard (no dashboard/.venv)")
+[ -d scripts/lib/graph/node_modules ] || skip+=("finish-graph (LangGraph not installed; bootstrap.sh installs it)")
 if [ "${1:-}" != --all ]; then
   # no base to compare with: run it
   if base=$(git merge-base HEAD "${CLOZ_TEST_BASE:-develop}" 2>/dev/null); then

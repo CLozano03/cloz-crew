@@ -45,3 +45,19 @@ test("collapsed: at most 3 full-or-shorter lines with a coloured band; expanded:
 	assert.match(renderCard("cloz-report", text, true, 40).map(plain).join("\n"), /END/);
 });
 test("routine notices get no band", () => assert.doesNotMatch(renderCard("cloz-queue", "launched", false, 40)[0]!, /48;5/));
+test("a DONE that finish.sh left unmerged is not green, and says why", () => {
+	for (const why of ["NOT MERGED: the review of 01-a could not be launched; decision filed (cloz-decide list).", "NOT MERGED: 01-a was discarded", "NOT MERGED: newer commits on 01-a stay on its branch."]) {
+		const body = `STATUS: DONE\nNOTES: all good\n${why}`;
+		assert.deepEqual(card(body), { status: "NOT MERGED", id: "01-a", gist: why, human: true });
+		assert.match(renderCard("cloz-report", report("01-a", body), false, 80)[0]!, /48;5;220/);
+	}
+});
+test("a policy BLOCKED shows the policy reason, not the worker's notes", () =>
+	assert.equal(card("STATUS: DONE\nNOTES: all good\nSTATUS: BLOCKED (policy: merge conflict (x))").gist, "merge conflict (x)"));
+test("any notice that needs the human gets a band", () => {
+	const text = "Queue: decision filed for 02-b (cloz-decide list)";
+	assert.equal(parseCard("cloz-queue", text).id, "");
+	const head = renderCard("cloz-queue", text, false, 40)[0]!;
+	assert.match(head, /48;5;220/);
+	assert.match(plain(head), /⚠ QUEUE /);
+});

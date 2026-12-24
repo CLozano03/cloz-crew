@@ -10,7 +10,7 @@ if [ "${1:-}" != --all ]; then
   # no base to compare with: run it
   if base=$(git merge-base HEAD "${CLOZ_TEST_BASE:-develop}" 2>/dev/null); then
     changed=$(git diff --name-only "$base"; git ls-files --others --exclude-standard)
-    launch=$(printf '%s\n' scripts/spawn.sh scripts/lib.sh scripts/lib/agent-state.sh scripts/lib/names.sh tests/spawn-ready.test.sh; grep -oE 'scripts/[a-z-]+\.sh' scripts/spawn.sh)
+    launch=$(printf '%s\n' scripts/spawn.sh scripts/lib.sh scripts/lib/agent-state.sh scripts/lib/names.sh scripts/lib/queue.mts scripts/lib/shared.mts scripts/lib/state.mts scripts/lib/spawn.mts scripts/lib/run-ts.mjs tests/spawn-ready.test.sh; grep -oE '"[a-z-]+\.sh"' scripts/lib/spawn.mts | tr -d '"' | sed 's|^|scripts/|')
     grep -qxFf <(echo "$launch") <<<"$changed" || skip+=("spawn-ready (worker launching unchanged; --all runs it)")
   fi
 fi

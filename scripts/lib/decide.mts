@@ -176,7 +176,7 @@ function score(id: string): void {
 
 const FLAGS = ["from", "title", "urgency", "project", "type", "worker", "ctx", "rec", "default", "expires", "supersedes", "preview", "why", "example"];
 
-function create(argv: string[]): void {
+function create(argv: string[]): string {
 	const a: Record<string, string> = {};
 	let opts: string[] = [];
 	for (let i = 0; i < argv.length; i += 2) {
@@ -222,7 +222,14 @@ function create(argv: string[]): void {
 	bash(MSG + 'msglog "$3" human decision "$4" "$5"', [lib, clozDir(), from, title, id]);
 	try { score(id); } catch { /* best effort */ }
 	spawnSync(join(scripts, "emit.sh"), ["decision.opened", `id=${id}`, `worker=${worker}`, `title=${title}`, `urgency=${urgency}`, `kind=${type}`], { stdio: "inherit" });
-	console.log(id);
+	return id;
+}
+
+/** `new`, for a TypeScript caller: throws when it could not be filed. */
+export function file(argv: string[], stateDirOfCaller: string): string {
+	clozDirMemo = stateDirOfCaller;
+	mkdirSync(DONE, { recursive: true });
+	try { return create(argv); } finally { release(); }
 }
 
 function projectArg(argv: string[], flags: string[]): { project: string; set: Set<string> } {
@@ -293,10 +300,10 @@ function usage(): void {
 	process.exitCode = 2;
 }
 
-function main([cmd, ...argv]: string[]): void {
+function command([cmd, ...argv]: string[]): void {
 	mkdirSync(DONE, { recursive: true });
 	switch (cmd) {
-		case "new": return create(argv);
+		case "new": return console.log(create(argv));
 		case "list": return list(argv);
 		case "pending": return pending(argv);
 		case "show": {
@@ -327,9 +334,11 @@ function main([cmd, ...argv]: string[]): void {
 	}
 }
 
-process.stdout.on("error", () => process.exit()); // a reader like `head -1` may close the pipe early
-try { main(process.argv.slice(2)); }
-catch (e) {
-	process.stderr.write(`${(e as Error).message}\n`);
-	process.exitCode = e instanceof Exit ? e.code : 1;
-} finally { release(); } // a sweep that failed halfway still sends what it closed
+export function main(argv: string[]): void {
+	process.stdout.on("error", () => process.exit()); // a reader like `head -1` may close the pipe early
+	try { command(argv); }
+	catch (e) {
+		process.stderr.write(`${(e as Error).message}\n`);
+		process.exitCode = e instanceof Exit ? e.code : 1;
+	} finally { release(); } // a sweep that failed halfway still sends what it closed
+}

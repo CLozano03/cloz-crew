@@ -53,12 +53,12 @@ printf '# Spec\n' > $F/p/spec.md; expect 6 "approve tickets before spec refused"
 expect 0 "approve spec" "$here/scripts/phase.sh" approve spec p
 expect 0 "approve tickets after spec" "$here/scripts/phase.sh" approve tickets p
 "$here/scripts/status.sh" good >/dev/null 2>&1 && ok "status reads a good feature" || fail "status.sh fails on a good feature"
-ls "$here"/rules/*.rule >/dev/null 2>&1 && ok "policy rules present" || fail "rules/*.rule missing"
+[ -s "$here/rules/secrets.rule" ] && ok "policy rule present" || fail "rules/secrets.rule missing"
 cd "$here"
 
 echo "# guard (pi)"
 if [ -d pi/node_modules ] || [ -d "$HOME/.cloz-pi/runtime/node_modules" ]; then
-  expect 0 "guard tests" node --test pi/tests/guard-herdr.test.ts
+  expect 0 "guard tests" node --test pi/tests/guard-herdr.test.ts pi/tests/guard-git.test.ts
 else warn "no pi runtime: guard tests skipped"; fi
 sp=~/.pi/agent/settings.json; jq -e '.packages[]? | select(endswith("cloz-crew/pi"))' "$sp" >/dev/null 2>&1 && ok "cloz-pi package enabled" || warn "cloz-pi not in $sp packages"
 

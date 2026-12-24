@@ -46,6 +46,7 @@ launch_review() { # id
   { echo "Review the work of task $review. Do not fix anything; report findings."
     echo "Ticket (spec is its sibling spec.md): ${tk:-not found for $review; ask via the report}"
     echo "Worker report: $rep"; grep -E '^(COMMIT|EVIDENCE):' "$rep" | head -3 || true
+    "$here/policy-check.sh" "$review" 2>/dev/null 7>&- | grep '^note: ' || true # changed files outside Scope
     if [ -f "$CLOZ_DIR/review/$review" ]; then (. "$CLOZ_DIR/wt/$review.env"
       echo "Branch: $branch"; echo "Worktree: $path"; echo "Commit: $(head -1 "$CLOZ_DIR/review/$review")"
       if o=$(fixed "$review") && [ -f "$CLOZ_DIR/wt/$o.env" ]; then base=$(. "$CLOZ_DIR/wt/$o.env"; echo "$base")
@@ -185,10 +186,10 @@ case $st in
   FAIL|BLOCKED) ;;
   *) why="missing or invalid STATUS line (DONE|FAIL|BLOCKED)" ;;
 esac
-# Policy gate (rules/*.rule via policy-check.sh): a blocking hit on a DONE report also blocks it (nothing deleted); "warn: " lines are only printed.
+# Policy gate (policy-check.sh): a DONE whose diff adds a credential is blocked (nothing deleted); "note: " lines are only printed.
 if [ -z "$why" ] && [ "$st" = DONE ]; then pc=0; hits=$("$here/policy-check.sh" "$id" 2>&1 7>&-) || pc=$?
-  if [ $pc = 0 ]; then echo "$hits" | grep '^warn: ' || true
-  else why="policy violation: $(echo "$hits" | grep -v '^warn: ' | tr '\n' ';' | cut -c1-300)"; echo "$hits"; fi; fi
+  if [ $pc = 0 ]; then echo "$hits" | grep '^note: ' || true
+  else why="policy violation: $(echo "$hits" | grep -v '^note: ' | tr '\n' ';' | cut -c1-300)"; echo "$hits"; fi; fi
 # Profile's AUTO_REVIEW (unknown/missing profile = 1); CLOZ_AUTO_REVIEW=0 disables. Never for a review itself (loop guard, lib.sh reviewed).
 prof=$(jq -r '.profile // empty' "$CLOZ_DIR/meta/$id.json" 2>/dev/null || true)
 ar=$(eval "$("$here/profiles.sh" resolve "${prof:-_}" 2>/dev/null)"; echo "${p_auto_review:-1}") # subshell: leaves our variables alone

@@ -59,7 +59,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-export [out.tar]` / `cloz-import` | Move state, own profiles and clozpi settings between machines (no credentials) |
 | `cloz-usage-log snap\|report [N]` | Dataset of what each worker costs (also written by `spawn`/`finish`) |
 | `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Read-only; on SUGGESTED prints a `NOTIFY HUMAN` payload |
-| `cloz-policy-check <id>` | Exit 7 only if a worker's report or diff hits a blocking rule in `rules/*.rule`; `level: warn` rules (including edits outside the ticket `Scope:`) print a `warn: ` line and exit 0 (run by `cloz-finish`) |
+| `cloz-policy-check <id>` | Exit 7 only if the worker's diff adds a credential; files outside the ticket `Scope:` print a `note:` line (run by `cloz-finish`) |
 | `cloz-jira epic\|sync\|move\|comment ...` | Best-effort Jira mirror; never blocks the flow. See GUIDE.md |
 | `cloz-jevos install\|status\|ask` | Local decision model on 127.0.0.1:8017, free, no API key. See docs/DECISION-MODEL.md |
 | `cloz-place <root> <profile>` / `cloz-agent-state` / `cloz-budget-watch` / `cloz-emit` | Internal helpers (pane placement, the six agent states, one budget check, dashboard event log); normally not run by hand |

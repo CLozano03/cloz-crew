@@ -2,6 +2,7 @@
 // Kept: `› ` arrow, titled top rule with a right-hand label. Dropped: the petal glyph (gentle-shell branding),
 // queued state, hover panel button, float/background layouts. No timers.
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { paint } from "./band.ts";
 
 export const PROMPT_ARROW = "› ";
 export const PROMPT_TITLE = "waiting for input";
@@ -44,7 +45,7 @@ export function framePrompt(lines: string[], width: number, o: { border: (s: str
 		const clipped = truncateToWidth(line, inner, "");
 		return prefix + clipped + " ".repeat(Math.max(0, inner - visibleWidth(clipped)));
 	};
-	const rows = lines.slice(1, bottom).map((l, i) => row(l, i === 0 ? o.fg("accent", PROMPT_ARROW.trim()) + " " : " ".repeat(PROMPT_INDENT)));
+	const rows = lines.slice(1, bottom).map((l, i) => row(l, i === 0 ? PROMPT_ARROW : " ".repeat(PROMPT_INDENT))).map((l) => paint(l, width));
 	const menuRows = lines.slice(bottom + 1).map((l) => row(l, " ".repeat(PROMPT_INDENT)));
 	return [topRule(width, o.border, o.fg, o.mode, info, !!o.working), ...rows, " ".repeat(width), ...menuRows];
 }

@@ -49,12 +49,14 @@ async function pickModel(ctx: ExtensionContext): Promise<string | undefined> {
 const label = (n: string) => { const p = load(n); return `${n.padEnd(12)} [${source(n)}]  ${(p.MODEL || "default").padEnd(20)} ${p.DESCRIPTION}`; };
 
 async function edit(ctx: ExtensionContext, n: string): Promise<void> {
+	let last = 0;
 	for (;;) {
 		const p = load(n);
 		const rows = FIELDS.map((k) => `${k.padEnd(12)} ${p[k] || "(empty)"}`);
-		const pick = await ctx.ui.select(`Edit ${n} (saved to ${USER})`, [...rows, "Done"]);
+		const pick = await ctx.ui.select(`Edit ${n} (saved to ${USER})`, [...rows, "Done"], { start: rows[last] } as object); // `start`: only the /customize window uses it
 		if (!pick || pick === "Done") return;
-		const key = FIELDS[rows.indexOf(pick)]!;
+		last = rows.indexOf(pick);
+		const key = FIELDS[last]!;
 		let value = CHOICES[key]
 			? await ctx.ui.select(`${key}: ${HELP[key]}`, CHOICES[key]!)
 			: key === "MODEL" && p.KIND === "pi"
@@ -67,31 +69,35 @@ async function edit(ctx: ExtensionContext, n: string): Promise<void> {
 	}
 }
 
-/** Also run by /customize, with a `ui` that draws inside its panel. */
-export async function manage(ctx: ExtensionContext): Promise<void> {
+export const profileRows = () => all().map((name) => ({ name, model: load(name).MODEL || "default", source: source(name), description: load(name).DESCRIPTION! }));
+
+export async function createProfile(ctx: ExtensionContext): Promise<void> {
+	const name = (await ctx.ui.input("New profile name (e.g. docs)"))?.trim();
+	if (!name || !/^[\w-]+$/.test(name)) { if (name) ctx.ui.notify("Use letters, numbers, - or _", "warning"); return; }
+	if (all().includes(name)) return ctx.ui.notify(`${name} already exists`, "warning");
+	const from = await ctx.ui.select("Copy settings from", all());
+	save(name, from ? load(from) : { ...DEFAULTS });
+	await edit(ctx, name);
+}
+
+export async function openProfile(ctx: ExtensionContext, n: string): Promise<void> {
+	if (source(n) === "repo") return edit(ctx, n); // nothing to reset or delete
+	const act = await ctx.ui.select(`${n} (user)`, ["Edit", names(REPO).includes(n) ? "Reset to default" : "Delete", "Back"]);
+	if (act === "Edit") await edit(ctx, n);
+	else if (act === "Reset to default" || act === "Delete") {
+		if (await ctx.ui.confirm(act, `Remove ${join(USER, `${n}.conf`)}?`)) { rmSync(join(USER, `${n}.conf`)); ctx.ui.notify(`${n}: ${act.toLowerCase()} done`, "info"); }
+	}
+}
+
+async function manage(ctx: ExtensionContext): Promise<void> {
 	if (!ctx.hasUI) return;
 	const NEW = "+ New profile";
 	for (;;) {
 		const list = all();
 		const pick = await ctx.ui.select("Worker profiles", [...list.map(label), NEW]);
 		if (!pick) return;
-		if (pick === NEW) {
-			const name = (await ctx.ui.input("New profile name (e.g. docs)"))?.trim();
-			if (!name || !/^[\w-]+$/.test(name)) { if (name) ctx.ui.notify("Use letters, numbers, - or _", "warning"); continue; }
-			if (all().includes(name)) { ctx.ui.notify(`${name} already exists`, "warning"); continue; }
-			const from = await ctx.ui.select("Copy settings from", list);
-			save(name, from ? load(from) : { ...DEFAULTS });
-			await edit(ctx, name);
-			continue;
-		}
 		const n = list.find((x) => label(x) === pick);
-		if (!n) continue;
-		const actions = ["Edit", ...(source(n) === "user" ? [names(REPO).includes(n) ? "Reset to default" : "Delete"] : []), "Back"];
-		const act = await ctx.ui.select(`${n} (${source(n)})`, actions);
-		if (act === "Edit") await edit(ctx, n);
-		else if (act === "Reset to default" || act === "Delete") {
-			if (await ctx.ui.confirm(act, `Remove ${join(USER, `${n}.conf`)}?`)) { rmSync(join(USER, `${n}.conf`)); ctx.ui.notify(`${n}: ${act.toLowerCase()} done`, "info"); }
-		}
+		await (n ? openProfile(ctx, n) : createProfile(ctx));
 	}
 }
 

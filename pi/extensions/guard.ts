@@ -110,7 +110,7 @@ export default function guard(pi: ExtensionAPI): void {
 			if (event.toolName === "bash" && ctx.mode === "tui") { // a destructive command: the explained dialog
 				const command = String(input.command);
 				const dialog = confirmDialog(command, describeDeletion(command, ctx.cwd), (signal) => explain(ctx, command, signal));
-				ok = await ctx.ui.custom<boolean>(dialog, { blocked: { kind: "permission", message: "Confirmar borrado" } });
+				ok = await ctx.ui.custom<boolean>(dialog, { overlay: true, overlayOptions: { anchor: "center", width: 72, margin: 1 }, blocked: { kind: "permission", message: "Confirmar borrado" } });
 			} else ok = await ctx.ui.confirm("Confirm", what);
 			return ok === true ? undefined : { block: true, reason: "Blocked by the user." };
 		} finally {

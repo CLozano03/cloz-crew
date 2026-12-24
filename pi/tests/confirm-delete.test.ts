@@ -11,7 +11,7 @@ const home = mkdtempSync(join(tmpdir(), "cd-"));
 const cwd = join(home, "web");
 mkdirSync(join(cwd, "cache"), { recursive: true });
 const noGit: Git = () => undefined;
-const UNKNOWN = "no se puede saber: mira el comando completo";
+const UNKNOWN = "no se sabe qué borra: mira el comando entero";
 const describe = (c: string, git: Git = noGit) => describeDeletion(c, cwd, { home, git });
 
 test("shortens around the destructive part, which stays whole", () => {
@@ -60,8 +60,8 @@ test("git says what would be discarded, only after checking", () => {
 	assert.deepEqual(describe("git reset --hard", fake).targets, ["cambios sin commit en a.ts"]);
 	assert.deepEqual(describe("git clean -fdx", fake).targets, ["archivos sin seguimiento: tmp/"]);
 	assert.deepEqual(calls, ["status --porcelain -uno", "ls-files -v -- :/", "clean -n -d -x"]);
-	assert.match(describe("git reset --hard").targets[0], /no se puede saber/);
-	assert.match(describe("git clean -fd").targets[0], /no se puede saber/);
+	assert.match(describe("git reset --hard").targets[0], /no se sabe qué borra/);
+	assert.match(describe("git clean -fd").targets[0], /no se sabe qué borra/);
 });
 
 test("git listing nothing is never reported as nothing to lose", () => {
@@ -99,18 +99,22 @@ const tick = () => new Promise((r) => setImmediate(r));
 test("dialog: opens at once, No by default, sentence arrives later", async () => {
 	let resolve!: (s: string) => void;
 	const o = open("echo a && rm -rf cache", () => new Promise((r) => (resolve = r)));
-	assert.match(o.text(), /Borra: +no se puede saber: mira el comando completo\nPor qué: preguntando[^]*\[alt\+e\] ver comando completo\n> No\n  Sí/);
+	const before = o.d.render(100).length;
+	assert.match(o.text(), /¿Borrar\?[^]*no se sabe qué borra: mira el comando entero[^]*\$ … rm -rf cache[^]*Motivo: …[^]*› No       Sí     alt\+e comando entero/);
 	resolve("limpiar la caché");
 	await tick();
-	assert.match(o.text(), /Por qué: limpiar la caché\n +\(redactado por Haiku\)/);
+	assert.match(o.text(), /Motivo \(según Haiku\): limpiar la caché/);
+	assert.equal(o.d.render(100).length, before, "nothing moves when the sentence arrives");
 	o.d.handleInput("app.tools.expand");
-	assert.match(o.text(), /  echo a && rm -rf cache/);
+	assert.match(o.text(), /\$ echo a && rm -rf cache/);
 	o.d.handleInput("tui.select.confirm");
 	assert.equal(o.answer(), false);
 });
 test("dialog: answering early cancels the request; Esc is No; Sí is explicit", async () => {
 	const early = open("rm -rf cache", () => new Promise(() => {}));
-	early.d.handleInput("tui.select.down");
+	assert.match(early.text(), /~\/web\/cache +│\n│ carpeta entera/);
+	early.d.handleInput("\x1b[C");
+	assert.match(early.text(), /  No     › Sí/);
 	early.d.handleInput("tui.select.confirm");
 	assert.equal(early.answer(), true);
 	assert.ok(early.signal().aborted);
@@ -123,7 +127,7 @@ test("dialog: hostile command text cannot add lines or control codes; long comma
 	const o = open("rm -rf 'a\n> Sí\x1b[2J\u202e'", async () => undefined);
 	o.d.handleInput("app.tools.expand");
 	assert.doesNotMatch(o.text(), /[\x1b\u202e]/);
-	assert.equal(o.text().split("\n").filter((l) => l.startsWith("> ")).length, 1);
+	assert.equal(o.text().split("\n").filter((l) => !/^[│┌├└].*[│┐┤┘]$/.test(l)).length, 0);
 	const long = open(`rm -rf cache\n${"echo x\n".repeat(60)}echo END`, async () => undefined, 20);
 	long.d.handleInput("app.tools.expand");
 	assert.ok(long.d.render(80).length <= 20);
@@ -132,15 +136,15 @@ test("dialog: hostile command text cannot add lines or control codes; long comma
 });
 
 function ctxWith(complete: (...a: any[]) => Promise<any>, models = [{ id: "claude-haiku-9", provider: "anthropic" }]) {
-	return { model: { provider: "anthropic" }, modelRegistry: { getAvailable: () => models, complete }, sessionManager: { getBranch: () => [{ type: "message", message: { role: "user", content: "limpia la caché" } }] } };
+	return { model: { provider: "anthropic" }, modelRegistry: { getAvailable: () => models, streamSimple: (_m: any, _c: any, o: any) => (assert.equal(o.reasoning, undefined, "thinking eats the 200 tokens"), { result: complete }) }, sessionManager: { getBranch: () => [{ type: "message", message: { role: "user", content: "limpia la caché" } }] } };
 }
 const reply = (text: string) => async () => ({ stopReason: "stop", content: [{ type: "text", text }] });
 const ask = (ctx: any, ms?: number) => explain(ctx, "rm -rf cache", new AbortController().signal, ms);
 
 test("dialog: a long command shown whole starts with what is known and scrolls to its end", () => {
 	const o = open(`echo 'a'\n${"echo x\n".repeat(60)}rm -rf cache`, async () => undefined, 20);
-	assert.match(o.text(), /^Confirmar borrado\nBorra: +no se puede saber[^\n]*\nPor qué:[^\n]*\n  echo 'a'/);
-	assert.doesNotMatch(o.text(), /comando corto|comando completo\n> No/);
+	assert.match(o.text(), /no se sabe qué borra[^]*Motivo:[^]*\$ echo 'a'/);
+	assert.doesNotMatch(o.text(), /alt\+e comando/);
 	assert.ok(o.d.render(80).length <= 20);
 	for (let i = 0; i < 20; i++) o.d.handleInput("tui.select.pageDown"), o.d.render(80);
 	assert.match(o.text(), /rm -rf cache/);

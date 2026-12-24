@@ -12,6 +12,12 @@ while IFS= read -r l; do ok "- clean: $l" '! secret "$l"'; done < <(sed -n 's/^-
 for v in 'abc123def456' '550e8400-e29b-41d4-a716-446655440000' 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.x-y'; do ok "token $v trips" 'secret "access_token: \"$v\""'; done
 for v in 'state-warn' 'muted-foreground' 'sidebar-primary-foreground'; do ok "color token $v is clean" '! secret "token: \"$v\""'; done
 
+# one case per credential kind (made-up values)
+A=abcdefghij0123456789
+for v in "github_pat_11ABCDEFG0123456789_$A" "ghs_$A" "ghu_$A" "ghr_$A" "sk-proj-ab_cd-$A" "sk-ant-api03-ab_cd-$A" \
+  xox{b,p,a,r,s}-1234567890-abcdefghij ASIAABCDEFGHIJKLMNOP '"password": "made-up-one"' "'db_password': 'made-up-one'"; do ok "trips: $v" 'secret "k $v"'; done
+for v in "task-proj-$A" 'eurasiaabcdefghijklmnopqrst' '"password": "$PASSWORD"' '"password": ""'; do ok "clean: $v" '! secret "$v"'; done
+
 cd "$T" && git init -q repo && cd repo && git config user.email t@t && git config user.name t
 mkdir -p .scratch/f/issues src; echo x > src/a.txt
 printf 'Scope: src/\n- [ ] a\nBlocked by: none\n' > .scratch/f/issues/01-t.md

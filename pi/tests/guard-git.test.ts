@@ -5,7 +5,7 @@ import { recognizeDestructiveCommands } from "../lib/vendor/gentle-pi/destructiv
 
 test("stash is found however it is written; list and show are not", () => {
 	for (const c of ["git stash", "git stash pop", "git stash -u", "cd r && git -C x stash push", "sh -c 'git stash'", "echo $(git stash create)"]) assert.ok(stashes(c), c);
-	for (const c of ["git stash list", "git stash show -p", "git status", "git commit -m 'no git stash'", "rg 'git stash' ."]) assert.ok(!stashes(c), c);
+	for (const c of ["git stash list", "git stash show -p", "git stash --help", "git status", "git commit -m 'no git stash'", "rg 'git stash' ."]) assert.ok(!stashes(c), c);
 });
 
 // every command of the deleted rules must be stopped (asked or refused) before it runs

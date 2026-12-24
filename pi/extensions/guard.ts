@@ -20,7 +20,7 @@ export const DENY_PATTERNS: Record<string, RegExp> = {
 /** `git stash` in any form but list/show: the stash is shared by every worktree. */
 export function stashes(command: string): boolean {
 	let found = false;
-	recognizeDestructiveCommands(command, 0, (action, args) => { if (action === "stash" && args[0] !== "list" && args[0] !== "show") found = true; });
+	recognizeDestructiveCommands(command, 0, (action, args) => { if (action === "stash" && args[0] !== "list" && args[0] !== "show" && args[0] !== "--help") found = true; });
 	return found;
 }
 

@@ -11,8 +11,6 @@ import { loadPrefs, prefs, setPref, type Prefs } from "../lib/prefs.ts";
 
 // ui.theme is a proxy that setTheme does not accept; this is the instance behind it.
 const THEME = Symbol.for("@earendil-works/pi-coding-agent:theme");
-// Commands with their own row, so not listed again under Comandos.
-const PLACED = new Set(["cc-tools", "cc-theme", "voice-settings", "transcribe", "ponytail", "skill-add", "usage", "tasks", "bg-tasks", "profiles", "model-switch"]);
 const YES_NO = [{ value: true, label: "Sí" }, { value: false, label: "No" }];
 
 /** Its own answer (environment, then its config file). */
@@ -26,8 +24,7 @@ export default function customizeExtension(pi: ExtensionAPI) {
 	type Window = { dialogs: ReturnType<CustomizePanel["dialogs"]>; close: (after: () => unknown) => void };
 	const panelRows = (ctx: ExtensionCommandContext, palette: Row, window: () => Window): Row[] => {
 		const { ui } = ctx;
-		const commands = pi.getCommands().filter((c) => c.source === "extension" && c.name !== "customize");
-		const has = (name: string) => commands.some((c) => c.name === name);
+		const has = (name: string) => pi.getCommands().some((c) => c.source === "extension" && c.name === name);
 		const submit = (text: string) => {
 			const e: { text: string; sent?: boolean } = { text };
 			pi.events.emit("cloz:submit", e);
@@ -99,19 +96,12 @@ export default function customizeExtension(pi: ExtensionAPI) {
 			...(has("skill-add") ? [inside("Agente", "Añadir skill…", "Enter: elige una de ~/.agents/skills; recarga la sesión", addSkill)] : []),
 			pref("Agente", "toolMaxLines", "Salida: líneas", "Recorte de bash; los workers lo leen al arrancar", limits([100, 200, 400, 1000], "líneas")),
 			pref("Agente", "toolMaxBytes", "Salida: tamaño", "Recorte de bash; los workers lo leen al arrancar", limits([10000, 20000, 40000, 80000], "bytes")),
-			...command("Agente", "Uso de la suscripción…", "usage", "Enter: ventanas de 5 h y 7 días"),
-			...command("Agente", "Tareas de fondo…", "tasks", "Enter: tareas en marcha y recientes"),
-			...commands.filter((c) => !PLACED.has(c.name)).map((c): Row => ({
-				category: "Comandos", label: `/${c.name}`, hint: c.description ?? "Enter lo deja escrito en el prompt", close: true,
-				run: () => ui.setEditorText(`/${c.name} `),
-			})),
 			outside("Pi…", "Ajustes de pi ↗", "/settings", "El menú original de pi; cierra esta ventana"),
-			outside("Pi…", "Atajos de teclado ↗", "/hotkeys", "Lista de atajos de pi; cierra esta ventana"),
 		];
 	};
 
 	pi.registerCommand("customize", {
-		description: "Settings panel: look, model, workers, limits, commands and pi's own settings",
+		description: "Settings panel: look, model, workers, voice, agent and pi's own settings",
 		handler: async (_args, ctx) => {
 			if (ctx.mode !== "tui") return;
 			const { ui } = ctx;

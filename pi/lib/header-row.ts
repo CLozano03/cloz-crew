@@ -35,7 +35,7 @@ export interface HeaderData {
 	model: string;
 	thinking?: string;
 	ctxPercent: number | null;
-	cost: number;
+	cost: number | null; // null = hidden
 	tokens?: string;
 	usage: number | null;
 	crew?: { text: string; urgent: boolean }; // passive dashboard summary, see crew-line.ts
@@ -66,7 +66,7 @@ function groups(d: HeaderData, l: Level, fg: Fg): { left: string; right: string 
 	const ctx = `${fg("dim", "ctx")} ${gauge(d.ctxPercent, l.cells, fg)} ${fg(toneOf(d.ctxPercent), d.ctxPercent == null ? "?" : `${Math.round(d.ctxPercent)}%`)}`;
 	const use = d.usage == null ? "" : [fg("dim", "usage"), l.bar && gauge(d.usage, l.cells, fg), fg(toneOf(d.usage), `${Math.round(d.usage)}%`), l.hint && fg("dim", "· alt+u")].filter(Boolean).join(" ");
 	const crew = l.bar && d.crew && fg(d.crew.urgent ? "warning" : "muted", d.crew.text);
-	const right = [crew, l.tokens && d.tokens && fg("dim", d.tokens), ctx, fg("dim", `$${d.cost.toFixed(3)}`), use].filter(Boolean).join(sep);
+	const right = [crew, l.tokens && d.tokens && fg("dim", d.tokens), ctx, d.cost != null && fg("dim", `$${d.cost.toFixed(3)}`), use].filter(Boolean).join(sep);
 	return { left, right };
 }
 

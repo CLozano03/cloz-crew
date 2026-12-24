@@ -9,4 +9,5 @@ rt="${CLOZPI_RUNTIME:-$HOME/.cloz-pi/runtime/node_modules}"
 [ -e "$here/node_modules" ] && { echo "$here/node_modules already exists; remove it first" >&2; exit 1; }
 ln -s "$rt" "$here/node_modules"
 trap 'rm -f "$here/node_modules"' EXIT
+export CLOZ_PI_PREFS=/nonexistent/pi.json # never your own /customize choices
 cd "$here" && node --test tests

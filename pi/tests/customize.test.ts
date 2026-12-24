@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { lstatSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { loadThemeFromPath } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import { loadPrefs, prefs, setPref } from "../lib/prefs.ts";
 import customize from "../extensions/customize.ts";
-import { setHerdrTheme } from "../lib/customize.ts";
+import { CustomizePanel, setHerdrTheme } from "../lib/customize.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "cloz-customize-"));
 const file = (text: string, name = "config.toml") => { const p = join(tmp(), name); writeFileSync(p, text); return p; };
@@ -63,58 +64,139 @@ test("herdr: a failed reload puts the old name back", async () => {
 
 const theme = (n: string) => loadThemeFromPath(new URL(`../themes/${n}.json`, import.meta.url).pathname, "truecolor");
 
+const MODELS = [{ provider: "a", id: "opus" }, { provider: "a", id: "sonnet" }];
+
 /** Runs /customize against temporary settings and herdr paths, feeding `keys` to the panel. */
-async function run(keys: string[], settings: string) {
+async function run(keys: string[], settings: string, editor = true) {
 	const dir = tmp();
 	writeFileSync(join(dir, "settings.json"), settings);
 	process.env.PI_CODING_AGENT_DIR = dir;
 	process.env.HERDR_CONFIG_PATH = join(dir, "no-herdr.toml"); // never the real one, so never a real reload
 	const set: unknown[] = [], notices: string[] = [], frames: string[][] = [];
 	(globalThis as any)[Symbol.for("@earendil-works/pi-coding-agent:theme")] = theme("tokyo-night");
+	process.env.CLOZ_PI_PREFS = join(dir, "cloz", "pi.json");
 	let handler: any;
-	customize({ registerCommand: (_n: string, c: any) => (handler = c.handler) } as any);
+	const sent: string[] = [];
+	customize({
+		registerCommand: (_n: string, c: any) => (handler = c.handler),
+		getThinkingLevel: () => "low",
+		setModel: async (m: any) => (sent.push(`model ${m.id}`), true),
+		getCommands: () => [{ name: "usage", description: "Show usage", source: "extension" }, { name: "customize", source: "extension" }, { name: "skill:x", source: "skill" }],
+		events: { emit: (_n: string, e: any) => { if (editor) { e.sent = true; sent.push(e.text); } } },
+	} as any);
 	const ui = {
 		theme: theme("tokyo-night"),
 		getTheme: theme,
 		setTheme: (t: any) => (set.push(typeof t === "string" ? t : { preview: t.name }), { success: true }),
 		notify: (m: string) => notices.push(m),
+		setEditorText: (t: string) => sent.push(`typed ${t}`),
 		custom: (factory: any) => new Promise((done) => {
-			const panel = factory({ requestRender() {} }, ui.theme, {}, done);
+			const panel = factory({ requestRender() {} }, ui.theme, { matches: (d: string, k: string) => d === ({ "tui.select.confirm": ENTER, "tui.select.cancel": ESC } as any)[k] }, done);
 			frames.push(panel.render(60));
-			for (const k of keys) { panel.handleInput(k); frames.push(panel.render(60)); }
+			void (async () => { for (const k of keys) { panel.handleInput(k); await new Promise((r) => setTimeout(r, 1)); frames.push(panel.render(60)); } })();
 		}),
 	};
-	await handler("", { mode: "tui", ui });
-	return { set, notices, frames, saved: readFileSync(join(dir, "settings.json"), "utf8"), files: readdirSync(dir) };
+	await handler("", { mode: "tui", ui, model: MODELS[0], scopedModels: [], modelRegistry: { getAvailable: () => MODELS } });
+	await new Promise((r) => setTimeout(r, 5));
+	const pref = existsSync(process.env.CLOZ_PI_PREFS) ? JSON.parse(readFileSync(process.env.CLOZ_PI_PREFS, "utf8")) : undefined;
+	return { sent, pref, set, notices, frames, saved: readFileSync(join(dir, "settings.json"), "utf8"), files: readdirSync(dir) };
 }
 const SETTINGS = '{"theme":"tokyo-night","other":{"a":1}}';
 const DOWN = "\x1b[B", UP = "\x1b[A", ENTER = "\r", ESC = "\x1b";
 
-test("/customize: moving previews, Esc restores and writes nothing", async () => {
-	const r = await run([DOWN, "j", "k", UP, "j", ESC], SETTINGS);
+const plain = (lines: string[]) => lines.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
+const TAB = "\t", RIGHT = "\x1b[C", LEFT = "\x1b[D";
+
+test("/customize: changing the palette previews, Esc restores and writes nothing", async () => {
+	const r = await run([RIGHT, "l", "h", LEFT, "l", ESC], SETTINGS);
 	assert.deepEqual(r.set, [...["catppuccin", "kanagawa", "catppuccin", "tokyo-night", "catppuccin"].map((n) => ({ preview: n })), "tokyo-night"]);
 	assert.equal(r.saved, SETTINGS);
 	assert.deepEqual(r.files, ["settings.json"]);
-	const text = r.frames[1]!.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
-	for (const s of ["Customize", "● Tokyo Night", "› Catppuccin", "Rosé Pine", "Vista previa", "DONE · 01-ticket", "Enter aplica · Esc cancela"]) assert.ok(text.includes(s), s);
+	const text = plain(r.frames[1]!);
+	for (const s of ["Customize", "› Aspecto", "Modelo", "Workers", "Comandos", "Pi…", "‹ Catppuccin ›", "● Sí", "DONE · 01-ticket"]) assert.ok(text.includes(s), s);
 	for (const line of r.frames[1]!) assert.equal(visibleWidth(line), 60);
 });
 
 test("/customize: Esc restores the instance, not the name, when the saved theme differs (writes nothing)", async () => {
-	const r = await run(["j", ESC], "{}");
+	const r = await run(["l", ESC], "{}");
 	assert.deepEqual(r.set, [{ preview: "catppuccin" }, { preview: "tokyo-night" }]);
 	assert.equal(r.saved, "{}");
 });
 
-test("/customize: Enter saves theme and terminalTheme, keeps other keys, says herdr did not change", async () => {
-	const r = await run(["j", ENTER], SETTINGS);
+test("/customize: Enter saves theme and terminalTheme, keeps other keys, says herdr did not change; Esc then keeps it", async () => {
+	const r = await run(["l", ENTER, ESC], SETTINGS);
 	assert.deepEqual(JSON.parse(r.saved), { theme: "catppuccin", other: { a: 1 }, terminalTheme: false });
 	assert.equal(r.set.at(-1), "catppuccin");
 	assert.match(r.notices.join(), /herdr/);
 });
 
 test("/customize: unreadable settings are not overwritten", async () => {
-	const r = await run(["j", ENTER], "{ broken");
+	const r = await run(["l", ENTER, ESC], "{ broken");
 	assert.equal(r.saved, "{ broken");
 	assert.match(r.notices.join(), /settings/);
+	assert.deepEqual(r.set.at(-1), { preview: "catppuccin" });
+});
+
+test("/customize: a switch applies and is saved at once; the theme is not touched", async () => {
+	const r = await run([DOWN, "l", ESC], SETTINGS);
+	assert.deepEqual(r.pref, { barCost: false });
+	assert.equal(prefs.barCost, false);
+	assert.deepEqual(r.set, []);
+	loadPrefs({});
+	assert.equal(prefs.barCost, false, "read back from the file");
+});
+
+test("prefs: the environment beats the file; wrong types and broken files give defaults", () => {
+	const file = process.env.CLOZ_PI_PREFS = join(tmp(), "pi.json");
+	writeFileSync(file, '{"toolMaxLines":400,"toolMaxBytes":-1,"vim":"no","modelSwitch":true}');
+	loadPrefs({ CLOZ_MODEL_SWITCH: "0" });
+	assert.deepEqual([prefs.toolMaxLines, prefs.toolMaxBytes, prefs.vim, prefs.modelSwitch], [400, 20000, true, false]);
+	loadPrefs({ CLOZ_TOOL_MAX_LINES: "50" });
+	assert.equal(prefs.toolMaxLines, 50);
+	writeFileSync(file, "{ broken");
+	loadPrefs({});
+	assert.equal(prefs.toolMaxLines, 200);
+	assert.throws(() => setPref("vim", false));
+	assert.equal(readFileSync(file, "utf8"), "{ broken");
+});
+
+test("/customize: rows open pi's menus, or type the command when no editor takes it; commands are typed", async () => {
+	assert.deepEqual((await run([TAB, DOWN, DOWN, ENTER], SETTINGS)).sent, ["/scoped-models"]);
+	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS)).sent, ["/settings"]);
+	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS, false)).sent, ["typed /settings"]);
+	const r = await run([TAB, TAB, TAB, TAB, ENTER], SETTINGS);
+	assert.deepEqual(r.sent, ["typed /usage "]);
+	assert.ok(!plain(r.frames.at(-1)!).includes("/skill:x"));
+});
+
+test("prefs and the usage reading are shared between the copies pi gives each extension", async () => {
+	for (const [file, name] of [["prefs", "prefs"], ["usage-state", "usageState"]]) {
+		const [a, b] = await Promise.all([1, 2].map((n) => import(`../lib/${file}.ts?copy=${n}`)));
+		assert.notEqual(a, b);
+		assert.equal(a[name!], b[name!]);
+	}
+});
+
+test("/customize: model and profiles are picked inside the panel; Esc goes back a level", async () => {
+	const m = await run([TAB, ENTER, "/", "s", "o", "n", ENTER, ESC], SETTINGS);
+	assert.deepEqual(m.sent, ["model sonnet"]);
+	assert.match(plain(m.frames[2]!), /Customize[^]*Modelo de esta sesión[^]*→ a\/opus/);
+	assert.match(plain(m.frames[7]!), /› Modelo/);
+	const p = await run([TAB, TAB, ENTER, ENTER, ESC, ESC, ESC], SETTINGS);
+	assert.match(plain(p.frames[3]!), /Customize[^]*Worker profiles[^]*\[(repo|user)\]/);
+	assert.match(plain(p.frames[4]!), /Edit/);
+	assert.match(plain(p.frames[5]!), /Worker profiles/);
+	assert.match(plain(p.frames[6]!), /› Workers/);
+	for (const f of p.frames) for (const line of f) assert.equal(visibleWidth(line), 60);
+});
+
+test("panel text field: starts with the value, Enter gives the edited text, Esc gives nothing", async () => {
+	const panel = new CustomizePanel([], () => undefined, () => {});
+	const ui = panel.dialogs({ theme: theme("tokyo-night"), notify() {} } as any, { requestRender() {} }, {});
+	const edited = ui.input("DESCRIPTION", "docs");
+	for (const k of [" ", "X", ENTER]) panel.handleInput(k);
+	assert.equal(await edited, "docs X");
+	const left = ui.input("DESCRIPTION", "docs");
+	panel.handleInput(ESC);
+	assert.equal(await left, undefined);
 });

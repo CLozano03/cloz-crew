@@ -1,37 +1,18 @@
 // /customize: the panel and the two files it writes (pi's user settings, herdr's config).
 import { execFile } from "node:child_process";
-import { readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { type Component, Input, Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { promptBand } from "./band.ts";
+import { filterList } from "./filter-list.ts";
+import { mergeJson, writeAtomic } from "./json-file.ts";
 
 export const PALETTES = [["tokyo-night", "Tokyo Night"], ["catppuccin", "Catppuccin"], ["kanagawa", "Kanagawa"], ["rose-pine", "Rosé Pine"]] as const;
 
-/** Temp file and rename, on the symlink's target so the link survives. */
-function writeAtomic(path: string, data: string, encoding: BufferEncoding) {
-	const real = realpathSync(path);
-	const temp = `${real}.${process.pid}.tmp`;
-	try {
-		writeFileSync(temp, data, { encoding, mode: statSync(real).mode });
-		renameSync(temp, real);
-	} finally {
-		rmSync(temp, { force: true });
-	}
-}
-
 /** Sets `theme` and `terminalTheme: false` (else pi-claude-code-ui forces `system`); throws on unreadable settings. */
-export function saveTheme(path: string, theme: string) {
-	let settings = {};
-	try {
-		settings = JSON.parse(readFileSync(path, "utf8"));
-	} catch (error: any) {
-		if (error.code !== "ENOENT") throw error;
-		writeFileSync(path, "{}", { flag: "wx" });
-	}
-	writeAtomic(path, JSON.stringify({ ...settings, theme, terminalTheme: false }, null, 2) + "\n", "utf8");
-}
+export const saveTheme = (path: string, theme: string) => mergeJson(path, { theme, terminalTheme: false });
 
 /** Replaces the value of `name` inside `[theme]`, nothing else. latin1 keeps every other byte as it was. */
 function renameHerdrTheme(path: string, name: string): string | undefined {
@@ -71,49 +52,123 @@ export async function setHerdrTheme(name: string, path = herdrConfig(), reload =
 	}
 }
 
-/** Overlay: arrows / j k move and preview, Enter picks, Esc gives undefined. */
+/** One line of the panel: a setting with `choices`, or something to `run`. */
+export interface Row {
+	category: string;
+	label: string;
+	hint: string;
+	choices?: { value: unknown; label: string }[];
+	get?: () => unknown;
+	/** Left / right: applies (or previews) the value. */
+	set?: (value: any) => void;
+	/** Enter: runs it; `close` shuts the panel first. */
+	run?: () => unknown;
+	close?: boolean;
+}
+
+const LEFT = 10, LABEL = 17, VISIBLE = 9;
+
+/** Overlay: up/down or j/k move, Tab jumps to the next category, left/right or h/l change the value, Enter runs, Esc closes. */
 export class CustomizePanel {
-	private cursor: number;
-	private current: string | undefined;
-	private themeOf: (name: string) => Theme | undefined;
-	private preview: (name: string) => void;
-	private done: (name: string | undefined) => void;
-	constructor(current: string | undefined, themeOf: (name: string) => Theme | undefined, preview: (name: string) => void, done: (name: string | undefined) => void) {
-		this.current = current; this.themeOf = themeOf; this.preview = preview; this.done = done;
-		this.cursor = Math.max(0, PALETTES.findIndex(([name]) => name === current));
+	private cursor = 0;
+	private rows: Row[];
+	private categories: string[];
+	private theme: () => Theme | undefined;
+	private done: (after?: () => unknown) => void;
+	private guest?: Component;
+	constructor(rows: Row[], theme: () => Theme | undefined, done: (after?: () => unknown) => void) {
+		this.rows = rows; this.theme = theme; this.done = done;
+		this.categories = [...new Set(rows.map((r) => r.category))];
+	}
+	/** `ui` dialogs drawn inside this panel, so a flow written for `ctx.ui` runs here unchanged. */
+	dialogs(ui: ExtensionUIContext, tui: any, kb: any) {
+		const custom = <T>(factory: (tui: any, theme: Theme, kb: any, done: (value: T) => void) => any) => new Promise<T>((resolve) => {
+			this.guest = factory(tui, ui.theme, kb, (value) => { this.guest = undefined; resolve(value); tui.requestRender(); });
+			tui.requestRender();
+		});
+		const select = (title: string, options: string[], start?: string) =>
+			custom<string | undefined>((_t, theme, keys, done) => filterList(title, options, theme, keys, done, { visible: VISIBLE, start }));
+		/** Starts with `value`, so Enter keeps it. */
+		const input = (title: string, value = "") => custom<string | undefined>((_t, theme, _k, done) => {
+			const field = new Input();
+			field.focused = true;
+			field.setValue(value);
+			field.handleInput("\x05"); // Ctrl+E: cursor at the end
+			field.onSubmit = done;
+			field.onEscape = () => done(undefined);
+			return { render: (w: number) => [theme.fg("accent", title), "", ...field.render(w)], handleInput: (d: string) => field.handleInput(d), invalidate() {} };
+		});
+		const confirm = async (title: string, message: string) => (await select(`${title}: ${message}`, ["No", "Sí"])) === "Sí";
+		return { custom, select, input, confirm, notify: ui.notify.bind(ui) };
+	}
+	private jump(step: number) {
+		const n = this.categories.length;
+		const next = this.categories[(this.categories.indexOf(this.rows[this.cursor]!.category) + step + n) % n];
+		this.cursor = this.rows.findIndex((r) => r.category === next);
+	}
+	private change(step: number) {
+		const { choices, get, set } = this.rows[this.cursor]!;
+		if (!choices?.length) return;
+		const at = choices.findIndex((c) => c.value === get!());
+		set!(choices[at < 0 ? 0 : (at + step + choices.length) % choices.length]!.value);
 	}
 	handleInput(data: string): void {
-		const step = matchesKey(data, Key.up) || data === "k" ? -1 : matchesKey(data, Key.down) || data === "j" ? 1 : 0;
-		if (step) {
-			this.cursor = (this.cursor + step + PALETTES.length) % PALETTES.length;
-			this.preview(PALETTES[this.cursor]![0]);
-		} else if (matchesKey(data, Key.enter)) this.done(PALETTES[this.cursor]![0]);
-		else if (matchesKey(data, Key.escape)) this.done(undefined);
+		if (this.guest) return this.guest.handleInput?.(data);
+		const is = (key: Parameters<typeof matchesKey>[1], letter?: string) => matchesKey(data, key) || data === letter;
+		const n = this.rows.length, row = this.rows[this.cursor]!;
+		if (is(Key.up, "k")) this.cursor = (this.cursor + n - 1) % n;
+		else if (is(Key.down, "j")) this.cursor = (this.cursor + 1) % n;
+		else if (is(Key.shift("tab"))) this.jump(-1);
+		else if (is(Key.tab)) this.jump(1);
+		else if (is(Key.left, "h")) this.change(-1);
+		else if (is(Key.right, "l")) this.change(1);
+		else if (is(Key.escape)) this.done();
+		else if (is(Key.enter)) {
+			if (!row.run) this.change(1);
+			else if (row.close) this.done(row.run);
+			else row.run();
+		}
 	}
 	render(width: number): string[] {
-		const shown = this.themeOf(PALETTES[this.cursor]![0]);
-		const fg = (role: Parameters<Theme["fg"]>[0], text: string) => shown?.fg(role, text) ?? text;
+		const theme = this.theme();
+		const fg = (role: Parameters<Theme["fg"]>[0], text: string) => theme?.fg(role, text) ?? text;
 		const inner = Math.max(0, width - 4);
-		const row = (s: string) => {
-			const cut = truncateToWidth(s, inner, "…");
-			return `${fg("border", "│")} ${cut}${" ".repeat(Math.max(0, inner - visibleWidth(cut)))} ${fg("border", "│")}`;
+		const fit = (s: string, w: number) => {
+			const cut = truncateToWidth(s, w, "…");
+			return cut + " ".repeat(Math.max(0, w - visibleWidth(cut)));
 		};
-		const palettes = PALETTES.map(([name, label], i) => {
-			const theme = this.themeOf(name);
-			const swatches = theme ? (["accent", "success", "warning", "error"] as const).map((c) => theme.fg(c, "██")).join(" ") : "";
-			const mark = i === this.cursor ? fg("accent", "›") : name === this.current ? "●" : " ";
-			return row(` ${mark} ${label.padEnd(16)} ${swatches}`);
+		const line = (s: string) => `${fg("border", "│")} ${fit(s, inner)} ${fg("border", "│")}`;
+		const rule = (l: string, title: string, r: string) => fg("border", `${l}${title}${"─".repeat(Math.max(0, width - 2 - title.length))}${r}`);
+		if (this.guest) {
+			const lines = this.guest.render(inner);
+			while (lines.length < VISIBLE + 4) lines.push("");
+			return [rule("┌", "─ Customize ", "┐"), ...lines.map(line), rule("└", "", "┘")].map((l) => truncateToWidth(l, width, ""));
+		}
+		const current = this.rows[this.cursor]!;
+		const value = ({ choices, get }: Row) => {
+			if (!choices) return "";
+			const now = get!();
+			if (choices.length > 3) return `‹ ${fg("accent", choices.find((c) => c.value === now)?.label ?? String(now ?? "?"))} ›`;
+			return choices.map((c) => (c.value === now ? fg("accent", `● ${c.label}`) : fg("dim", `  ${c.label}`))).join(" ");
+		};
+		const mine = this.rows.filter((r) => r.category === current.category);
+		const from = Math.max(0, Math.min(mine.indexOf(current) - VISIBLE + 2, mine.length - VISIBLE));
+		const body = Array.from({ length: VISIBLE }, (_, i) => {
+			const cat = this.categories[i], row = mine[from + i];
+			const left = cat ? (cat === current.category ? fg("accent", `› ${cat}`) : `  ${cat}`) : "";
+			const more = (i === 0 && from > 0) || (i === VISIBLE - 1 && from + VISIBLE < mine.length);
+			const right = !row ? "" : more ? fg("dim", "  …") : `${row === current ? fg("accent", "›") : " "} ${row.choices ? fit(row.label, LABEL) : row.label} ${value(row)}`;
+			return line(`${fit(left, LEFT)} ${fg("border", "│")} ${right}`);
 		});
-		const title = "─ Customize ";
 		return [
-			fg("border", `┌${title}${"─".repeat(Math.max(0, width - 2 - title.length))}┐`),
-			row("Paleta"), ...palettes,
-			row("Vista previa"),
-			row(promptBand(" ❯ tu prompt con su franja", Math.min(inner, 30), shown)),
-			row(` ${fg("success", "✔ DONE")} · 01-ticket`),
-			row(fg("dim", "Enter aplica · Esc cancela")),
-			fg("border", `└${"─".repeat(Math.max(0, width - 2))}┘`),
-		].map((line) => truncateToWidth(line, width, ""));
+			rule("┌", "─ Customize ", "┐"),
+			...body,
+			rule("├", "", "┤"),
+			line(fg("muted", current.hint)),
+			line(`${promptBand(" ❯ tu prompt con su franja", Math.min(inner, 30), theme)}  ${fg("success", "✔ DONE")} · 01-ticket`),
+			line(fg("dim", "↑↓ mover · Tab categoría · ←→ cambiar · Enter · Esc")),
+			rule("└", "", "┘"),
+		].map((l) => truncateToWidth(l, width, ""));
 	}
 	invalidate(): void {}
 }

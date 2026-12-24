@@ -23,6 +23,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { loadPrefs, prefs } from "../lib/prefs.ts";
 import { clozLimit } from "../lib/cloz-limit.ts";
 import { phaseFor, target, type Trigger } from "../lib/model-phase.ts";
 
@@ -121,18 +122,18 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		e.idle = Promise.resolve(scanning); // the report in hand; never a drain, which can take minutes
 	});
 	const pair = { think: process.env.CLOZ_MODEL_THINK || "claude-opus-5-6", routine: process.env.CLOZ_MODEL_ROUTINE || "claude-sonnet-5-6" };
-	let switchOn = process.env.CLOZ_MODEL_SWITCH !== "0";
+	loadPrefs();
 	const unavailable = new Set<string>(); // models already reported missing
 	pi.registerCommand("model-switch", {
 		description: "Toggle auto model per phase (Opus thinks, Sonnet on DONE): on | off | no arg = toggle",
 		handler: async (args, ctx) => {
 			const a = args.trim();
-			switchOn = a === "on" ? true : a === "off" ? false : !switchOn;
-			ctx.ui.notify(`model switch ${switchOn ? "ON" : "OFF"} (${pair.think} / ${pair.routine})`, "info");
+			prefs.modelSwitch = a === "on" ? true : a === "off" ? false : !prefs.modelSwitch; // this session; /customize saves it
+			ctx.ui.notify(`model switch ${prefs.modelSwitch ? "ON" : "OFF"} (${pair.think} / ${pair.routine})`, "info");
 		},
 	});
 	const switchModel = async (ctx: ExtensionContext, trigger: Trigger, text?: string) => {
-		if (!switchOn || !ctx.model) return;
+		if (!prefs.modelSwitch || !ctx.model) return;
 		const id = target(phaseFor(trigger, text), ctx.model.id, pair, ctx.isIdle());
 		if (!id) return;
 		const from = ctx.model.id;

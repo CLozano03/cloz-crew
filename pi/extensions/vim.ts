@@ -9,12 +9,14 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { agentState } from "../lib/agent-state.ts";
+import { loadPrefs, prefs } from "../lib/prefs.ts";
 import { canFrame, framePrompt, PROMPT_INDENT } from "../lib/prompt-chrome.ts";
 
 const NM = join(process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent"), "npm", "node_modules");
 const load = (rel: string) => import(pathToFileURL(join(NM, rel)).href);
 
 export default async function vimEditor(pi: ExtensionAPI) {
+	loadPrefs();
 	let vim: any, config: any, search: any;
 	try {
 		[vim, config, search] = await Promise.all([
@@ -30,8 +32,12 @@ export default async function vimEditor(pi: ExtensionAPI) {
 	let ctx: ExtensionContext | undefined;
 	const MODE_LABEL: Record<string, string> = { normal: "NORMAL", insert: "INSERT", replace: "REPLACE", visual: "VISUAL", "visual-line": "VISUAL LINE" };
 
+	const plainInput = Object.getPrototypeOf(vim.VimEditor.prototype).handleInput; // pi's own editor, for Vim off
 	class ClozVimEditor extends vim.VimEditor {
+		/** pi's handler, without the /settings rename. */
+		declare submit?: (text: string) => void;
 		private modeLabel(): string | undefined {
+			if (!prefs.vim) return undefined;
 			const m = this.vimState.mode as string;
 			if (m === "command-line" && search.getSearchState().active) return search.getSearchPrompt() + "█";
 			return MODE_LABEL[m] ?? (m === "operator-pending" ? "NORMAL" : undefined);
@@ -58,7 +64,9 @@ export default async function vimEditor(pi: ExtensionAPI) {
 		/** A paste (voice dictation, clipboard) always lands as text, so it leaves you typing in INSERT. */
 		handleInput(data: string) {
 			if (data.startsWith("\x1b[200~") && this.vimState.mode !== "insert") this.vimState.mode = "insert";
-			super.handleInput(data);
+			if (prefs.vim) return super.handleInput(data);
+			this.vimState.mode = "insert"; // may have been turned off from NORMAL
+			plainInput.call(this, data);
 		}
 
 		handleMouse(event: any) {
@@ -67,6 +75,12 @@ export default async function vimEditor(pi: ExtensionAPI) {
 
 		constructor(tui: any, theme: any, private readonly kb: any, private readonly cx: () => ExtensionContext, cfg: any) {
 			super(tui, theme, kb, undefined, undefined, cfg);
+			// pi runs its own /settings before any extension command, so it is renamed on the way in. An accessor, because pi assigns onSubmit later.
+			Object.defineProperty(this, "onSubmit", {
+				configurable: true,
+				get: () => this.submit && ((text: string) => this.submit!(text.trim() === "/settings" ? "/customize" : text)),
+				set: (submit) => { this.submit = submit; },
+			});
 		}
 	}
 
@@ -90,6 +104,14 @@ export default async function vimEditor(pi: ExtensionAPI) {
 			editor = new ClozVimEditor(t, theme, kb, () => ctx ?? sessionCtx, cfg);
 			return editor;
 		});
+	});
+
+	// /customize opens pi's own menus through here.
+	pi.events.on("cloz:submit", (data) => {
+		const e = data as { text: string; sent?: boolean };
+		if (!editor?.submit) return;
+		e.sent = true;
+		editor.submit(e.text);
 	});
 
 	pi.on("session_shutdown", () => {

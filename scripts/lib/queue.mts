@@ -164,14 +164,6 @@ function drain(auto: boolean): void {
 			} else if (answer) ask(`${k}_dec`, `Queued ${id}: answer "${firstBytes(answer, 60)}" is not an option. Which one?`, k === "age" ? LAUNCH : RETRY);
 		}
 		if (!isFile(f)) continue;
-		// graph engine: a drain killed after a launch left the entry; the worker's pane or report, newer than it, says it ran
-		const since = (p: string) => isFile(p) && statSync(p).mtimeMs >= Number(e.t) * 1000;
-		if (process.env.CLOZ_TEST_ENGINE === "graph" && dir && isFile(`${dir}/roots/${id}`) && readFileSync(`${dir}/roots/${id}`, "utf8").trim() === root
-			&& (since(`${dir}/panes/${id}`) || since(`${dir}/inbox/${id}.md`))) {
-			say(`already launched ${id}`);
-			rmSync(f, { force: true });
-			continue;
-		}
 		if (raw(e, "age_ok") !== "true" && now() - Number(e.t) > 86400) {
 			if (!or(e, "age_dec")) ask("age_dec", `Queued ${id} is older than 24 h: launch or remove?`, LAUNCH);
 			old.push(id);

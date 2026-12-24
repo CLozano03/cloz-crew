@@ -55,12 +55,6 @@ resumed() (
 for kase in tidy implement; do
   ok "$kase: a finish killed mid step is ended by --orphans" 'every resumed $kase && ! grep "^$kase:" "$T/unfinished" 2>/dev/null'
 done
-# a drain killed between a launch and the removal of its queue entry
-(rfix "$T/queued" tidy; printf '#!/bin/sh\necho "$3" >> "%s/launches"\nmkdir -p "$CLOZ_DIR/roots"; pwd > "$CLOZ_DIR/roots/$3"; echo p > "$CLOZ_DIR/panes/$3"\nkill -9 $PPID\n' "$W" > "$W/bin/spawn"
- "$R/scripts/queue.sh" add "$PWD" tidy cloz-implement 02-q .scratch/f/issues/01-w.md budget >/dev/null || exit 1
- { "$R/scripts/queue.sh" drain; "$R/scripts/queue.sh" drain; } >/dev/null 2>&1
- [ "$(cat "$W/launches")" = 02-q ] && ! ls "$CLOZ_HOME"/queue/*-02-q.json >/dev/null 2>&1); rc=$?
-ok "a drain killed after a launch does not launch it twice" '[ $rc = 0 ]'
 # the world changes between the kill and the recovery: $1 = report (01-w now FAILs) | drop | relaunch
 changed_after() (
   rfix "$T/chg-$1-$2" implement; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; rm "$CLOZ_DIR"/panes/*; rrep 01-w-review DONE

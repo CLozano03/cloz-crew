@@ -60,6 +60,14 @@ function jira(...args: string[]): void { // jira.sh is a no-op unless configured
 	if (process.env.CLOZ_JIRA_PROJECT || existsSync(`${home}/.config/cloz/jira.conf`)) quiet(script("jira.sh"), args);
 }
 
+/** The graph engine may run a step again after a kill: emit.sh and jira.sh note what they sent under this key and skip it. */
+function sendOnce(key: string): void {
+	mkdirSync(at("sent"), { recursive: true });
+	process.env.CLOZ_ONCE = at("sent", key);
+}
+/** A launched worker must not inherit that key: what it sends is its own. */
+const noOnce = { CLOZ_ONCE: "" };
+
 /** git work happens in the worker's repo. */
 let inGraph = ""; // the ticket whose graph is running: it marks its own thread
 const wt = (oroot: string, ...args: string[]) => run(script("wt.sh"), args, { cwd: oroot, env: { CLOZ_ORCH_DIR: D, CLOZ_IN_GRAPH: inGraph } });
@@ -216,7 +224,7 @@ function launchReview(id: string, oroot: string, notes?: string): void {
 		remove(at("done", `${id}-review`));
 	}
 	// The brief lives outside the repo so it cannot be a .scratch ticket: documented escape CLOZ_ANY_TICKET=1 (ticket-check.sh), this call only.
-	const rc = quiet(spawner(), ["review", "code-review", `${id}-review`, brief], { CLOZ_ANY_TICKET: "1" });
+	const rc = quiet(spawner(), ["review", "code-review", `${id}-review`, brief], { CLOZ_ANY_TICKET: "1", ...noOnce });
 	if (rc === 0) remove(...queued(id)); // launched now: a queued copy would run it twice
 	if (rc !== 0 && rc !== 4 && inReview(id)) // 4 = queued: it just waits
 		say(`NOT MERGED: the review of ${id} could not be launched${nolaunch(id, String(rc)) ? "; decision filed (cloz-decide list)." : "."}`);
@@ -312,8 +320,9 @@ function orphan(id: string): void {
 function dead(id: string): void {
 	if (id.endsWith(".ready")) return remove(at("panes", id)); // old spawn.sh ready signal left in panes/: not a worker
 	if (!workerGone(id, D)) return; // still alive or still starting: say nothing, close nothing (callers may be stale)
-	closePane(id);
+	if (process.env.CLOZ_TEST_ENGINE === "graph" && pane(id)) sendOnce(`${id}@dead${mtime(at("panes", id))}`); // the record dates this death
 	emit("worker.dead", `id=${id}`);
+	closePane(id);
 	const o = reviewed(id, D, root);
 	if (o !== id && inReview(o)) {
 		mark(o, "dead");
@@ -377,7 +386,7 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 		// unmerged work: the fix's worktree is cut from its branch (wt.sh new reads fixof/, also when queued)
 		if (inReview(orig)) put(at("fixof", fid), `${orig}\n`);
 		// no pipe: a child the spawner leaves running would hold it, and our locks with it
-		const rc = quiet(spawner(), [profile, skill, fid, fix], { CLOZ_ORCH_DIR: D }, oroot);
+		const rc = quiet(spawner(), [profile, skill, fid, fix], { CLOZ_ORCH_DIR: D, ...noOnce }, oroot);
 		if (rc === 0 || rc === 4) {
 			appendFileSync(claim, rc === 0 ? "launched\n" : "queued\n");
 			say(rc === 0 ? `AUTO FIX: launched ${fid} (${profile}) for the failed review of ${orig}; do not start your own fix.`
@@ -572,6 +581,8 @@ function report(id: string): void {
 /** CLOZ_TEST_ENGINE=graph: the same steps, run by the LangGraph graph of the ticket. */
 async function graphReport(id: string): Promise<void> {
 	const { handle } = await import("./graph/flow.mts").catch(missing);
+	const ver = unhandled(id);
+	if (ver) sendOnce(`${id}@${ver}`);
 	const orig = reviewed(id, D, root), oroot = rootOf(orig);
 	// Thread = repo + feature + ticket, from the ticket file the worker was launched with (tickets/ outlives the merge).
 	const featureOf = (t: string) => (t.endsWith(`/issues/${orig}.md`) ? basename(dirname(dirname(t))) : "");

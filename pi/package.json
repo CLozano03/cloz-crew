@@ -11,6 +11,9 @@
     "extensions": [
       "./extensions",
       "./voice/index.ts"
+    ],
+    "themes": [
+      "./themes"
     ]
   },
   "peerDependencies": {

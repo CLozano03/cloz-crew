@@ -25,7 +25,8 @@
   "terminal": {
     "clearOnShrink": true
   },
-  "theme": "dark",
+  "theme": "tokyo-night",
+  "terminalTheme": false,
   "steeringMode": "all",
   "externalEditor": "vim",
   "warnings": {

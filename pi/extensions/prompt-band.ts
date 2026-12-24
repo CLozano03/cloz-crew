@@ -6,14 +6,17 @@ import { type ExtensionAPI, UserMessageComponent } from "@earendil-works/pi-codi
 import { promptBand } from "../lib/band.ts";
 
 const WRAPPED = Symbol.for("cloz:prompt-band");
+const THEME = Symbol.for("cloz:prompt-band-theme");
 
 export default function promptBandExtension(pi: ExtensionAPI) {
-	pi.on("session_start", () => {
+	pi.on("session_start", (_event, ctx) => {
 		const proto = UserMessageComponent.prototype as any;
+		// the wrapper outlives the session: it reads the latest ctx, so a theme change repaints
+		proto[THEME] = () => ctx.ui.theme;
 		if (proto[WRAPPED]) return;
 		const render = proto.render;
 		proto.render = function (width: number) {
-			return render.call(this, width).map((line: string) => promptBand(line, width));
+			return render.call(this, width).map((line: string) => promptBand(line, width, proto[THEME]()));
 		};
 		proto[WRAPPED] = true;
 	});

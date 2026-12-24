@@ -1,6 +1,7 @@
 /** Compact look of the cloz-* messages crew-inbox pushes. Display only: the content sent to the model is untouched. */
 import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { paint } from "./band.ts";
+import type { Theme } from "@earendil-works/pi-coding-agent";
+import { ownColors, paint } from "./band.ts";
 
 export interface Card {
 	status: string;
@@ -9,15 +10,24 @@ export interface Card {
 	human: boolean;
 }
 
-const YELLOW = "\x1b[48;5;220;38;5;16;1m";
-const LOOK: Record<string, { icon: string; sgr?: string }> = {
-	DONE: { icon: "✔", sgr: "\x1b[48;5;28;38;5;231;1m" },
-	FAIL: { icon: "✖", sgr: "\x1b[48;5;124;38;5;231;1m" },
-	DEAD: { icon: "✖", sgr: "\x1b[48;5;124;38;5;231;1m" },
-	BLOCKED: { icon: "⚠", sgr: YELLOW },
-	BUDGET: { icon: "⚠", sgr: YELLOW },
-	DECIDE: { icon: "⚠", sgr: YELLOW },
+type Tone = "success" | "error" | "warning";
+// fixed 256-colour bands, only for the `system` theme
+const FIXED: Record<Tone, string> = { success: "28;38;5;231", error: "124;38;5;231", warning: "220;38;5;16" };
+const LOOK: Record<string, { icon: string; tone: Tone }> = {
+	DONE: { icon: "✔", tone: "success" },
+	FAIL: { icon: "✖", tone: "error" },
+	DEAD: { icon: "✖", tone: "error" },
+	BLOCKED: { icon: "⚠", tone: "warning" },
+	BUDGET: { icon: "⚠", tone: "warning" },
+	DECIDE: { icon: "⚠", tone: "warning" },
 };
+
+/** The band's opening escape, and the `█` of the same colour that leads it. */
+function bandFor(tone: Tone, theme?: Theme): { open: string; block: string } {
+	// reverse video: the theme's colour fills the band and the terminal's background writes on it
+	if (ownColors(theme)) return { open: `${theme.getFgAnsi(tone)}\x1b[7;1m`, block: `${theme.getFgAnsi(tone)}█` };
+	return { open: `\x1b[48;5;${FIXED[tone]};1m`, block: `\x1b[38;5;${FIXED[tone].split(";")[0]}m█` };
+}
 
 export function parseCard(type: string, text: string): Card {
 	const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -43,14 +53,14 @@ export function parseCard(type: string, text: string): Card {
 	return { status, id, gist: gist ?? "", human: status !== "DONE" };
 }
 
-export function renderCard(type: string, text: string, expanded: boolean, width: number): string[] {
+export function renderCard(type: string, text: string, expanded: boolean, width: number, theme?: Theme): string[] {
 	const card = parseCard(type, text);
 	// whatever needs the human and has no colour of its own (queue, unmerged, unreadable report) is yellow
-	const look = LOOK[card.status] ?? (card.human ? { icon: "⚠", sgr: YELLOW } : undefined);
+	const look = LOOK[card.status] ?? (card.human ? { icon: "⚠", tone: "warning" as const } : undefined);
 	const title = `${look?.icon ?? "·"} ${card.status}${card.id ? ` · ${card.id}` : ""}`;
 	// The leading block has the band's own colour. It also stops pi-claude-code-ui from rewriting a line-leading ✔ to ●.
-	const block = look?.sgr?.replace(/.*48;5;(\d+).*/, "\x1b[38;5;$1m█") ?? "";
-	const head = look?.sgr ? paint(truncateToWidth(`${block}${look.sgr} ${title}`, width), width, look.sgr) : `\x1b[2m${truncateToWidth(` ${title}`, width)}\x1b[22m`;
+	const band = look && bandFor(look.tone, theme);
+	const head = band ? paint(truncateToWidth(`${band.block}${band.open} ${title}`, width), width, band.open) : `\x1b[2m${truncateToWidth(` ${title}`, width)}\x1b[22m`;
 	if (expanded) return [head, ...wrapTextWithAnsi(text, width)];
 	return [head, truncateToWidth(`  ${card.gist}`, width), `\x1b[2m${truncateToWidth("  (ctrl+o para ver todo)", width)}\x1b[22m`];
 }

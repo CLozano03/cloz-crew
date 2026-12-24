@@ -16,7 +16,8 @@ test("a sent prompt replaces the theme's colours, so it reads on any terminal", 
 	assert.doesNotMatch(l, /48;2|38;5;244|\x1b\[49m/);
 	assert.equal(visibleWidth(l), 12);
 });
-test("editor: every typed row is banded, the rule and the menu are not", () => {
-	const out = framePrompt(["──", "one", "two", "──", "menu"], 20, { border: (s) => s, fg: (_r, t) => t, autocompleteHeight: 1 });
-	assert.deepEqual(out.map((l) => l.startsWith(BAND)), [false, true, true, false, false]);
+test("editor: the line being typed has no band, the arrow is accented", () => {
+	const out = framePrompt(["──", "one", "two", "──", "menu"], 20, { border: (s) => s, fg: (r, t) => `<${r}>${t}`, autocompleteHeight: 1 });
+	assert.ok(out.every((l) => !l.includes(BAND)));
+	assert.ok(out[1]!.startsWith("<accent>› one"));
 });

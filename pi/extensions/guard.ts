@@ -17,6 +17,17 @@ export const DENY_PATTERNS: Record<string, RegExp> = {
 	send: /\bcloz-send\b/,
 };
 
+/** `git stash` in any form but list/show: the stash is shared by every worktree. */
+export function stashes(command: string): boolean {
+	let found = false;
+	recognizeDestructiveCommands(command, 0, (action, args) => { if (action === "stash" && args[0] !== "list" && args[0] !== "show" && args[0] !== "--help") found = true; });
+	return found;
+}
+
+// Workers only: the ticket-gate escape is the human's, and flow state (inbox, decisions...) belongs in the state dir.
+export const TICKET_ESCAPE = /\bCLOZ_ANY_TICKET=1\b[^;&|\n]*\bcloz-spawn\b|\bexport\s+CLOZ_ANY_TICKET=1\b/;
+export const flowStateInRepo = (path: string, cwd: string): boolean => /^(inbox|decisions|done|\.cloz|\.local\/state\/cloz)\//.test(relative(cwd, resolve(cwd, path)));
+
 // A foreground `sleep` of 30s or more freezes the turn (steering only lands after the tool ends): use bg_run.
 export const LONG_SLEEP = /(^|[;&|(]\s*|\s)sleep\s+(\d{3,}|[3-9]\d)(\.\d+)?\s*[smhd]?\b/;
 
@@ -68,6 +79,8 @@ export default function guard(pi: ExtensionAPI): void {
 			if (HERDR_LAUNCH.test(input.command)) return { block: true, reason: "Do not launch workers with herdr directly: use `cloz-spawn <profile> <skill> <task-id> <ticket>` (profiles: `cloz-profiles list`)." };
 			const hit = denied.find((a) => DENY_PATTERNS[a].test(input.command as string));
 			if (hit) return { block: true, reason: `Your role may not ${hit} (denied by profile). Report the ${hit} you want in your inbox report instead.` };
+			if (worker && stashes(input.command)) return { block: true, reason: "No `git stash` in workers: the stash is shared by all worktrees. Commit on your own branch instead (`list` and `show` are fine)." };
+			if (worker && TICKET_ESCAPE.test(input.command)) return { block: true, reason: "`CLOZ_ANY_TICKET=1` skips the spec and ticket gate, which is the human's call. Write the ticket, or ask in your inbox report." };
 			if (!worker && PHASE_APPROVE.test(input.command)) {
 				if (!answered) return { block: true, reason: "Approvals are the human's: print the spec/breakdown as text, ask with ask_user_question (approve / change), and run `cloz-phase approve` only after they approve." };
 				answered = false;
@@ -80,6 +93,7 @@ export default function guard(pi: ExtensionAPI): void {
 			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
 			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
 			if (!worker && orchestrator && process.env.CLOZ_ANY_TICKET !== "1" && path && !ticketsApproved(path, ctx.cwd)) return { block: true, reason: "Tickets are written only after the human approves the printed breakdown: print it, ask (ask_user_question), then `cloz-phase approve tickets` (spec first: `cloz-phase approve spec`)." };
+			if (worker && path && flowStateInRepo(path, ctx.cwd)) return { block: true, reason: "Flow state (inbox, decisions, done) belongs in the state dir, never in the repo: use the path in your prompt." };
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.
 			else if (path && orchestrator && !worker && !orchestratorMayWrite(path, ctx.cwd)) {

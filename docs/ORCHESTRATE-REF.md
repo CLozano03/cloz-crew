@@ -24,4 +24,4 @@ Question 1 sentence, options label + short description, short summary in `previe
 - Status = `cloz-status` pasted; DONE with passing checks = one line or nothing. Long data in `$CLOZ_DIR`; state lives in the state dir, not the repo.
 - Investigation: ≤2 own calls per topic, then delegate (below).
 - Worker `cloz-decide new` extras: `--urgency now|today|whenever`, `--default`, `--type approval --preview FILE`, `--supersedes <old-id>`; 2–4 options.
-- The policy gate (`rules/*.rule`, `docs/GATES.md`) blocks force-push, secrets, flow state in the repo, spec-flow bypass and destructive commands (hard reset, forced clean). Edits not covered by `Scope:`, stash and file-discarding checkout or restore only print `warn:` lines with the report: judge them.
+- The policy gate (`docs/GATES.md`) blocks only a diff that adds a credential. Files outside `Scope:` are a `note:` line: judge it.

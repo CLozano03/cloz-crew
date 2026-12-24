@@ -63,7 +63,7 @@ Las líneas citadas salen de grep. Donde no las tengo, doy fichero y función.
 
 **`finish.sh`**
 - Puerta de reporte: debe haber un `STATUS` válido y un DONE con `EVIDENCE`, `CHECKS` o `COMMIT` (línea 20).
-- Puerta de política: `policy-check.sh`, que aplica `rules/*.rule` y el `Scope:` del ticket. Si hay infracción, sale con código 7 y el reporte pasa a BLOCKED (línea 27).
+- Puerta de política: `policy-check.sh`, que aplica `rules/secrets.rule` y el `Scope:` del ticket. Si hay infracción, sale con código 7 y el reporte pasa a BLOCKED (línea 27).
 - Merge del worktree a `feat/<f>` (línea 30). Un conflicto da código 8.
 - Después: espejo de Jira (línea 35), `usage-log`, `emit` y cierre del pane.
 - Revisor automático: un DONE limpio lanza UN worker `<id>-review` con el perfil `review` (líneas 51-60). `CLOZ_AUTO_REVIEW=0` lo desactiva.

@@ -1,6 +1,7 @@
 pi-editor-*/
 .scratch/
 node_modules/
+__pycache__/
 
 # local, not ours to commit
 pi/extensions/herdr-blocked.ts

@@ -18,9 +18,8 @@ const CLOZ = new RegExp(String.raw`^\s*(?:cd\s+[^;&|\n]+(?:&&|;|\n)\s*)?${PRE}(?
 // Captures the program and its first argument.
 const SPAWN = new RegExp(String.raw`(?:^|[;&|(\n])\s*${PRE}(cloz-spawn|cloz-queue|(?:bash\s+)?\S*\/spawn\.sh)[ \t]+(\S+)`, "g");
 
-/** A worker spawned (or queued, exit 4) or a background delegate launched. */
+/** A worker spawned (or queued, exit 4). */
 export function isDelegation(c: Call): boolean {
-	if (c.tool === "bg_delegate") return !c.failed;
 	if (c.tool !== "bash" || (c.failed && !/exited with code 4\b/.test(c.output ?? ""))) return false;
 	const launched = /^launched /m.test(c.output ?? ""); // queue.sh drain prints it per worker started
 	return [...(c.command ?? "").matchAll(SPAWN)].some(([, program, arg]) => {
@@ -65,5 +64,5 @@ export function step(s: State, call: Call, tokens: number | null | undefined, li
 /** One line per notice (at most two). */
 export const text = (notices: Notice[]): string =>
 	notices
-		.map((n) => `${n.reason === "streak" ? `${n.n} own tool calls in a row` : `Context is at ${n.n} tokens`}: delegate the next block (cloz-spawn, or bg_delegate if read-only).`)
+		.map((n) => `${n.reason === "streak" ? `${n.n} own tool calls in a row` : `Context is at ${n.n} tokens`}: delegate the next block (cloz-spawn; explore if read-only)${n.reason === "context" ? ", or run /corte if the topic is closed" : ""}.`)
 		.join("\n");

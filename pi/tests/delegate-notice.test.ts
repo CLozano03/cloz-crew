@@ -33,7 +33,7 @@ test("cloz commands, forms and other tools do not count", () => {
 });
 
 test("delegating or the human writing restarts the run", () => {
-	for (const d of [sh("cloz-spawn implement tdd a t.md"), sh("cd /r && cloz-spawn x", true, "Command exited with code 4"), { tool: "bg_delegate" }]) {
+	for (const d of [sh("cloz-spawn implement tdd a t.md"), sh("cd /r && cloz-spawn x", true, "Command exited with code 4")]) {
 		assert.equal(run([...times(19), d, ...times(19)]).notices.length, 0, JSON.stringify(d));
 		assert.equal(run([...times(20), d, ...times(20)]).notices.length, 2);
 	}
@@ -55,14 +55,15 @@ test("context: once per crossing, rearms below the limit, unknown never triggers
 test("0 turns a limit off", () => assert.equal(run(times(40), { tokens: 99_000, limits: { calls: 0, context: 0 } }).notices.length, 0));
 
 test("outcome: delegation within the next 5 calls", () => {
-	assert.deepEqual(run([...times(24), { tool: "bg_delegate" }]).done, [{ reason: "streak", n: 20, delegated: true }]);
-	assert.deepEqual(run([...times(25), { tool: "bg_delegate" }]).done, [{ reason: "streak", n: 20, delegated: false }]);
+	assert.deepEqual(run([...times(24), sh("cloz-spawn implement tdd a t.md")]).done, [{ reason: "streak", n: 20, delegated: true }]);
+	assert.deepEqual(run([...times(25), sh("cloz-spawn implement tdd a t.md")]).done, [{ reason: "streak", n: 20, delegated: false }]);
 });
 
 test("text: at most two lines with the numbers and the next step", () => {
 	const t = text([{ reason: "streak", n: 20 }, { reason: "context", n: 81_234 }]);
 	assert.equal(t.split("\n").length, 2);
 	assert.match(t, /20 own tool calls.*cloz-spawn[\s\S]*81234.*cloz-spawn/);
+	assert.equal(t.split("/corte").length, 2); // only the context line
 });
 
 function setup(env: Record<string, string> = {}) {

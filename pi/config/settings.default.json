@@ -13,7 +13,6 @@
   "packages": [
     "__PI__",
     "npm:@dietrichgebert/ponytail",
-    "npm:billion-context",
     "npm:pi-background-tasks",
     "npm:@juicesharp/rpiv-ask-user-question"
   ],

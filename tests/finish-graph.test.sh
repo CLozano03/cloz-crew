@@ -8,6 +8,31 @@ for t in finish finish-errors review-merge-gate review-merge-names; do
   ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
 done
 ok "the graph is drawn from the code" 'scripts/finish.sh --draw | grep -q "judge_review -.-> merge_approved"'
+# graph-engine/05: ticket 01-w in two repos at once (one CLOZ_HOME), each with features a then b, through review to merge.
+# Two features of one repo never have 01-w live together: its state is keyed by the bare id.
+same() ( # $1 = repo
+  R=$PWD; report() { printf 'STATUS: %s\nCHECKS: x\n' "$2" > "$CLOZ_DIR/inbox/$1.md"; }
+  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true CLOZ_TEST_ENGINE=graph
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$T/noherdr:$PATH"
+  git init -qb develop "$T/$1" && cd "$T/$1" && git commit -qm i --allow-empty || exit 1
+  . "$R/scripts/lib.sh"; mkdir -p "$CLOZ_DIR"/{meta,tickets}
+  echo '{"profile":"implement","skill":"cloz-implement"}' > "$CLOZ_DIR/meta/01-w.json"
+  for f in a b; do
+    mkdir -p .scratch/$f/issues; printf '# 01\n- [ ] x\n' > .scratch/$f/issues/01-w.md
+    rm -f "$CLOZ_DIR"/{inbox,done}/01-w{,-review}{,.md} # as cloz-spawn archives the previous run's
+    echo "$PWD/.scratch/$f/issues/01-w.md" > "$CLOZ_DIR/tickets/01-w"
+    p=$("$R/scripts/wt.sh" new $f 01-w | tail -1); echo $1-$f > "$p/$1-$f.txt"
+    report 01-w DONE; "$R/scripts/finish.sh" 01-w >/dev/null || exit 1
+    git cat-file -e feat/$f:$1-$f.txt 2>/dev/null && exit 1 # not before its review
+    report 01-w-review DONE; "$R/scripts/finish.sh" 01-w-review >/dev/null || exit 1
+  done
+  [ "$(git ls-tree --name-only feat/a)" = $1-a.txt ] && [ "$(git ls-tree --name-only feat/b)" = $1-b.txt ] || exit 1
+  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints order by 1").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null |
+    diff - <(printf '%s|%s|01-w\n' "$PWD" a "$PWD" b)
+)
+mkdir "$T/noherdr"; printf '#!/bin/sh\nexit 1\n' > "$T/noherdr/herdr"; chmod +x "$T/noherdr/herdr"
+same r1 > "$T/r1.out" 2>&1 & p1=$!; same r2 > "$T/r2.out" 2>&1 & p2=$!
+ok "same ticket name in two repos at once and two features: each merged into its own, one thread each" 'wait $p1; a=$?; wait $p2 && [ $a = 0 ] || { cat "$T"/r?.out; false; }'
 # a copy of the scripts with nothing installed
 cp -r scripts rules profiles "$T/"; rm -rf "$T/scripts/lib/graph/node_modules"; git init -q "$T/repo"
 o=$(cd "$T/repo" && export CLOZ_HOME=$T/home && . "$T/scripts/lib.sh" && echo 'STATUS: FAIL' > "$CLOZ_DIR/inbox/a.md" && CLOZ_TEST_ENGINE=graph "$T/scripts/finish.sh" a 2>&1)
@@ -70,7 +95,7 @@ sweep() {
     pids=(); for _ in $(seq 16); do "$@" $k & pids+=($!); k=$((k+1)); done
     for p in "${pids[@]}"; do wait "$p" && done_=1; done
   done
-  [ $k -gt 17 ]
+  [ $k -gt ${MIN:-17} ] # more than one batch was killed: the injector works
 }
 for kase in tidy implement; do
   ok "$kase: a report rewritten after a kill is never overtaken by the old merge" 'sweep cut $kase && ! grep "^$kase:" "$T/stale" 2>/dev/null'
@@ -81,29 +106,55 @@ done
 (W=$T/thread; fixture tidy; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null > "$T/threads")
 ok "same ticket name in two features: the thread is the worktree's" 'grep -q "|b|01-w$" "$T/threads"'
-# graph-engine/05: ticket 01-w in two repos at once (one CLOZ_HOME), each with features a then b, through review to merge.
-# Two features of one repo never have 01-w live together: its state is keyed by the bare id.
-same() ( # $1 = repo
-  unset -f cut # the crash test above shadows the command lib.sh uses
-  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true CLOZ_TEST_ENGINE=graph
-  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$T/noherdr:$PATH"
-  git init -qb develop "$T/$1" && cd "$T/$1" && git commit -qm i --allow-empty || exit 1
-  . "$R/scripts/lib.sh"; mkdir -p "$CLOZ_DIR"/{meta,tickets}
-  echo '{"profile":"implement","skill":"cloz-implement"}' > "$CLOZ_DIR/meta/01-w.json"
-  for f in a b; do
-    mkdir -p .scratch/$f/issues; printf '# 01\n- [ ] x\n' > .scratch/$f/issues/01-w.md
-    rm -f "$CLOZ_DIR"/{inbox,done}/01-w{,-review}{,.md} # as cloz-spawn archives the previous run's
-    echo "$PWD/.scratch/$f/issues/01-w.md" > "$CLOZ_DIR/tickets/01-w"
-    p=$("$R/scripts/wt.sh" new $f 01-w | tail -1); echo $1-$f > "$p/$1-$f.txt"
-    report 01-w DONE; "$R/scripts/finish.sh" 01-w >/dev/null || exit 1
-    git cat-file -e feat/$f:$1-$f.txt 2>/dev/null && exit 1 # not before its review
-    report 01-w-review DONE; "$R/scripts/finish.sh" 01-w-review >/dev/null || exit 1
-  done
-  [ "$(git ls-tree --name-only feat/a)" = $1-a.txt ] && [ "$(git ls-tree --name-only feat/b)" = $1-b.txt ] || exit 1
-  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints order by 1").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null |
-    diff - <(printf '%s|%s|01-w\n' "$PWD" a "$PWD" b)
+
+# graph-engine/06: events, Jira and usage rows. One finish is killed and run again; every send must end up there once.
+# $1 = direct | approved | rejected | dead: leaves the ticket one finish short of its end, that finish's arguments in $last
+sending() {
+  W=$T/send-$1-$2; fixture "$([ $1 = direct ] && echo tidy || echo implement)"
+  echo "{\"id\":\"01-w\",\"profile\":\"$([ $1 = direct ] && echo tidy || echo implement)\",\"skill\":\"cloz-implement\"}" > "$CLOZ_DIR/meta/01-w.json"
+  export CLOZ_JIRA_PROJECT=P CLOZ_EVENTS=$W/events CLOZ_USAGE_LOG=$W/usage CLOZ_AUTO_FIX=0
+  printf '#!/bin/sh\necho "$*" >> "%s/jira.log"\n' "$W" > "$W/bin/jira"; chmod +x "$W/bin/jira"; printf '01-w\tP-1\n' > "$CLOZ_DIR/jira.tsv"
+  last=(01-w)
+  case $1 in
+    approved|rejected) "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; echo '{"id":"01-w-review","profile":"review"}' > "$CLOZ_DIR/meta/01-w-review.json"
+      report 01-w-review "$([ $1 = approved ] && echo DONE || echo FAIL)"; last=(01-w-review) ;;
+    dead) mkdir -p "$CLOZ_DIR/panes"; echo p > "$CLOZ_DIR/panes/01-w"; touch -d '1 hour ago' "$CLOZ_DIR/panes/01-w"; last=(--dead 01-w) ;;
+  esac
+}
+# one line per thing sent. decision.opened is left out: a second decision after a kill is graph-engine/03's
+sends() { { jq -r 'select(.type != "decision.opened") | "event \(.type) \(.id) \(.status // "")"' "$W/events"
+  sed 's/^/jira /' "$W/jira.log"; jq -r '"usage \(.id)"' "$W/usage"; } 2>/dev/null | sort; }
+resend() (
+  sending $1 $2
+  { CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" "${last[@]}" >/dev/null 2>&1; rc=$?; } 2>/dev/null
+  # --dead is only asked for a worker that still has its pane record (crew-inbox)
+  [ $rc = 137 ] && { [ $1 != dead ] || [ -f "$CLOZ_DIR/panes/01-w" ]; } && "$R/scripts/finish.sh" "${last[@]}" >/dev/null 2>&1
+  [ "$2" = 0 ] && sends > "$T/want-$1"
+  diff <(sends) "$T/want-$1" >/dev/null || echo "$1: killed at $2: $(diff <(sends) "$T/want-$1" | grep '^[<>]' | tr '\n' ' ')" >> "$T/resent"
+  [ $rc != 137 ]
 )
-mkdir "$T/noherdr"; printf '#!/bin/sh\nexit 1\n' > "$T/noherdr/herdr"; chmod +x "$T/noherdr/herdr"
-same r1 > "$T/r1.out" 2>&1 & p1=$!; same r2 > "$T/r2.out" 2>&1 & p2=$!
-ok "same ticket name in two repos at once and two features: each merged into its own, one thread each" 'wait $p1; a=$?; wait $p2 && [ $a = 0 ] || { cat "$T"/r?.out; false; }'
+for kase in direct approved rejected dead; do
+  [ $kase = dead ] && MIN=1 # it does fewer than 16 things
+  resend $kase 0
+  ok "$kase: killed at every operation, each event, Jira send and usage row is there once" '[ -s "$T/want-$kase" ] && sweep resend $kase && ! grep "^$kase:" "$T/resent" 2>/dev/null'
+done
+unset MIN
+# The gap: a kill after a send and before it is noted down sends it again. $1 = the send to die on: its command and a word of it.
+# The fake command does the send, then kills the script that runs it and finish. Prints what ended up there twice.
+gap() (
+  sending direct gap-$1; real=$(command -v $1)
+  printf '#!/bin/bash\n%s "$@"; rc=$?\nif [[ " $* " == *"%s"* && ! -e %s/cut ]]; then touch %s/cut; kill -9 $(ps -o ppid= $PPID) $PPID; fi\nexit $rc\n' \
+    "$([ $1 = jira ] && echo "$W/bin/jira.sent" || echo "$real")" "$2" "$W" "$W" > "$W/bin/$1.cut"
+  [ $1 = jira ] && mv "$W/bin/jira" "$W/bin/jira.sent"; mv "$W/bin/$1.cut" "$W/bin/$1"; chmod +x "$W/bin/$1"; hash -r
+  { "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; } 2>/dev/null
+  "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
+  sends | uniq -c | awk '$1 > 1' | tr -s ' '
+)
+ok "gap: a kill between an event and its note repeats that event, once, and nothing else" '[ "$(gap jq worker.completed)" = " 2 event worker.completed 01-w DONE" ]'
+ok "gap: a kill between a Jira send and its note repeats that send, once, and nothing else" '[ "$(gap jira move)" = " 2 jira issue move P-1 In Review --comment cloz: worker DONE" ]'
+jira_down() (
+  sending direct down; printf '#!/bin/sh\nexit 1\n' > "$W/bin/jira"
+  "$R/scripts/finish.sh" 01-w >/dev/null 2>&1 && merged && [ -f "$CLOZ_DIR/done/01-w" ]
+)
+ok "Jira failing does not stop the ticket" jira_down
 exit $fail

@@ -1,6 +1,7 @@
 // cloz-finish (usage in ../finish.sh): everything after a worker reports. Git work (wt.sh), gates and launches stay in their
 // own commands. Rule for errors: whatever cannot be read or run is never taken as approved; it throws or says "not merged".
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -60,7 +61,8 @@ function jira(...args: string[]): void { // jira.sh is a no-op unless configured
 }
 
 /** git work happens in the worker's repo. */
-const wt = (oroot: string, ...args: string[]) => run(script("wt.sh"), args, { cwd: oroot, env: { CLOZ_ORCH_DIR: D } });
+let inGraph = ""; // the ticket whose graph is running: it marks its own thread
+const wt = (oroot: string, ...args: string[]) => run(script("wt.sh"), args, { cwd: oroot, env: { CLOZ_ORCH_DIR: D, CLOZ_IN_GRAPH: inGraph } });
 const isCommit = (s: string) => /^[0-9a-f]{40,}$/.test(s);
 /** `wt commit`: the commit holding the work, or why there is none. */
 function commit(oroot: string, id: string): { sha: string; why: string } {
@@ -577,8 +579,10 @@ async function graphReport(id: string): Promise<void> {
 	// an unreadable worktree record is the steps' to report, not a reason to stop here
 	if (!feature && wtEnv(orig)) try { feature = worktree(orig).feature; } catch { /* next */ }
 	feature ||= featureOf(ticketFiles(oroot, orig)[0] ?? "");
+	const thread = threadOf(oroot, feature, orig);
+	inGraph = orig;
 	const lost = await handle({
-		db: at("langgraph.db"), thread: `${oroot}|${feature}|${orig}`, id,
+		db: at("langgraph.db"), thread, id,
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
 			mergeApproved: (o: string, sha: string, repo: string) => (wtEnv(o) ? mergeReviewed(o, sha, repo) : ""),
@@ -586,16 +590,30 @@ async function graphReport(id: string): Promise<void> {
 			launchReview,
 		},
 	});
-	const asked = at("lost", orig); // the human is asked once
+	const asked = lostMark(thread); // the human is asked once per thread; it holds the report that was lost
+	// an already handled report clears it only when it is the lost one
+	if (lost === null) return cat(asked) === id ? remove(asked) : undefined;
 	if (!lost) return remove(asked);
 	if (!existsSync(asked)) {
 		fileDecision(["--from", id, "--title", `Ticket ${orig} cannot go on`, "--ctx",
-			`${lost}. Report not handled, nothing merged: ${at("inbox", `${id}.md`)}`,
-			"--opt", `restore: put the graph's step back, then run cloz-finish ${id}`,
-			"--opt", `old: run CLOZ_TEST_ENGINE= cloz-finish ${id}`, "--rec", "restore"], D);
-		put(asked, "");
+			`${lost.why}. Report not handled, nothing merged: ${at("inbox", `${id}.md`)}`,
+			...(lost.restorable
+				? ["--opt", `restore: put the graph's step back, then run cloz-finish ${id}`,
+					"--opt", `old: run CLOZ_TEST_ENGINE= cloz-finish ${id}`, "--rec", "restore"]
+				: ["--opt", `old: run CLOZ_TEST_ENGINE= cloz-finish ${id}, the same for every later report of ${orig}`,
+					"--opt", `hand: handle ${orig} yourself; nothing is merged`, "--rec", "old"])], D);
+		put(asked, id);
 	}
-	throw new Exit(`cloz: ${orig} cannot go on: ${lost}. Report not handled, nothing merged (cloz-decide list).`);
+	throw new Exit(`cloz: ${orig} cannot go on: ${lost.why}. Report not handled, nothing merged (cloz-decide list).`);
+}
+const threadOf = (oroot: string, feature: string, orig: string) => `${oroot}|${feature}|${orig}`;
+const lostMark = (thread: string) => at("lost", createHash("sha256").update(thread).digest("hex"));
+/** --closed, from wt.sh drop (every merge and discard ends there). */
+async function closeThread(id: string, feature: string): Promise<void> {
+	const { close } = await import("./graph/flow.mts").catch(missing);
+	const thread = threadOf(rootOf(id), feature, id);
+	await close(at("langgraph.db"), thread);
+	remove(lostMark(thread));
 }
 const graphDir = join(import.meta.dirname, "graph");
 function missing(e: NodeJS.ErrnoException): never {
@@ -634,6 +652,7 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 	if (h && orch && !orch.startsWith(`${h}/`)) delete process.env.CLOZ_ORCH_DIR;
 	if (process.env.CLOZ_DIR !== undefined) process.env.CLOZ_DIR = D;
 	switch (cmd) {
+		case "--closed": return closeThread(arg(argv[0]), arg(argv[1])); // no lock: finish may hold it while wt.sh drop runs
 		case "--orphans": { // crew-inbox, every 5 min
 			let names: string[];
 			try { names = readdirSync(at("review")); } catch { return; }

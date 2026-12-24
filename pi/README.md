@@ -32,7 +32,8 @@ clozpi
 | `rm` of temporary or regenerable targets is not confirmed, also inside compound commands (a single plain `rm` also allows cwd); override with `CLOZ_RM_SAFE` (`:`-separated; absolute = root, else dir name; default in `DEFAULT_RM_SAFE`); `.cache` directly under home always asks. Accepted limits: a project under a `build` dir passes, and it is not a sandbox against deliberate tricks | `lib/safe-rm.ts` |
 | Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`) |
 | `/corte` (you type it; never automatic, not in workers): lists running background tasks once the turn ends, again after each answer and before switching, asks about any not confirmed yet (also if the list cannot be obtained), has the agent write `relevo.md` (≤40 lines) in the project state dir, then continues in a new child session. `read` is refused on the old transcript | `extensions/corte.ts`, `lib/corte.ts` |
-| Palettes as pi themes: `tokyo-night` (new installs, with `terminalTheme: false` so `pi-claude-code-ui` does not force `system`), `catppuccin`, `kanagawa`, `rose-pine`. Pick in `/settings`; existing settings are not rewritten (set both keys yourself) | `themes/`, `config/settings.default.json` |
+| Palettes as pi themes: `tokyo-night` (new installs, with `terminalTheme: false` so `pi-claude-code-ui` does not force `system`), `catppuccin`, `kanagawa`, `rose-pine`. Existing settings are not rewritten until you pick in `/customize` | `themes/`, `config/settings.default.json` |
+| `/customize`: palette panel. Arrows or `j`/`k` preview, `Enter` applies, `Esc` leaves everything as it was. `Enter` saves `theme` and `terminalTheme: false` in pi's user settings and changes only `name` in herdr's `[theme]` (`HERDR_CONFIG_PATH`, else `~/.config/herdr/config.toml`), then `herdr server reload-config`. No config or no `name`, or a failed reload (old name put back): pi changes, herdr does not, and a notice says so | `extensions/customize.ts`, `lib/customize.ts` |
 | Sent prompts sit on a band in the theme's `searchMatchBg` (the line being typed has none); `system` gets fixed colours, as herdr reports no terminal colours | `extensions/prompt-band.ts`, `lib/band.ts` |
 | `cloz-*` messages show as a status band plus one line; `Ctrl+O` shows the full text (the model always gets it all) | `extensions/report-card.ts`, `lib/report-card.ts` |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
@@ -68,5 +69,6 @@ The topbar pin depends on pi internals and only activates on audited versions. O
 
 ## Not verified live
 
+The `/customize` look in a real terminal and a real herdr reload from it.
 Mouse clicks and wheel with the pinned topbar, resizing the window, switching between fullscreen and regular mode in one session,
 and whether the `Alt+U` panel covers the topbar.

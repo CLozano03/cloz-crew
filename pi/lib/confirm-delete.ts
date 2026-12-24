@@ -1,10 +1,11 @@
 // The destructive-command confirmation: what is shown (worked out by code), why (written by Haiku) and the dialog.
 // Every piece of command or model text is cleaned and indented, so it cannot fake a line of the dialog.
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { matchesKey, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { frame } from "./frame.ts";
 import { recognizeDestructiveCommands, tokenize } from "./vendor/gentle-pi/destructive-command-guard.ts";
 
 export type Git = (args: string[], cwd: string) => string | undefined;
@@ -47,7 +48,7 @@ export function describeDeletion(command: string, cwd: string, opts: { git?: Git
 	return { parts: destructiveParts(command), targets: (targets ?? [UNKNOWN]).map(clean) };
 }
 
-const UNKNOWN = "no se puede saber: mira el comando completo";
+const UNKNOWN = "no se sabe qué borra: mira el comando entero";
 // One line of plain words: no quotes, expansions, globs, redirections, separators, comments or backslashes.
 const LITERAL = /^[\p{L}\p{M}\p{N}_.,:@%+=~\/ -]+$/u;
 
@@ -176,21 +177,31 @@ export function confirmDialog(command: string, what: Deletion, why: (signal: Abo
 			invalidate() {},
 			dispose: () => abort.abort(),
 			render(width: number): string[] {
-				const shown = (full ? command.split("\n").map(clean) : what.parts).flatMap((l) => wrap("  ", l, width));
-				const known = what.targets.flatMap((t, i) => wrap(i ? "         " : "Borra:   ", t, width));
-				known.push(...wrap("Por qué: ", reason === null ? "preguntando a Haiku…" : reason ?? "no hay explicación", width));
-				if (reason) known.push("         (redactado por Haiku)");
-				// A whole command may be long: what is known goes first, so it is not scrolled away.
-				const body = whole ? [...known, ...shown] : [...shown, ...known];
-				room = Math.max(3, (tui.terminal?.rows ?? 40) - 9);
+				const inner = Math.max(1, width - 4);
+				// "path (what it is)": the path stands out; alone, what it is gets its own line.
+				const targets = what.targets.flatMap((t) => {
+					const [, name, kind] = /^(.*) \(([^()]*)\)$/.exec(t) ?? [, t, ""];
+					const big = wrap("", name!, inner).map((l) => theme.fg("warning", theme.bold(l)));
+					if (!kind) return big;
+					if (what.targets.length > 1) big[big.length - 1] += theme.fg("muted", ` · ${kind}`);
+					return what.targets.length > 1 ? big : [...big, theme.fg("muted", kind)];
+				});
+				const shown = (full ? command.split("\n").map(clean) : what.parts).flatMap((l, i) => wrap(full && i ? "  " : "$ ", l, inner));
+				let why = wrap(reason ? "Motivo (según Haiku): " : "Motivo: ", reason === null ? "…" : reason ?? "no hay explicación", inner);
+				if (!full && why.length > 2) why = [why[0]!, `${why[1]!.slice(0, Math.max(0, inner - 1))}…`];
+				while (why.length < 2) why.push(""); // room kept, so nothing moves when the sentence arrives
+				why = why.map((l) => theme.fg("muted", l));
+				// A whole command may be long: the reason goes first, so it is not scrolled away.
+				const body = [...targets, "", ...(whole ? [...why, ...shown] : [...shown, ...why])];
+				room = Math.max(3, (tui.terminal?.rows ?? 40) - 8);
 				max = Math.max(0, body.length - room);
 				scroll = Math.min(scroll, max);
-				const count = what.parts.length > 1 ? ` (${what.parts.length} partes destructivas)` : "";
-				const lines = [theme.fg("warning", theme.bold(`Confirmar borrado${count}`)), ...body.slice(scroll, scroll + room)];
-				if (max) lines.push(theme.fg("muted", `[re pág/av pág] ${scroll} líneas arriba, ${max - scroll} abajo`));
-				if (keys && !whole) lines.push(theme.fg("muted", `[${keys}] ${full ? "ver comando corto" : "ver comando completo"}`));
-				lines.push(yes ? "  No" : theme.fg("accent", "> No"), yes ? theme.fg("accent", "> Sí") : "  Sí");
-				return lines.flatMap((l) => wrapTextWithAnsi(l, Math.max(1, width)));
+				const button = (label: string, on: boolean) => (on ? theme.fg("accent", theme.bold(`› ${label}`)) : `  ${label}`);
+				const hint = keys && !whole ? theme.fg("dim", `     ${keys} ${full ? "comando corto" : "comando entero"}`) : "";
+				const foot = [`${button("No", !yes)}     ${button("Sí", yes)}${hint}`];
+				if (max) foot.unshift(theme.fg("muted", `re pág/av pág: ${scroll} líneas arriba, ${max - scroll} abajo`));
+				const title = what.parts.length > 1 ? `¿Borrar? (${what.parts.length} partes destructivas)` : "¿Borrar?";
+				return frame(title, [body.slice(scroll, scroll + room), foot], width, (l) => theme.fg("warning", l));
 			},
 			handleInput(data: string) {
 				if (kb.matches(data, "app.tools.expand") && !whole) {
@@ -198,8 +209,8 @@ export function confirmDialog(command: string, what: Deletion, why: (signal: Abo
 					scroll = 0;
 				} else if (kb.matches(data, "tui.select.pageUp")) scroll = Math.max(0, scroll - room);
 				else if (kb.matches(data, "tui.select.pageDown")) scroll = Math.min(max, scroll + room);
-				else if (kb.matches(data, "tui.select.up") || data === "k") yes = false;
-				else if (kb.matches(data, "tui.select.down") || data === "j") yes = true;
+				else if (kb.matches(data, "tui.select.up") || matchesKey(data, "left") || data === "k" || data === "h") yes = false;
+				else if (kb.matches(data, "tui.select.down") || matchesKey(data, "right") || data === "j" || data === "l") yes = true;
 				else if (kb.matches(data, "tui.select.confirm") || data === "\n") return finish(yes);
 				else if (kb.matches(data, "tui.select.cancel")) return finish(false);
 				tui.requestRender();

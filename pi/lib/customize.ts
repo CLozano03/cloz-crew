@@ -3,9 +3,10 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type Component, Input, Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, Input, Key, matchesKey } from "@earendil-works/pi-tui";
 import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { promptBand } from "./band.ts";
+import { fit, frame } from "./frame.ts";
 import { filterList } from "./filter-list.ts";
 import { mergeJson, writeAtomic } from "./json-file.ts";
 
@@ -133,16 +134,11 @@ export class CustomizePanel {
 		const theme = this.theme();
 		const fg = (role: Parameters<Theme["fg"]>[0], text: string) => theme?.fg(role, text) ?? text;
 		const inner = Math.max(0, width - 4);
-		const fit = (s: string, w: number) => {
-			const cut = truncateToWidth(s, w, "…");
-			return cut + " ".repeat(Math.max(0, w - visibleWidth(cut)));
-		};
-		const line = (s: string) => `${fg("border", "│")} ${fit(s, inner)} ${fg("border", "│")}`;
-		const rule = (l: string, title: string, r: string) => fg("border", `${l}${title}${"─".repeat(Math.max(0, width - 2 - title.length))}${r}`);
+		const box = (...sections: string[][]) => frame("Customize", sections, width, (s) => fg("border", s));
 		if (this.guest) {
 			const lines = this.guest.render(inner);
 			while (lines.length < VISIBLE + 4) lines.push("");
-			return [rule("┌", "─ Customize ", "┐"), ...lines.map(line), rule("└", "", "┘")].map((l) => truncateToWidth(l, width, ""));
+			return box(lines);
 		}
 		const current = this.rows[this.cursor]!;
 		const value = ({ choices, get }: Row) => {
@@ -158,17 +154,13 @@ export class CustomizePanel {
 			const left = cat ? (cat === current.category ? fg("accent", `› ${cat}`) : `  ${cat}`) : "";
 			const more = (i === 0 && from > 0) || (i === VISIBLE - 1 && from + VISIBLE < mine.length);
 			const right = !row ? "" : more ? fg("dim", "  …") : `${row === current ? fg("accent", "›") : " "} ${row.choices ? fit(row.label, LABEL) : row.label} ${value(row)}`;
-			return line(`${fit(left, LEFT)} ${fg("border", "│")} ${right}`);
+			return `${fit(left, LEFT)} ${fg("border", "│")} ${right}`;
 		});
-		return [
-			rule("┌", "─ Customize ", "┐"),
-			...body,
-			rule("├", "", "┤"),
-			line(fg("muted", current.hint)),
-			line(`${promptBand(" ❯ tu prompt con su franja", Math.min(inner, 30), theme)}  ${fg("success", "✔ DONE")} · 01-ticket`),
-			line(fg("dim", "↑↓ mover · Tab categoría · ←→ cambiar · Enter · Esc")),
-			rule("└", "", "┘"),
-		].map((l) => truncateToWidth(l, width, ""));
+		return box(body, [
+			fg("muted", current.hint),
+			`${promptBand(" ❯ tu prompt con su franja", Math.min(inner, 30), theme)}  ${fg("success", "✔ DONE")} · 01-ticket`,
+			fg("dim", "↑↓ mover · Tab categoría · ←→ cambiar · Enter · Esc"),
+		]);
 	}
 	invalidate(): void {}
 }

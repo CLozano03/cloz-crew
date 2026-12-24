@@ -33,7 +33,7 @@ clozpi
 | Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`) |
 | `/corte` (you type it; never automatic, not in workers): lists running background tasks once the turn ends, again after each answer and before switching, asks about any not confirmed yet (also if the list cannot be obtained), has the agent write `relevo.md` (≤40 lines) in the project state dir, then continues in a new child session. `read` is refused on the old transcript | `extensions/corte.ts`, `lib/corte.ts` |
 | Palettes as pi themes: `tokyo-night` (new installs, with `terminalTheme: false` so `pi-claude-code-ui` does not force `system`), `catppuccin`, `kanagawa`, `rose-pine`. Pick in `/settings`; existing settings are not rewritten (set both keys yourself) | `themes/`, `config/settings.default.json` |
-| Sent prompts sit on a band in the theme's `selectedBg` (the line being typed has none); `system` gets fixed colours, as herdr reports no terminal colours | `extensions/prompt-band.ts`, `lib/band.ts` |
+| Sent prompts sit on a band in the theme's `searchMatchBg` (the line being typed has none); `system` gets fixed colours, as herdr reports no terminal colours | `extensions/prompt-band.ts`, `lib/band.ts` |
 | `cloz-*` messages show as a status band plus one line; `Ctrl+O` shows the full text (the model always gets it all) | `extensions/report-card.ts`, `lib/report-card.ts` |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
 

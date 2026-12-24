@@ -11,8 +11,9 @@ const THEME = Symbol.for("cloz:prompt-band-theme");
 export default function promptBandExtension(pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		const proto = UserMessageComponent.prototype as any;
-		// the wrapper outlives the session: it reads the latest ctx, so a theme change repaints
-		proto[THEME] = () => ctx.ui.theme;
+		// the wrapper outlives the session and a stale ctx throws: keep `ui`, whose theme getter follows theme changes
+		const { ui } = ctx;
+		proto[THEME] = () => ui.theme;
 		if (proto[WRAPPED]) return;
 		const render = proto.render;
 		proto.render = function (width: number) {

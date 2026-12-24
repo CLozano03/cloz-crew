@@ -23,12 +23,21 @@ test("the package ships the themes, and pi loads each one", () => {
 test("band: visible but soft on the background, text at 4.5:1 or more", () => {
 	for (const n of NAMES) {
 		const t = json(n);
-		const bg = hex(t, t.export.pageBg), band = hex(t, t.colors.selectedBg), text = hex(t, t.colors.userMessageText);
+		const bg = hex(t, t.export.pageBg), band = hex(t, t.colors.searchMatchBg), text = hex(t, t.colors.userMessageText);
 		assert.ok(contrast(band, bg) >= 1.5 && contrast(band, bg) <= 3, `${n} band ${contrast(band, bg)}`);
 		assert.ok(contrast(text, band) >= 4.5, `${n} text ${contrast(text, band)}`);
 	}
 	const t = json("tokyo-night");
-	assert.deepEqual([hex(t, t.colors.selectedBg), hex(t, t.export.pageBg)], ["#414868", "#1a1b26"]);
+	assert.deepEqual([hex(t, t.colors.searchMatchBg), hex(t, t.export.pageBg)], ["#414868", "#1a1b26"]);
+});
+
+test("selection bar: text in every colour stays readable on selectedBg", () => {
+	for (const n of NAMES) {
+		const t = json(n);
+		const on = (k: string) => contrast(hex(t, t.colors[k]), hex(t, t.colors.selectedBg));
+		for (const k of ["muted", "accent", "error", "warning", "success"]) assert.ok(on(k) >= 4.4, `${n} ${k} ${on(k)}`);
+		assert.ok(on("dim") >= 2.8, `${n} dim ${on("dim")}`);
+	}
 });
 
 test("band and cards use the active theme; only system falls back to fixed colours", () => {

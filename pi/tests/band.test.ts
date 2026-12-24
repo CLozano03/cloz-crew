@@ -1,3 +1,5 @@
+import { UserMessageComponent } from "@earendil-works/pi-coding-agent";
+import promptBandExtension from "../extensions/prompt-band.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { visibleWidth } from "@earendil-works/pi-tui";
@@ -20,4 +22,20 @@ test("editor: the line being typed has no band, the arrow is accented", () => {
 	const out = framePrompt(["──", "one", "two", "──", "menu"], 20, { border: (s) => s, fg: (r, t) => `<${r}>${t}`, autocompleteHeight: 1 });
 	assert.ok(out.every((l) => !l.includes(BAND)));
 	assert.ok(out[1]!.startsWith("<accent>› one"));
+});
+
+test("a sent prompt still renders once its session's ctx is stale (/reload, /new)", () => {
+	const proto = UserMessageComponent.prototype as any;
+	proto.render = () => ["hola"];
+	let stale = false;
+	const ui = { theme: undefined };
+	const ctx = {
+		get ui() {
+			if (stale) throw new Error("extension ctx is stale");
+			return ui;
+		},
+	};
+	promptBandExtension({ on: (_e: string, handler: Function) => handler({}, ctx) } as any);
+	stale = true;
+	assert.match(proto.render(10)[0], /hola/);
 });

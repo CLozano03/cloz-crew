@@ -31,7 +31,7 @@
     "dim": "dim",
     "text": "text",
     "thinkingText": "muted",
-    "selectedBg": "band",
+    "selectedBg": "surface",
     "scrollbarTrack": "surface",
     "scrollbarThumb": "dim",
     "searchMatchBg": "band",

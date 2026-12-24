@@ -6,9 +6,9 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-export interface Message { role?: string; content?: any }
-// unsure: that many runs, all included. stale: it started before the id's last spawn, so it is an earlier run.
-export interface Session { path: string; own: boolean; messages: Message[]; unsure?: number; stale?: boolean }
+interface Message { role?: string; content?: any }
+// stale: it started before the id's last spawn, so it is an earlier run.
+export interface Session { path: string; own: boolean; stale?: boolean }
 
 const textOf = (content: any): string => (Array.isArray(content) ? content.map((c) => c?.text ?? "").join("") : String(content ?? ""));
 
@@ -38,7 +38,7 @@ export function findWorkerSession(id: string): Session | undefined {
 		const text = first?.role === "user" ? textOf(first.content) : "";
 		if (!text.startsWith("<skill") || !text.includes(inbox)) continue;
 		const stamp = /^\d{4}-\d\d-\d\dT[\d-]+Z/.exec(basename(path))?.[0] ?? ""; // pi names a session by its start time
-		runs.push({ path, stamp, own: text.includes(own), messages: lines.map(messageOf).filter((m) => m !== undefined) });
+		runs.push({ path, stamp, own: text.includes(own) });
 	}
 	if (runs.some((r) => r.own)) runs = runs.filter((r) => r.own);
 	if (runs.every((r) => r.stamp)) {
@@ -47,6 +47,6 @@ export function findWorkerSession(id: string): Session | undefined {
 	}
 	// grep: 1 = no match, anything higher = it could not search
 	if (found.status !== 0 && found.status !== 1) throw new Error(`cannot search ${dir} for the worker session: ${found.stderr ?? found.error}`);
-	if (runs.length > 1) return { path: runs[0].path, own: runs[0].own, messages: runs.flatMap((r) => r.messages), unsure: runs.length };
-	return runs[0] && { ...runs[0], stale: startedBefore(runs[0].stamp, id) };
+	// runs that cannot be ordered: the first one, never called stale
+	return runs[0] && { ...runs[0], stale: runs.length === 1 && startedBefore(runs[0].stamp, id) };
 }

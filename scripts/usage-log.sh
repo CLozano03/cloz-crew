@@ -23,7 +23,7 @@ case "$cmd" in
     grep -q "\"id\":\"$id\".*\"end\"" "$LOG" 2>/dev/null && exit 0 # already recorded
     tok='{"calls":null,"input":null,"output":null,"cache_read":null,"cache_write":null,"cost_usd":null,"model":null}'
     if [ "$(jq -r .kind "$m")" = pi ]; then
-      # which session is this run's is decided once, in lib/session.mts (the policy check reads the same one)
+      # which session is this run's is decided once, in lib/session.mts
       f=$(CLOZ_DIR=$CLOZ_DIR node "$(dirname "$(readlink -f "$0")")/lib/run-ts.mjs" session-path.mts "$id" 2>/dev/null) || f=""
       [ -z "$f" ] || tok=$(jq -s -c '[.[]|select(.message.role=="assistant" and .message.usage)] as $a
         | {calls:($a|length), input:($a|map(.message.usage.input//0)|add), output:($a|map(.message.usage.output//0)|add),

@@ -21,4 +21,12 @@ fin 04-e; ok "second run on an unchanged report prints nothing" '[ -z "$out" ]'
 printf '#!/bin/sh\nsleep 5 >/dev/null 2>&1 &\n' > "$T/lingers"; chmod +x "$T/lingers"
 tk 05-f; p=$("$S/wt.sh" new f 05-f); echo f > "$p/f.txt"; rep 05-f DONE; CLOZ_SPAWN_CMD=$T/lingers fin 05-f
 ok "what keeps running does not hold the task lock" 'flock -n "$CLOZ_DIR/locks/05-f" true'
+export PI_CODING_AGENT_DIR=$T/pi CLOZ_USAGE_LOG=$T/usage.jsonl; mkdir -p "$T/pi/sessions" "$CLOZ_DIR/meta"
+: > "$T/pi/sessions/locked.jsonl"; chmod 000 "$T/pi/sessions/locked.jsonl"
+echo '{"id":"06-g","kind":"pi","started":1}' > "$CLOZ_DIR/meta/06-g.json"; tk 06-g; rep 06-g FAIL; fin 06-g
+ok "unreadable worker session: the usage row has empty token counts" 'jq -e ".id==\"06-g\" and .tokens.calls==null and .tokens.input==null" "$T/usage.jsonl" >/dev/null'
+
+feature_g; printf '#!/bin/sh\nsleep 30 &\n' > "$T/holds"; chmod +x "$T/holds"
+tk 07-h; fixable 07-h; gwork 07-h; rep 07-h-review FAIL; SECONDS=0; CLOZ_SPAWN_CMD=$T/holds fin 07-h-review
+ok "a fix spawner whose child holds its output does not keep finish waiting" '[ $SECONDS -lt 15 ] && grep -q "AUTO FIX: launched" <<<"$out"'
 exit $fail

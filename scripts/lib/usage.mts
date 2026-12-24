@@ -41,6 +41,7 @@ export function record(id: string, clozDir: string): void {
 		try {
 			const session = findWorkerSession(id);
 			if (session?.own && !session.stale) tok = tokens(session.path);
+		} catch { /* unreadable session: the row keeps empty counts */
 		} finally {
 			if (before === undefined) delete process.env.CLOZ_DIR; else process.env.CLOZ_DIR = before;
 		}

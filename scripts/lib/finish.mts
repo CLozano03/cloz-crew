@@ -51,8 +51,8 @@ function run(command: string, args: string[], { cwd = "", env = {} }: { cwd?: st
 	return { out: r.stdout.replace(/\n+$/, ""), status: statusOf(r) };
 }
 /** A command whose output nobody reads. */
-const quiet = (command: string, args: string[], env: Record<string, string> = {}) =>
-	statusOf(spawnSync(command, args, { stdio: "ignore", env: { ...process.env, ...env } }));
+const quiet = (command: string, args: string[], env: Record<string, string> = {}, cwd = "") =>
+	statusOf(spawnSync(command, args, { stdio: "ignore", env: { ...process.env, ...env }, cwd: cwd || undefined }));
 
 const emit = (...args: string[]) => { spawnSync(script("emit.sh"), args, { stdio: ["ignore", "ignore", "inherit"] }); };
 function jira(...args: string[]): void { // jira.sh is a no-op unless configured: do not start it just to learn that
@@ -374,7 +374,8 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 		const hadWt = isFile(at("wt", `${fid}.env`));
 		// unmerged work: the fix's worktree is cut from its branch (wt.sh new reads fixof/, also when queued)
 		if (inReview(orig)) put(at("fixof", fid), `${orig}\n`);
-		const rc = run(spawner(), [profile, skill, fid, fix], { cwd: oroot, env: { CLOZ_ORCH_DIR: D } }).status;
+		// no pipe: a child the spawner leaves running would hold it, and our locks with it
+		const rc = quiet(spawner(), [profile, skill, fid, fix], { CLOZ_ORCH_DIR: D }, oroot);
 		if (rc === 0 || rc === 4) {
 			appendFileSync(claim, rc === 0 ? "launched\n" : "queued\n");
 			say(rc === 0 ? `AUTO FIX: launched ${fid} (${profile}) for the failed review of ${orig}; do not start your own fix.`

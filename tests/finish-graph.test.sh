@@ -3,6 +3,8 @@
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
+# the caller's cloz state is never reached, not even by a line that runs before fixture
+export HOME=$T CLOZ_HOME=$T/home CLOZ_DIR=$T/home/state CLOZ_ORCH_DIR=$T/home/state
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 for t in finish finish-errors review-merge-commit review-merge-gate review-merge-names autofix autofix-once review-merge-fix; do
   ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
@@ -262,6 +264,25 @@ left() { ls "$CLOZ_DIR"/wt/*.env "$CLOZ_DIR"/review/* 2>/dev/null; }
 # graph-engine/04: the same for the ticket a fix carries
 (W=$T/fixpending; fixing; fixed_up DONE; sleep 1.1; report 01-w FAIL; "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1; ! merged); rc=$?
 ok "a FAIL not handled yet of the fixed ticket keeps the approved fix out" '[ $rc = 0 ]'
+# graph-engine/15: a passing DONE not handled yet of the fixed ticket, with no new work: the approval merges both
+(W=$T/fixsame; fixing; fixed_up DONE; sleep 1.1; report 01-w DONE; "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1; merged && [ -z "$(left)" ]); rc=$?
+ok "a DONE not handled yet of the fixed ticket, same work, does not drop the fix's approval" '[ $rc = 0 ]'
+# graph-engine/15: the same for an accept
+(W=$T/fixacc; fixing; fixed_up FAIL; "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1; d=$(ls "$W/home/decisions" | grep '\.md$')
+ sleep 1.1; report 01-w FAIL; "$R/scripts/decide.sh" answer "${d%.md}" accept > "$W/answer" 2>&1; grep -q "NOT MERGED" "$W/answer" && ! merged); rc=$?
+ok "a FAIL not handled yet of the fixed ticket refuses accepting its fix" '[ $rc = 0 ]'
+# graph-engine/15: the world changes after the review was judged and before the merge. $1 = name, $2 = what happens in between
+between() (
+  W=$T/between-$1; fixture implement; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
+  mkdir "$W/copy"; cp -r "$R/rules" "$R/profiles" "$W/copy/"; (cd "$R" && tar c --exclude=node_modules scripts) | tar x -C "$W/copy"
+  ln -s "$R/scripts/lib/graph/node_modules" "$W/copy/scripts/lib/graph/node_modules"
+  sed -i 's|steps.mergeApproved(s.id, s))|(process.getBuiltinModule("node:child_process").execSync(process.env.BETWEEN!), steps.mergeApproved(s.id, s)))|' "$W/copy/scripts/lib/graph/flow.mts"
+  sleep 1.1; report 01-w-review DONE; wt=$(. "$CLOZ_DIR/wt/01-w.env"; echo "$path")
+  BETWEEN="W='$W'; cd '$wt' && $2 && touch '$W/ran'" "$W/copy/scripts/finish.sh" 01-w-review >/dev/null 2>&1
+  [ -e "$W/ran" ] && ! merged
+)
+ok "a FAIL arriving just before the merge keeps the work out" 'between report "printf \"STATUS: FAIL\n\" > \"\$W/home/state/inbox/01-w.md\""'
+ok "a commit landing just before the merge keeps the work out" 'between commit "echo n > n.txt && git add n.txt && git commit -qm n"'
 # $1 = accept | approve, $2 = the operation the merging finish is killed before
 fixcut() (
   W=$T/fix-$1-$2; fixing

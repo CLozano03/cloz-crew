@@ -135,7 +135,8 @@ export async function explain(ctx: any, command: string, signal: AbortSignal, ti
 		const stop = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
 		const content = `<conversation>\n${talk}\n</conversation>\n<command>\n${command.slice(0, 4000)}\n</command>`;
 		const answer: any = await Promise.race([
-			ctx.modelRegistry.complete(model, { systemPrompt: SYSTEM, messages: [{ role: "user", content, timestamp: Date.now() }] }, { signal: stop, maxTokens: 200, cacheRetention: "none" }),
+			// Without `reasoning` it does not think: thinking used up all the tokens and no sentence was left.
+			ctx.modelRegistry.streamSimple(model, { systemPrompt: SYSTEM, messages: [{ role: "user", content, timestamp: Date.now() }] }, { signal: stop, maxTokens: 200, cacheRetention: "none" }).result(),
 			new Promise((_, reject) => {
 				if (stop.aborted) reject(stop.reason);
 				stop.addEventListener("abort", () => reject(stop.reason), { once: true });

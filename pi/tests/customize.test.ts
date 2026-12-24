@@ -81,7 +81,7 @@ async function run(keys: string[], settings: string, editor = true) {
 		registerCommand: (_n: string, c: any) => (handler = c.handler),
 		getThinkingLevel: () => "low",
 		setModel: async (m: any) => (sent.push(`model ${m.id}`), true),
-		getCommands: () => [{ name: "usage", description: "Show usage", source: "extension" }, { name: "customize", source: "extension" }, { name: "skill:x", source: "skill" }],
+		getCommands: () => [{ name: "corte", source: "extension" }, { name: "usage", source: "extension" }, { name: "customize", source: "extension" }, { name: "skill:x", source: "skill" }],
 		events: { emit: (_n: string, e: any) => { if (editor) { e.sent = true; sent.push(e.text); } } },
 	} as any);
 	const ui = {
@@ -96,7 +96,7 @@ async function run(keys: string[], settings: string, editor = true) {
 			void (async () => { for (const k of keys) { panel.handleInput(k); await new Promise((r) => setTimeout(r, 1)); frames.push(panel.render(60)); } })();
 		}),
 	};
-	await handler("", { mode: "tui", ui, model: MODELS[0], scopedModels: [], modelRegistry: { getAvailable: () => MODELS } });
+	await handler("", { mode: "tui", ui, sessionManager: { getBranch: () => [] }, model: MODELS[0], scopedModels: [], modelRegistry: { getAvailable: () => MODELS } });
 	await new Promise((r) => setTimeout(r, 5));
 	const pref = existsSync(process.env.CLOZ_PI_PREFS) ? JSON.parse(readFileSync(process.env.CLOZ_PI_PREFS, "utf8")) : undefined;
 	return { sent, pref, set, notices, frames, saved: readFileSync(join(dir, "settings.json"), "utf8"), files: readdirSync(dir) };
@@ -161,11 +161,11 @@ test("prefs: the environment beats the file; wrong types and broken files give d
 });
 
 test("/customize: rows open pi's menus, or type the command when no editor takes it; commands are typed", async () => {
-	assert.deepEqual((await run([TAB, DOWN, DOWN, ENTER], SETTINGS)).sent, ["/scoped-models"]);
+	assert.deepEqual((await run([TAB, DOWN, DOWN, DOWN, ENTER], SETTINGS)).sent, ["/scoped-models"]);
 	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS)).sent, ["/settings"]);
 	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS, false)).sent, ["typed /settings"]);
 	const r = await run([TAB, TAB, TAB, TAB, ENTER], SETTINGS);
-	assert.deepEqual(r.sent, ["typed /usage "]);
+	assert.deepEqual(r.sent, ["typed /corte "]);
 	assert.ok(!plain(r.frames.at(-1)!).includes("/skill:x"));
 });
 
@@ -183,20 +183,43 @@ test("/customize: model and profiles are picked inside the panel; Esc goes back 
 	assert.match(plain(m.frames[2]!), /Customize[^]*Modelo de esta sesión[^]*→ a\/opus/);
 	assert.match(plain(m.frames[7]!), /› Modelo/);
 	const p = await run([TAB, TAB, ENTER, ENTER, ESC, ESC, ESC], SETTINGS);
-	assert.match(plain(p.frames[3]!), /Customize[^]*Worker profiles[^]*\[(repo|user)\]/);
-	assert.match(plain(p.frames[4]!), /Edit/);
-	assert.match(plain(p.frames[5]!), /Worker profiles/);
+	assert.match(plain(p.frames[2]!), /docs +claude-sonnet-5-6[^]*explore[^]*› Workers/);
+	assert.match(plain(p.frames[3]!), /Edit docs[^]*→ DESCRIPTION/);
+	assert.match(plain(p.frames[4]!), /DESCRIPTION: Short description[^]*rites or updates/);
+	assert.match(plain(p.frames[5]!), /Edit docs/);
 	assert.match(plain(p.frames[6]!), /› Workers/);
 	for (const f of p.frames) for (const line of f) assert.equal(visibleWidth(line), 60);
 });
 
 test("panel text field: starts with the value, Enter gives the edited text, Esc gives nothing", async () => {
-	const panel = new CustomizePanel([], () => undefined, () => {});
+	const panel = new CustomizePanel(() => [], () => undefined, () => {});
 	const ui = panel.dialogs({ theme: theme("tokyo-night"), notify() {} } as any, { requestRender() {} }, {});
-	const edited = ui.input("DESCRIPTION", "docs");
+	const edited = ui.input("DESCRIPTION", "", { value: "docs" });
 	for (const k of [" ", "X", ENTER]) panel.handleInput(k);
 	assert.equal(await edited, "docs X");
 	const left = ui.input("DESCRIPTION", "docs");
 	panel.handleInput(ESC);
 	assert.equal(await left, undefined);
+});
+
+test("panel lends its window: what a command opens is drawn inside, stacked, and ui is given back", async () => {
+	const panel = new CustomizePanel(() => [], () => undefined, () => {});
+	const original = () => assert.fail("opened outside");
+	const ui: any = { theme: theme("tokyo-night"), notify() {}, custom: original, select: original, input: original, confirm: original };
+	const keys = { matches: () => false }, abort = new AbortController();
+	const got: unknown[] = [];
+	const giveBack = panel.lend(ui, { requestRender() {} }, keys);
+	const first = ui.custom(async (_t: any, _th: any, _k: any, done: any) => ({ render: () => ["FIRST"], handleInput: done }));
+	await Promise.resolve();
+	const second = ui.select("SECOND", ["a"], { signal: abort.signal });
+	assert.match(plain(panel.render(60)), /SECOND/);
+	abort.abort();
+	got.push(await second);
+	assert.match(plain(panel.render(60)), /FIRST/);
+	panel.handleInput("x");
+	got.push(await first);
+	giveBack();
+	assert.deepEqual(got, [undefined, "x"]);
+	assert.equal(ui.custom, original);
+	assert.equal(ui.select, original);
 });

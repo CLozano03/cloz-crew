@@ -62,7 +62,7 @@ export interface Row {
 	get?: () => unknown;
 	/** Left / right: applies (or previews) the value. */
 	set?: (value: any) => void;
-	/** Enter: runs it; `close` shuts the panel first. */
+	/** Enter: runs it, then the rows are read again; `close` shuts the panel first. */
 	run?: () => unknown;
 	close?: boolean;
 }
@@ -72,35 +72,70 @@ const LEFT = 10, LABEL = 17, VISIBLE = 9;
 /** Overlay: up/down or j/k move, Tab jumps to the next category, left/right or h/l change the value, Enter runs, Esc closes. */
 export class CustomizePanel {
 	private cursor = 0;
+	private source: () => Row[];
 	private rows: Row[];
 	private categories: string[];
 	private theme: () => Theme | undefined;
 	private done: (after?: () => unknown) => void;
-	private guest?: Component;
-	constructor(rows: Row[], theme: () => Theme | undefined, done: (after?: () => unknown) => void) {
-		this.rows = rows; this.theme = theme; this.done = done;
-		this.categories = [...new Set(rows.map((r) => r.category))];
+	private guests: Component[] = []; // the last one is in front
+	constructor(source: () => Row[], theme: () => Theme | undefined, done: (after?: () => unknown) => void) {
+		this.source = source; this.rows = source(); this.theme = theme; this.done = done;
+		this.categories = [...new Set(this.rows.map((r) => r.category))];
 	}
 	/** `ui` dialogs drawn inside this panel, so a flow written for `ctx.ui` runs here unchanged. */
 	dialogs(ui: ExtensionUIContext, tui: any, kb: any) {
-		const custom = <T>(factory: (tui: any, theme: Theme, kb: any, done: (value: T) => void) => any) => new Promise<T>((resolve) => {
-			this.guest = factory(tui, ui.theme, kb, (value) => { this.guest = undefined; resolve(value); tui.requestRender(); });
-			tui.requestRender();
+		type Options = { signal?: AbortSignal; start?: string; value?: string };
+		const custom = <T>(factory: (tui: any, theme: Theme, kb: any, done: (value: T) => void) => any, options?: Options) => new Promise<T>((resolve, reject) => {
+			let guest: any, closed = false;
+			const done = (value: T) => {
+				if (closed) return;
+				closed = true;
+				this.guests = this.guests.filter((g) => g !== guest);
+				if (!this.guests.length) this.refresh();
+				guest?.dispose?.();
+				resolve(value);
+				tui.requestRender();
+			};
+			options?.signal?.addEventListener("abort", () => done(undefined as T), { once: true });
+			const show = (made: any) => {
+				guest = made;
+				if (closed) return guest.dispose?.();
+				if ("focused" in guest) guest.focused = true;
+				this.guests.push(guest);
+				tui.requestRender();
+			};
+			const made = factory(tui, ui.theme, kb, done);
+			if (typeof made?.then === "function") made.then(show, reject);
+			else show(made);
 		});
-		const select = (title: string, options: string[], start?: string) =>
-			custom<string | undefined>((_t, theme, keys, done) => filterList(title, options, theme, keys, done, { visible: VISIBLE, start }));
-		/** Starts with `value`, so Enter keeps it. */
-		const input = (title: string, value = "") => custom<string | undefined>((_t, theme, _k, done) => {
+		const select = (title: string, choices: string[], options?: Options) =>
+			custom<string | undefined>((_t, theme, keys, done) => filterList(title, choices, theme, keys, done, { visible: VISIBLE, start: options?.start }), options);
+		/** `options.value` is the text to edit; the placeholder only shows. */
+		const input = (title: string, placeholder = "", options?: Options) => custom<string | undefined>((_t, theme, _k, done) => {
 			const field = new Input();
 			field.focused = true;
-			field.setValue(value);
+			field.setValue(options?.value ?? "");
 			field.handleInput("\x05"); // Ctrl+E: cursor at the end
 			field.onSubmit = done;
 			field.onEscape = () => done(undefined);
-			return { render: (w: number) => [theme.fg("accent", title), "", ...field.render(w)], handleInput: (d: string) => field.handleInput(d), invalidate() {} };
-		});
-		const confirm = async (title: string, message: string) => (await select(`${title}: ${message}`, ["No", "Sí"])) === "Sí";
+			return { render: (w: number) => [theme.fg("accent", title), theme.fg("dim", placeholder), ...field.render(w)], handleInput: (d: string) => field.handleInput(d), invalidate() {} };
+		}, options);
+		const confirm = async (title: string, message: string, options?: Options) => (await select(`${title}: ${message}`, ["No", "Sí"], options)) === "Sí";
 		return { custom, select, input, confirm, notify: ui.notify.bind(ui) };
+	}
+	/** From now on, whatever any extension opens through `ui` (one object, shared by all) is drawn in this panel. Returns the undo. */
+	lend(ui: ExtensionUIContext, tui: any, kb: any): () => void {
+		const { custom, select, input, confirm } = this.dialogs(ui, tui, kb);
+		const own = Object.getOwnPropertyDescriptors(ui);
+		const lent: any = { custom, select, input, confirm };
+		for (const key of Object.keys(lent)) Object.defineProperty(ui, key, { value: lent[key], configurable: true, writable: true });
+		return () => {
+			for (const key of Object.keys(lent)) if (own[key]) Object.defineProperty(ui, key, own[key]!); else delete (ui as any)[key];
+		};
+	}
+	private refresh() {
+		this.rows = this.source();
+		this.cursor = Math.min(this.cursor, this.rows.length - 1);
 	}
 	private jump(step: number) {
 		const n = this.categories.length;
@@ -114,7 +149,8 @@ export class CustomizePanel {
 		set!(choices[at < 0 ? 0 : (at + step + choices.length) % choices.length]!.value);
 	}
 	handleInput(data: string): void {
-		if (this.guest) return this.guest.handleInput?.(data);
+		const guest = this.guests.at(-1);
+		if (guest) return void guest.handleInput?.(data);
 		const is = (key: Parameters<typeof matchesKey>[1], letter?: string) => matchesKey(data, key) || data === letter;
 		const n = this.rows.length, row = this.rows[this.cursor]!;
 		if (is(Key.up, "k")) this.cursor = (this.cursor + n - 1) % n;
@@ -127,7 +163,7 @@ export class CustomizePanel {
 		else if (is(Key.enter)) {
 			if (!row.run) this.change(1);
 			else if (row.close) this.done(row.run);
-			else row.run();
+			else void Promise.resolve(row.run()).then(() => this.refresh());
 		}
 	}
 	render(width: number): string[] {
@@ -135,8 +171,9 @@ export class CustomizePanel {
 		const fg = (role: Parameters<Theme["fg"]>[0], text: string) => theme?.fg(role, text) ?? text;
 		const inner = Math.max(0, width - 4);
 		const box = (...sections: string[][]) => frame("Customize", sections, width, (s) => fg("border", s));
-		if (this.guest) {
-			const lines = this.guest.render(inner);
+		const guest = this.guests.at(-1);
+		if (guest) {
+			const lines = [...guest.render(inner)];
 			while (lines.length < VISIBLE + 4) lines.push("");
 			return box(lines);
 		}

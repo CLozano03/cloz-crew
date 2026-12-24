@@ -136,7 +136,7 @@ test("dialog: hostile command text cannot add lines or control codes; long comma
 });
 
 function ctxWith(complete: (...a: any[]) => Promise<any>, models = [{ id: "claude-haiku-9", provider: "anthropic" }]) {
-	return { model: { provider: "anthropic" }, modelRegistry: { getAvailable: () => models, complete }, sessionManager: { getBranch: () => [{ type: "message", message: { role: "user", content: "limpia la caché" } }] } };
+	return { model: { provider: "anthropic" }, modelRegistry: { getAvailable: () => models, streamSimple: (_m: any, _c: any, o: any) => (assert.equal(o.reasoning, undefined, "thinking eats the 200 tokens"), { result: complete }) }, sessionManager: { getBranch: () => [{ type: "message", message: { role: "user", content: "limpia la caché" } }] } };
 }
 const reply = (text: string) => async () => ({ stopReason: "stop", content: [{ type: "text", text }] });
 const ask = (ctx: any, ms?: number) => explain(ctx, "rm -rf cache", new AbortController().signal, ms);
@@ -144,7 +144,7 @@ const ask = (ctx: any, ms?: number) => explain(ctx, "rm -rf cache", new AbortCon
 test("dialog: a long command shown whole starts with what is known and scrolls to its end", () => {
 	const o = open(`echo 'a'\n${"echo x\n".repeat(60)}rm -rf cache`, async () => undefined, 20);
 	assert.match(o.text(), /no se sabe qué borra[^]*Motivo:[^]*\$ echo 'a'/);
-	assert.doesNotMatch(o.text(), /comando corto|comando entero/);
+	assert.doesNotMatch(o.text(), /alt\+e comando/);
 	assert.ok(o.d.render(80).length <= 20);
 	for (let i = 0; i < 20; i++) o.d.handleInput("tui.select.pageDown"), o.d.render(80);
 	assert.match(o.text(), /rm -rf cache/);

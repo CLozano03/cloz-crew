@@ -137,6 +137,17 @@ function version(id: string): string {
 }
 const mtime = (path: string) => String(Math.floor(statSync(path).mtimeMs / 1000));
 
+/** A report written and not handled yet: nobody has judged what it says. */
+const pending = (id: string) => isFile(at("inbox", `${id}.md`)) && cat(at("done", id)) !== mtime(at("inbox", `${id}.md`));
+/** Graph engine: the ticket this fix carries has a report not handled yet that is not a passing DONE. A passing one is no
+ * reason to wait: outdated() sees whether it brought work the fix does not carry. */
+const fixedFailing = (id: string) => {
+	const o = fixed(id);
+	if (process.env.CLOZ_TEST_ENGINE !== "graph" || o === null || !pending(o)) return false;
+	const v = verdict(cat(at("inbox", `${o}.md`)));
+	return v.st !== "DONE" || v.why !== "";
+};
+
 const unmerged = "Not merged (answering accept merges it)";
 
 /** False, and says why, when it could not be filed. */
@@ -313,7 +324,7 @@ function accept(id: string, sha: string, reportVersion: string): void {
 const free = (id: string, sha: string) => !pane(id) && !held(id) && headOf(id) === sha;
 /** The work an accept was about is still all there is. */
 const acceptable = (id: string, sha: string, reportVersion: string, oroot: string, tip = commit(oroot, id).sha) =>
-	free(id, sha) && tip === sha && version(id) === reportVersion && !outdated(id, sha, oroot);
+	free(id, sha) && tip === sha && version(id) === reportVersion && !fixedFailing(id) && !outdated(id, sha, oroot);
 const refusal = (id: string, sha: string, reportVersion: string) => at("refused", `${id}@${sha}@${reportVersion}`);
 
 /** Graph engine, from --orphans: the human answered accept and finish was killed before merging. Silent unless it still applies;
@@ -345,11 +356,6 @@ function sweepMerged(id: string): void {
 	if (wt(oroot, "drop", id).status === 0) say(`MERGED: ${id} (left over from a killed merge).`);
 }
 
-/** A report no finish has marked handled. */
-function pending(id: string): boolean {
-	const report = at("inbox", `${id}.md`);
-	return isFile(report) && cat(at("done", id)) !== mtime(report);
-}
 /** A worker's (the inbox also holds what others write there). */
 const spawned = (id: string) => pane(id) || isFile(at("orchs", id));
 /** Spawned outside herdr: the session that claimed it, as crew-inbox.ts names the claim. "" = none. */
@@ -363,9 +369,7 @@ function claimedBy(id: string): string {
 function orphan(id: string): void {
 	if (!inReview(id) || !isFile(at("wt", `${id}.env`)) || record(id)[1]) return;
 	if (pane(id) || pane(`${id}-review`) || queued(id).length) return;
-	for (const i of [id, `${id}-review`]) { // a report not handled yet: its own finish comes
-		if (pending(i)) return;
-	}
+	if (pending(id) || pending(`${id}-review`)) return; // a report not handled yet: its own finish comes
 	// a FAIL/BLOCKED verdict on this very commit was already asked about, or its automatic fix is under way
 	if (/^STATUS: *(FAIL|BLOCKED)/m.test(cat(at("inbox", `${id}-review.md`))) && reviewing(id) === headOf(id)) return;
 	const oroot = rootOf(id);
@@ -480,19 +484,23 @@ function unhandled(id: string): string {
 	return cat(at("done", id)) === ver ? "" : ver;
 }
 
+/** Report gate: STATUS must be DONE|FAIL|BLOCKED; DONE needs an evidence line with content. Else BLOCKED by policy. */
+function verdict(text: string): { st: string; why: string } {
+	const lines = text.split("\n");
+	const st = reportStatus(lines.find((l) => l.startsWith("STATUS:")) ?? "");
+	let why = "";
+	if (st === "DONE") { if (!lines.some((l) => /^(EVIDENCE|CHECKS|COMMIT):\s*\S/.test(l))) why = "DONE without evidence (EVIDENCE:/CHECKS:/COMMIT: line)"; }
+	else if (st !== "FAIL" && st !== "BLOCKED") why = "missing or invalid STATUS line (DONE|FAIL|BLOCKED)";
+	return { st, why };
+}
+
 /** Print it, then gate it. `wants` = its work is not merged without a review. */
 function gate(id: string) {
 	const f = at("inbox", `${id}.md`);
 	const bytes = readFileSync(f);
 	process.stdout.write(bytes);
 	if (bytes.at(-1) !== 10) say(""); // whatever follows starts on its own line
-	const text = bytes.toString(), lines = text.split("\n");
-	let st = reportStatus(lines.find((l) => l.startsWith("STATUS:")) ?? "");
-
-	// Report gate: STATUS must be DONE|FAIL|BLOCKED; DONE needs an evidence line with content. Else BLOCKED by policy.
-	let why = "";
-	if (st === "DONE") { if (!lines.some((l) => /^(EVIDENCE|CHECKS|COMMIT):\s*\S/.test(l))) why = "DONE without evidence (EVIDENCE:/CHECKS:/COMMIT: line)"; }
-	else if (st !== "FAIL" && st !== "BLOCKED") why = "missing or invalid STATUS line (DONE|FAIL|BLOCKED)";
+	let { st, why } = verdict(bytes.toString());
 	// Policy gate (policy-check.sh): a DONE whose diff adds a credential is blocked (nothing deleted); "note: " lines are only printed.
 	let notes: string | undefined;
 	if (!why && st === "DONE") {
@@ -581,6 +589,9 @@ function judge(id: string, { st, why, orig, oroot }: { st: string; why: string; 
 				put(reviewFile(orig), `${now}\n`);
 				review = orig;
 				say(`NOT MERGED: ${orig} moved after the review started; reviewing ${now}.`);
+			} else if (ok && process.env.CLOZ_TEST_ENGINE === "graph" && (pending(orig) || fixedFailing(orig))) {
+				stale = true; // that report's own finish comes, and says whether there is something to review again
+				say(`NOT MERGED: ${orig} has a report not handled yet (its own, or of the ticket it fixes).`);
 			} else if (ok && outdated(orig, briefed, oroot)) {
 				say(`NOT MERGED: ${fixed(orig) ?? ""} was discarded, or has work or a report that its fix ${orig} does not carry.`);
 				mark(orig, "outdated");
@@ -657,7 +668,11 @@ async function graphReport(id: string): Promise<void> {
 		db: at("langgraph.db"), thread, id,
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
-			mergeApproved: (o: string, sha: string, repo: string) => (wtEnv(o) ? mergeReviewed(o, sha, repo) : ""),
+			// judged again just before merging: still that commit, nothing newer reported, nothing discarded
+			mergeApproved: (i: string, s: { st: string; why: string; orig: string; oroot: string; sha: string }) => {
+				const v = judge(i, s);
+				return v.sha === s.sha ? { review: mergeReviewed(s.orig, s.sha, s.oroot), stale: false } : { review: v.review, stale: v.stale };
+			},
 			merged,
 			launchReview,
 		},

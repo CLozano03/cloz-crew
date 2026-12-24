@@ -197,7 +197,9 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			const tokens = mine === gen ? ctx.getContextUsage()?.tokens : undefined; // stale ctx after a session switch
 			return at > 0 && tokens != null && tokens >= at ? `\nContext is at ${tokens} tokens: suggest /corte to the human.` : "";
 		};
-		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 120_000 });
+		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd,
+			// graph engine: --orphans merges every pending report in one call
+			timeout: args[0] === "--orphans" && process.env.CLOZ_TEST_ENGINE === "graph" ? 600_000 : 120_000 });
 
 		const scan = async () => {
 			const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));

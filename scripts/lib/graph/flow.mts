@@ -88,6 +88,14 @@ export async function close(db: string, thread: string): Promise<void> {
 	await build({} as Steps).compile({ checkpointer: saver }).updateState(config(thread), { closed: true, review: "" }, "publish");
 }
 
+/** Close the thread of a ticket with no work left, if it ever had a worktree or ended at a passing DONE (as publish does). */
+export async function closeDone(db: string, thread: string): Promise<boolean> {
+	const saved = (await openSaver(db).getTuple(config(thread)))?.checkpoint.channel_values as Partial<S> | undefined;
+	if (!saved || saved.closed || !(saved.tree || (saved.st === "DONE" && !saved.why))) return false;
+	await close(db, thread);
+	return true;
+}
+
 /** Why a thread cannot go on, and whether putting the graph back is enough. */
 export type Lost = { why: string; restorable: boolean };
 

@@ -39,18 +39,28 @@ every() {
   done
   [ -n "$end" ]
 }
+# every thread of the state dir is marked closed
+rclosed() { node --input-type=module -e 'const [, lib, db] = process.argv; const { openSaver } = await import(lib); const s = openSaver(db);
+  const t = new Set(); for await (const c of s.list({})) t.add(c.config.configurable.thread_id); if (!t.size) process.exit(1);
+  for (const thread_id of t) if (!(await s.getTuple({ configurable: { thread_id } })).checkpoint.channel_values.closed) process.exit(1);' "$R/scripts/lib/graph/saver.mts" "$CLOZ_DIR/langgraph.db"; }
 # $1 = tidy | implement: the finish that merges is killed before operation $2; --orphans alone ends it
 resumed() (
   rfix "$T/res-$1-$2" "$1"; id=01-w
   if [ "$1" = implement ]; then "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; rm "$CLOZ_DIR"/panes/*; id=01-w-review; rrep $id DONE; fi
   rkill "$2" $id || exit 0
   orphans
-  { rmerged && [ ! -e "$CLOZ_DIR/wt/01-w.env" ] && [ -f "$CLOZ_DIR/done/$id" ]; } || echo "$1: killed at $2" >> "$T/unfinished"
+  { rmerged && [ ! -e "$CLOZ_DIR/wt/01-w.env" ] && [ -f "$CLOZ_DIR/done/$id" ] && rclosed; } || echo "$1: killed at $2" >> "$T/unfinished"
   exit 1
 )
 for kase in tidy implement; do
   ok "$kase: a finish killed mid step is ended by --orphans" 'every resumed $kase && ! grep "^$kase:" "$T/unfinished" 2>/dev/null'
 done
+# a drain killed between a launch and the removal of its queue entry
+(rfix "$T/queued" tidy; printf '#!/bin/sh\necho "$3" >> "%s/launches"\nmkdir -p "$CLOZ_DIR/roots"; pwd > "$CLOZ_DIR/roots/$3"; echo p > "$CLOZ_DIR/panes/$3"\nkill -9 $PPID\n' "$W" > "$W/bin/spawn"
+ "$R/scripts/queue.sh" add "$PWD" tidy cloz-implement 02-q .scratch/f/issues/01-w.md budget >/dev/null || exit 1
+ { "$R/scripts/queue.sh" drain; "$R/scripts/queue.sh" drain; } >/dev/null 2>&1
+ [ "$(cat "$W/launches")" = 02-q ] && ! ls "$CLOZ_HOME"/queue/*-02-q.json >/dev/null 2>&1); rc=$?
+ok "a drain killed after a launch does not launch it twice" '[ $rc = 0 ]'
 # the world changes between the kill and the recovery: $1 = report (01-w now FAILs) | drop | relaunch
 changed_after() (
   rfix "$T/chg-$1-$2" implement; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; rm "$CLOZ_DIR"/panes/*; rrep 01-w-review DONE

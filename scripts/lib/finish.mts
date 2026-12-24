@@ -651,20 +651,14 @@ async function graphReport(id: string): Promise<void> {
 	const ver = unhandled(id);
 	if (ver) sendOnce(`${id}@${ver}`);
 	const orig = reviewed(id, D, root), oroot = rootOf(orig);
-	// Thread = repo + feature + ticket, from the ticket file the worker was launched with (tickets/ outlives the merge).
-	const featureOf = (t: string) => (t.endsWith(`/issues/${orig}.md`) ? basename(dirname(dirname(t))) : "");
-	let feature = featureOf(cat(at("tickets", orig)));
-	// an unreadable worktree record is the steps' to report, not a reason to stop here
-	if (!feature && wtEnv(orig)) try { feature = worktree(orig).feature; } catch { /* next */ }
-	feature ||= featureOf(ticketFiles(oroot, orig)[0] ?? "");
-	const thread = threadOf(oroot, feature, orig);
+	const thread = threadFor(orig, oroot);
 	inGraph = orig;
 	const lost = await handle({
 		db: at("langgraph.db"), thread, id,
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
 			mergeApproved: (o: string, sha: string, repo: string) => (wtEnv(o) ? mergeReviewed(o, sha, repo) : ""),
-			merged: (o: string) => !inReview(o) && !wtEnv(o),
+			merged,
 			launchReview,
 		},
 	});
@@ -684,8 +678,25 @@ async function graphReport(id: string): Promise<void> {
 	}
 	throw new Exit(`cloz: ${orig} cannot go on: ${lost.why}. Report not handled, nothing merged (cloz-decide list).`);
 }
+const merged = (orig: string) => !inReview(orig) && !wtEnv(orig);
+/** Thread = repo + feature + ticket, from the ticket file the worker was launched with (tickets/ outlives the merge). */
+function threadFor(orig: string, oroot: string): string {
+	const featureOf = (t: string) => (t.endsWith(`/issues/${orig}.md`) ? basename(dirname(dirname(t))) : "");
+	let feature = featureOf(cat(at("tickets", orig)));
+	// an unreadable worktree record is the steps' to report, not a reason to stop here
+	if (!feature && wtEnv(orig)) try { feature = worktree(orig).feature; } catch { /* next */ }
+	feature ||= featureOf(ticketFiles(oroot, orig)[0] ?? "");
+	return threadOf(oroot, feature, orig);
+}
 const threadOf = (oroot: string, feature: string, orig: string) => `${oroot}|${feature}|${orig}`;
 const lostMark = (thread: string) => at("lost", createHash("sha256").update(thread).digest("hex"));
+/** Graph engine, from --orphans: a kill between a merge and the save that records it leaves the thread of a merged ticket open. */
+async function closeLeft(orig: string): Promise<void> {
+	if (!merged(orig) || pane(orig) || pending(orig) || pending(`${orig}-review`)) return;
+	const { closeDone } = await import("./graph/flow.mts").catch(missing);
+	const thread = threadFor(orig, rootOf(orig));
+	if (await closeDone(at("langgraph.db"), thread)) remove(lostMark(thread));
+}
 /** --closed, from wt.sh drop (every merge and discard ends there). */
 async function closeThread(id: string, feature: string): Promise<void> {
 	const { close } = await import("./graph/flow.mts").catch(missing);
@@ -738,6 +749,7 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 				const theirs = cat(at("orchs", id)) || (graph ? claimedBy(id) : ""), mine = process.env.HERDR_PANE_ID;
 				if (theirs && mine && theirs !== mine) return; // another orchestrator's: its crew-inbox does it
 				try { await locked(id, work); } catch (e) { fail(e); process.exitCode = 0; }
+				finally { inGraph = ""; delete process.env.CLOZ_ONCE; } // set per report: neither may speak for the next
 			};
 			if (graph) {
 				// reports nobody finished handling: judged anew, as their first finish would
@@ -746,6 +758,7 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 					if (name !== id && spawned(id) && pending(id)) await each(id, () => graphReport(id));
 				}
 				for (const id of list("wt").filter((n) => n.endsWith(".env")).map((n) => n.slice(0, -4))) await each(id, () => sweepMerged(id));
+				if (isFile(at("langgraph.db"))) for (const id of new Set(list("done").map((n) => reviewed(n, D, root)))) await each(id, () => closeLeft(id));
 			}
 			for (const id of list("review")) if (inReview(id)) await each(id, () => { if (graph) reaccept(id); orphan(id); });
 			return;

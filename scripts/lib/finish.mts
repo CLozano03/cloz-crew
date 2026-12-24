@@ -291,13 +291,33 @@ function accept(id: string, sha: string, reportVersion: string): void {
 	const tip = commit(oroot, id), head = headOf(id);
 	const free = () => !pane(id) && !held(id) && head === sha;
 	let review = "";
-	if (free() && tip.sha === sha && version(id) === reportVersion && !outdated(id, sha, oroot)) review = mergeReviewed(id, sha, oroot);
+	if (acceptable(id, sha, reportVersion, oroot, tip.sha)) review = mergeReviewed(id, sha, oroot);
 	else {
 		if (tip.why) say(`NOT MERGED: cannot read the work of ${id}: ${tip.why}`);
 		else say(`NOT MERGED: ${id} has newer work than the report you answered about (by hand: cloz-wt merge ${id}).`);
 		if (free() && tip.sha && tip.sha !== sha) { put(reviewFile(id), `${tip.sha}\n`); review = id; }
 	}
 	if (review) launchReview(review, oroot);
+}
+
+/** The work an accept was about is still all there is. */
+const acceptable = (id: string, sha: string, reportVersion: string, oroot: string, tip = commit(oroot, id).sha) =>
+	!pane(id) && !held(id) && headOf(id) === sha && tip === sha && version(id) === reportVersion && !outdated(id, sha, oroot);
+
+/** Graph engine, from --orphans: the human answered accept and finish was killed before merging. Silent unless it still applies;
+ * a merge that conflicted is not tried again. */
+function reaccept(id: string): void {
+	if (!inReview(id) || !isFile(at("wt", `${id}.env`)) || record(id)[1] === "conflict") return;
+	const done = `${clozHome()}/decisions/done`, report = `Review report: ${at("inbox", `${id}-review.md`)}.`;
+	let names: string[];
+	try { names = readdirSync(done); } catch { return; }
+	const oroot = rootOf(id);
+	for (const name of names) {
+		const t = cat(`${done}/${name}`);
+		const work = / Work: ([0-9a-f]+) ([^ ;\n]+);/.exec(t);
+		if (!work || !t.includes(report) || !/^answer: accept\b/im.test(t) || !/^answered_by: human$/m.test(t)) continue;
+		if (acceptable(id, work[1], work[2], oroot)) return accept(id, work[1], work[2]);
+	}
 }
 
 /** --orphan: in review, but no reviewer runs, none is queued and nobody was asked (killed before the launch, or the worker died
@@ -670,7 +690,7 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 			for (const id of localeSort(names.filter((n) => !n.startsWith(".")))) {
 				const theirs = cat(at("orchs", id)), mine = process.env.HERDR_PANE_ID;
 				if ((theirs && mine && theirs !== mine) || !inReview(id)) continue; // another orchestrator's: its crew-inbox does it
-				try { locked(id, () => orphan(id)); } catch (e) { fail(e); process.exitCode = 0; }
+				try { locked(id, () => { if (process.env.CLOZ_TEST_ENGINE === "graph") reaccept(id); orphan(id); }); } catch (e) { fail(e); process.exitCode = 0; }
 			}
 			return;
 		}

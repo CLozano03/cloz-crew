@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, stat
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { curProject, inScope, rankedRow } from "./decision-list.mts";
-import { field, footer, fullField, headerValue, localeSort, lock, markdownFiles, move, read, reportStatus, unlock, update, write } from "./state.mts";
+import { field, footer, fullField, header, headerValue, localeSort, lock, markdownFiles, move, read, reportStatus, unlock, update, write } from "./state.mts";
 
 const lib = import.meta.dirname;
 const scripts = dirname(lib);
@@ -198,6 +198,12 @@ function create(argv: string[]): string {
 		if (opts.length < 2) opts = ["approve: go ahead as shown", "reject: do not"];
 	} else if (type === "info") { if (opts.length < 1) opts = ["ack: seen"]; }
 	else throw new Exit("type must be decision|approval|info", 2);
+	const worker = a.worker || from;
+	const opened = (id: string) => spawnSync(join(scripts, "emit.sh"), ["decision.opened", `id=${id}`, `worker=${worker}`, `title=${title}`, `urgency=${urgency}`, `kind=${type}`], { stdio: "inherit" });
+	// Graph engine (CLOZ_ONCE names the report version): a step run again after a kill finds its question, open or answered.
+	const once = process.env.CLOZ_ONCE ? headerValue(`${basename(process.env.CLOZ_ONCE)} ${from} ${title}`) : "";
+	const asked = once && [...markdownFiles(D), ...markdownFiles(DONE)].find((f) => header(read(f)).includes(`once: ${once}`));
+	if (asked) { opened(idOf(asked)); return idOf(asked); }
 	const hours = a.expires || { now: "none", today: "24", whenever: "72" }[urgency]!;
 	if (hours !== "none" && !/^\d+$/.test(hours)) throw new Exit("--expires takes a number of hours");
 	const expires = hours === "none" ? "none" : String(nowSeconds() + Number(hours) * 3600);
@@ -211,17 +217,16 @@ function create(argv: string[]): string {
 	}
 	release();
 	const preview = !a.preview ? "" : existsSync(a.preview) ? realpathSync(a.preview) : resolve(a.preview);
-	const worker = a.worker || from;
 	write(openFile(id), [
 		`id: ${id}`, `from: ${headerValue(from)}`, `worker: ${headerValue(worker)}`, `type: ${type}`, `project: ${headerValue(project)}`,
 		`urgency: ${urgency}`, "status: open", `created: ${isoNow()}`, `expires_at: ${expires}`,
-		`preview: ${headerValue(preview)}`, `why: ${headerValue(a.why ?? "")}`, `example: ${headerValue(a.example ?? "")}`, `title: ${headerValue(title)}`, "---",
+		`preview: ${headerValue(preview)}`, `why: ${headerValue(a.why ?? "")}`, `example: ${headerValue(a.example ?? "")}`, `title: ${headerValue(title)}`, ...(once ? [`once: ${once}`] : []), "---",
 		a.ctx ?? "", "", "options:", ...opts.map((o) => `- ${o}`),
 		`recommended: ${a.rec || "none"}`, `default_if_ignored: ${a.default || "none"}`, "",
 	].join("\n"));
 	bash(MSG + 'msglog "$3" human decision "$4" "$5"', [lib, clozDir(), from, title, id]);
 	try { score(id); } catch { /* best effort */ }
-	spawnSync(join(scripts, "emit.sh"), ["decision.opened", `id=${id}`, `worker=${worker}`, `title=${title}`, `urgency=${urgency}`, `kind=${type}`], { stdio: "inherit" });
+	opened(id);
 	return id;
 }
 

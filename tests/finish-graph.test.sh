@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-for t in finish finish-errors review-merge-gate review-merge-names; do
+for t in finish finish-errors review-merge-gate review-merge-names autofix autofix-once review-merge-fix; do
   ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
 done
 ok "the graph is drawn from the code" 'scripts/finish.sh --draw | grep -q "judge_review -.-> merge_approved"'
@@ -121,8 +121,9 @@ sending() {
     dead) mkdir -p "$CLOZ_DIR/panes"; echo p > "$CLOZ_DIR/panes/01-w"; touch -d '1 hour ago' "$CLOZ_DIR/panes/01-w"; last=(--dead 01-w) ;;
   esac
 }
-# one line per thing sent. decision.opened is left out: a second decision after a kill is graph-engine/03's
-sends() { { jq -r 'select(.type != "decision.opened") | "event \(.type) \(.id) \(.status // "")"' "$W/events"
+# one line per thing sent; decision ids differ from run to run
+sends() { { jq -r '"event \(.type) \(if .type == "decision.opened" then .worker else .id end) \(.status // "")"' "$W/events"
+  ls "$W/home/decisions" 2>/dev/null | grep '\.md$' | sed 's/.*/decision/'
   sed 's/^/jira /' "$W/jira.log"; jq -r '"usage \(.id)"' "$W/usage"; } 2>/dev/null | sort; }
 resend() (
   sending $1 $2
@@ -216,4 +217,17 @@ ok "a thread saves the graph version it started with; a merge closes it" '[ "$(s
 ok "a thread not merged stays open" '[ "$(state "$T/unchanged")" = "1 false" ]'
 ok "cloz-wt drop closes the thread" '[ "$(state "$T/drop")" = "1 true" ]'
 ok "a merge by --accept closes the thread" '[ "$(state "$T/accept")" = "1 true" ]'
+# graph-engine/03: the human answered accept and finish --accept is killed before its operation $1: --orphans ends the merge
+accepted() (
+  W=$T/acc-$1; fixture implement
+  "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; report 01-w-review FAIL; CLOZ_AUTO_FIX=0 "$R/scripts/finish.sh" 01-w-review >/dev/null 2>&1
+  d=$(ls "$W/home/decisions" | grep '\.md$')
+  { CRASH_ONLY=--accept CRASH_AT=$1 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/decide.sh" answer "${d%.md}" accept >"$W/answer" 2>&1; } 2>/dev/null
+  merged && [ ! -e "$CLOZ_DIR/review/01-w" ] && exit 0 # not killed any more, or killed after the end
+  "$R/scripts/finish.sh" --orphans >/dev/null 2>&1
+  merged || echo "accept killed at $1: never merged" >> "$T/lost"
+  exit 1
+)
+MIN=1
+ok "a killed accept is finished by --orphans" 'sweep accepted && ! cat "$T/lost" 2>/dev/null'
 exit $fail

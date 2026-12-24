@@ -1,7 +1,8 @@
 // The crash bench: the same repo, git commands and fake workers, with each engine of cloz-finish. Every cloz-finish call is killed
 // before every single thing it does, then restarted, with the world unchanged or changed in between (the ticket reports FAIL, is
-// dropped, or is launched again).  node tests/graph-cuts.mts [jobs]
-// Exit 1 unless every cut of the graph engine ends as the old engine ends from the same state at the kill. About 5 min with 16 jobs.
+// dropped, or is launched again).  node tests/graph-cuts.mts [jobs] [case]
+// Exit 1 unless every cut of the graph engine ends as the old engine ends from the same state at the kill; a killed accept, which
+// the old engine loses, may also end as without a kill (graph: --orphans finishes it). About 10 min with 16 jobs.
 // Processing one report, no crash (2026-12, 16 cores, median): old engine about 175 ms, graph about 350 ms.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, chmodSync } from "node:fs";
@@ -10,7 +11,8 @@ import { join } from "node:path";
 
 const here = import.meta.dirname, S = join(here, "../scripts");
 type Kind = "old" | "graph";
-type Case = "approved" | "direct" | "fix"; // implement -> review -> merge | no review, merges at once | review FAIL -> auto fix -> merge
+// implement -> review -> merge | no review, merges at once | review FAIL -> auto fix -> merge | the fix's review FAILs too -> accept
+type Case = "approved" | "direct" | "fix" | "accept";
 type Change = "none" | "report" | "drop" | "relaunch"; // what happens to 01-w between the kill and the restart
 interface Crash { call: number; op: number }
 
@@ -53,17 +55,19 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 		utimesSync(`${D}/inbox/01-w.md`, new Date(), new Date(Date.now() + 5000)); // another version: they are whole seconds
 		await sh(`${S}/finish.sh`, ["01-w"], repo, env);
 	};
-	const coordinate = async (args: string[]) => {
+	const coordinate = async (args: string[], script = "finish.sh", only = "") => {
 		const call = calls.length, count = `${T}/count`;
 		rmSync(count, { force: true });
 		const t = Date.now();
-		const r = await sh(`${S}/finish.sh`, args, repo, { ...env, NODE_OPTIONS: `--import=${here}/graph-crash.mjs`, CRASH_COUNT: count, CRASH_AT: crash?.call === call ? String(crash.op) : "" });
+		const r = await sh(`${S}/${script}`, args, repo, { ...env, NODE_OPTIONS: `--import=${here}/graph-crash.mjs`, CRASH_ONLY: only, CRASH_COUNT: count, CRASH_AT: crash?.call === call ? String(crash.op) : "" });
 		times.push(Date.now() - t);
 		output += r.out;
-		killed ||= r.code === "SIGKILL";
+		// cloz-decide goes on when the finish it started is killed: the count, written at a normal exit, is then missing
+		const cut = r.code === "SIGKILL" || (only !== "" && crash?.call === call && !existsSync(count));
+		killed ||= cut;
 		calls.push(existsSync(count) ? Number(readFileSync(count, "utf8")) : 0);
 		// op = one past the last: not killed, the world changes right after the call ended
-		if (change && (r.code === "SIGKILL" || (crash?.call === call && crash.op > calls[call]))) await happen();
+		if (change && (cut || (crash?.call === call && crash.op > calls[call]))) await happen();
 	};
 	const unhandled = () => readdirSync(`${D}/inbox`).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)).filter((id) => !existsSync(`${D}/done/${id}`));
 	const spawned = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
@@ -77,10 +81,13 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 		if (killed) { killed = false; continue; } // restarted before anybody works
 		for (const id of new Set(spawned())) if (!worked.has(id)) { // the reviewer approves (in "fix", not the first time), the fix works
 			worked.add(id);
-			if (id.endsWith("-review")) report(id, kase === "fix" && id === "01-w-review" ? "FAIL" : "DONE");
+			if (id.endsWith("-review")) report(id, kase === "accept" || (kase === "fix" && id === "01-w-review") ? "FAIL" : "DONE");
 			else await work(id);
 		}
-		if (JSON.stringify([spawned(), unhandled(), calls.length && output.length]) === before) break;
+		if (JSON.stringify([spawned(), unhandled(), calls.length && output.length]) !== before) continue;
+		const open = list(`${T}/home/decisions`).find((f) => f.endsWith(".md")); // nothing else moves: the human answers
+		if (kase !== "accept" || !open) break;
+		await coordinate(["answer", open.slice(0, -3), "accept"], "decide.sh", "--accept");
 	}
 	const has = async (f: string) => (await git("cat-file", "-e", `feat/g:${f}`)).code === 0;
 	const files = (await git("ls-tree", "--name-only", "feat/g")).out.split("\n").filter((f) => f.endsWith(".txt"));
@@ -88,7 +95,7 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 	const merges = Number((await git("rev-list", "--count", "--merges", "feat/g")).out);
 	const left = [...list(`${D}/wt`).filter((f) => f.endsWith(".env")), ...list(`${D}/review`)];
 	const asked = output.includes("NOTIFY HUMAN") || (existsSync(`${T}/home/decisions`) && readdirSync(`${T}/home/decisions`).some((f) => f.endsWith(".md")));
-	const dup = spawned().length > { approved: 1, direct: 0, fix: 3 }[kase];
+	const dup = spawned().length > { approved: 1, direct: 0, fix: 3, accept: 3 }[kase] || list(`${T}/home/decisions/done`).length > 1;
 	// what a changed world is compared on
 	const outcome = `merges=${merges} spawned=${spawned()} unhandled=${unhandled()} merged=${files} left=${list(`${D}/wt`).filter((f) => f.endsWith(".env"))}/${list(`${D}/review`).map((f) => `${f}:${readFileSync(`${D}/review/${f}`, "utf8").split("\n")[1]}`)} asked=${Boolean(asked)}`;
 	const result = dup || merges > 1 ? "DUPLICATED" : asked ? "asks human" : !merged || unhandled().length ? "STUCK" : left.length ? "merged, untidy" : "ok";
@@ -97,7 +104,7 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 	return { result, calls, times, detail, state, outcome };
 }
 
-const [jobs = "8"] = process.argv.slice(2);
+const [jobs = "8", only] = process.argv.slice(2);
 async function each<T>(todo: T[], label: string, work: (c: T) => Promise<void>) {
 	const queue = [...todo];
 	await Promise.all(Array.from({ length: Number(jobs) }, async () => {
@@ -112,7 +119,7 @@ const cuts = (calls: number[]) => calls.flatMap((n, call) => Array.from({ length
 
 let failed = false;
 const before: Record<string, Set<string>> = {}; // case/change/state at the kill -> how the old engine ends
-for (const kind of ["old", "graph"] as Kind[]) for (const kase of ["approved", "direct", "fix"] as Case[]) {
+for (const kind of ["old", "graph"] as Kind[]) for (const kase of (only ? [only] : ["approved", "direct", "fix", "accept"]) as Case[]) {
 	const runs = [];
 	for (let i = 0; i < 5; i++) runs.push(await scenario(kind, kase)); // one at a time, for the timing
 	const base = runs[0], ms = runs.flatMap((r) => r.times).sort((a, b) => a - b), todo = cuts(base.calls);
@@ -124,7 +131,7 @@ for (const kind of ["old", "graph"] as Kind[]) for (const kase of ["approved", "
 			const r = await scenario(kind, kase, c, change), key = `${kase}/${change}/${r.state}`;
 			tally[r.result] = (tally[r.result] ?? 0) + 1;
 			if (kind === "old") (before[key] ??= new Set()).add(r.outcome);
-			else if (!before[key]?.has(r.outcome))
+			else if (!before[key]?.has(r.outcome) && !(kase === "accept" && (change === "none" || change === "relaunch") && r.outcome === base.outcome))
 				bad.push(`  call ${c.call} op ${c.op}: ${r.outcome}  old: ${[...(before[key] ?? ["never in this state"])].join(" | ")}  at the kill: ${r.state}`);
 		});
 		console.log(`${kind}/${kase}/${change}: ${todo.length} cuts -> ${JSON.stringify(tally)}${kind === "graph" ? `, ${bad.length} end unlike the old engine` : ""}`);

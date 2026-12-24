@@ -7,7 +7,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { loadThemeFromPath } from "../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { loadPrefs, prefs, setPref } from "../lib/prefs.ts";
 import customize from "../extensions/customize.ts";
-import { setHerdrTheme } from "../lib/customize.ts";
+import { CustomizePanel, setHerdrTheme } from "../lib/customize.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "cloz-customize-"));
 const file = (text: string, name = "config.toml") => { const p = join(tmp(), name); writeFileSync(p, text); return p; };
@@ -64,6 +64,8 @@ test("herdr: a failed reload puts the old name back", async () => {
 
 const theme = (n: string) => loadThemeFromPath(new URL(`../themes/${n}.json`, import.meta.url).pathname, "truecolor");
 
+const MODELS = [{ provider: "a", id: "opus" }, { provider: "a", id: "sonnet" }];
+
 /** Runs /customize against temporary settings and herdr paths, feeding `keys` to the panel. */
 async function run(keys: string[], settings: string, editor = true) {
 	const dir = tmp();
@@ -78,6 +80,7 @@ async function run(keys: string[], settings: string, editor = true) {
 	customize({
 		registerCommand: (_n: string, c: any) => (handler = c.handler),
 		getThinkingLevel: () => "low",
+		setModel: async (m: any) => (sent.push(`model ${m.id}`), true),
 		getCommands: () => [{ name: "usage", description: "Show usage", source: "extension" }, { name: "customize", source: "extension" }, { name: "skill:x", source: "skill" }],
 		events: { emit: (_n: string, e: any) => { if (editor) { e.sent = true; sent.push(e.text); } } },
 	} as any);
@@ -88,12 +91,12 @@ async function run(keys: string[], settings: string, editor = true) {
 		notify: (m: string) => notices.push(m),
 		setEditorText: (t: string) => sent.push(`typed ${t}`),
 		custom: (factory: any) => new Promise((done) => {
-			const panel = factory({ requestRender() {} }, ui.theme, {}, done);
+			const panel = factory({ requestRender() {} }, ui.theme, { matches: (d: string, k: string) => d === ({ "tui.select.confirm": ENTER, "tui.select.cancel": ESC } as any)[k] }, done);
 			frames.push(panel.render(60));
-			for (const k of keys) { panel.handleInput(k); frames.push(panel.render(60)); }
+			void (async () => { for (const k of keys) { panel.handleInput(k); await new Promise((r) => setTimeout(r, 1)); frames.push(panel.render(60)); } })();
 		}),
 	};
-	await handler("", { mode: "tui", ui, model: { id: "opus" } });
+	await handler("", { mode: "tui", ui, model: MODELS[0], scopedModels: [], modelRegistry: { getAvailable: () => MODELS } });
 	await new Promise((r) => setTimeout(r, 5));
 	const pref = existsSync(process.env.CLOZ_PI_PREFS) ? JSON.parse(readFileSync(process.env.CLOZ_PI_PREFS, "utf8")) : undefined;
 	return { sent, pref, set, notices, frames, saved: readFileSync(join(dir, "settings.json"), "utf8"), files: readdirSync(dir) };
@@ -158,7 +161,7 @@ test("prefs: the environment beats the file; wrong types and broken files give d
 });
 
 test("/customize: rows open pi's menus, or type the command when no editor takes it; commands are typed", async () => {
-	assert.deepEqual((await run([TAB, ENTER], SETTINGS)).sent, ["/model"]);
+	assert.deepEqual((await run([TAB, DOWN, DOWN, ENTER], SETTINGS)).sent, ["/scoped-models"]);
 	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS)).sent, ["/settings"]);
 	assert.deepEqual((await run(["\x1b[Z", ENTER], SETTINGS, false)).sent, ["typed /settings"]);
 	const r = await run([TAB, TAB, TAB, TAB, ENTER], SETTINGS);
@@ -172,4 +175,28 @@ test("prefs and the usage reading are shared between the copies pi gives each ex
 		assert.notEqual(a, b);
 		assert.equal(a[name!], b[name!]);
 	}
+});
+
+test("/customize: model and profiles are picked inside the panel; Esc goes back a level", async () => {
+	const m = await run([TAB, ENTER, "/", "s", "o", "n", ENTER, ESC], SETTINGS);
+	assert.deepEqual(m.sent, ["model sonnet"]);
+	assert.match(plain(m.frames[2]!), /Customize[^]*Modelo de esta sesión[^]*→ a\/opus/);
+	assert.match(plain(m.frames[7]!), /› Modelo/);
+	const p = await run([TAB, TAB, ENTER, ENTER, ESC, ESC, ESC], SETTINGS);
+	assert.match(plain(p.frames[3]!), /Customize[^]*Worker profiles[^]*\[(repo|user)\]/);
+	assert.match(plain(p.frames[4]!), /Edit/);
+	assert.match(plain(p.frames[5]!), /Worker profiles/);
+	assert.match(plain(p.frames[6]!), /› Workers/);
+	for (const f of p.frames) for (const line of f) assert.equal(visibleWidth(line), 60);
+});
+
+test("panel text field: starts with the value, Enter gives the edited text, Esc gives nothing", async () => {
+	const panel = new CustomizePanel([], () => undefined, () => {});
+	const ui = panel.dialogs({ theme: theme("tokyo-night"), notify() {} } as any, { requestRender() {} }, {});
+	const edited = ui.input("DESCRIPTION", "docs");
+	for (const k of [" ", "X", ENTER]) panel.handleInput(k);
+	assert.equal(await edited, "docs X");
+	const left = ui.input("DESCRIPTION", "docs");
+	panel.handleInput(ESC);
+	assert.equal(await left, undefined);
 });

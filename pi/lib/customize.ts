@@ -3,9 +3,10 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import type { Theme } from "@earendil-works/pi-coding-agent";
+import { type Component, Input, Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import type { ExtensionUIContext, Theme } from "@earendil-works/pi-coding-agent";
 import { promptBand } from "./band.ts";
+import { filterList } from "./filter-list.ts";
 import { mergeJson, writeAtomic } from "./json-file.ts";
 
 export const PALETTES = [["tokyo-night", "Tokyo Night"], ["catppuccin", "Catppuccin"], ["kanagawa", "Kanagawa"], ["rose-pine", "Rosé Pine"]] as const;
@@ -61,7 +62,7 @@ export interface Row {
 	/** Left / right: applies (or previews) the value. */
 	set?: (value: any) => void;
 	/** Enter: runs it; `close` shuts the panel first. */
-	run?: () => void;
+	run?: () => unknown;
 	close?: boolean;
 }
 
@@ -73,10 +74,32 @@ export class CustomizePanel {
 	private rows: Row[];
 	private categories: string[];
 	private theme: () => Theme | undefined;
-	private done: (after?: () => void) => void;
-	constructor(rows: Row[], theme: () => Theme | undefined, done: (after?: () => void) => void) {
+	private done: (after?: () => unknown) => void;
+	private guest?: Component;
+	constructor(rows: Row[], theme: () => Theme | undefined, done: (after?: () => unknown) => void) {
 		this.rows = rows; this.theme = theme; this.done = done;
 		this.categories = [...new Set(rows.map((r) => r.category))];
+	}
+	/** `ui` dialogs drawn inside this panel, so a flow written for `ctx.ui` runs here unchanged. */
+	dialogs(ui: ExtensionUIContext, tui: any, kb: any) {
+		const custom = <T>(factory: (tui: any, theme: Theme, kb: any, done: (value: T) => void) => any) => new Promise<T>((resolve) => {
+			this.guest = factory(tui, ui.theme, kb, (value) => { this.guest = undefined; resolve(value); tui.requestRender(); });
+			tui.requestRender();
+		});
+		const select = (title: string, options: string[], start?: string) =>
+			custom<string | undefined>((_t, theme, keys, done) => filterList(title, options, theme, keys, done, { visible: VISIBLE, start }));
+		/** Starts with `value`, so Enter keeps it. */
+		const input = (title: string, value = "") => custom<string | undefined>((_t, theme, _k, done) => {
+			const field = new Input();
+			field.focused = true;
+			field.setValue(value);
+			field.handleInput("\x05"); // Ctrl+E: cursor at the end
+			field.onSubmit = done;
+			field.onEscape = () => done(undefined);
+			return { render: (w: number) => [theme.fg("accent", title), "", ...field.render(w)], handleInput: (d: string) => field.handleInput(d), invalidate() {} };
+		});
+		const confirm = async (title: string, message: string) => (await select(`${title}: ${message}`, ["No", "Sí"])) === "Sí";
+		return { custom, select, input, confirm, notify: ui.notify.bind(ui) };
 	}
 	private jump(step: number) {
 		const n = this.categories.length;
@@ -85,11 +108,12 @@ export class CustomizePanel {
 	}
 	private change(step: number) {
 		const { choices, get, set } = this.rows[this.cursor]!;
-		if (!choices) return;
+		if (!choices?.length) return;
 		const at = choices.findIndex((c) => c.value === get!());
 		set!(choices[at < 0 ? 0 : (at + step + choices.length) % choices.length]!.value);
 	}
 	handleInput(data: string): void {
+		if (this.guest) return this.guest.handleInput?.(data);
 		const is = (key: Parameters<typeof matchesKey>[1], letter?: string) => matchesKey(data, key) || data === letter;
 		const n = this.rows.length, row = this.rows[this.cursor]!;
 		if (is(Key.up, "k")) this.cursor = (this.cursor + n - 1) % n;
@@ -115,6 +139,11 @@ export class CustomizePanel {
 		};
 		const line = (s: string) => `${fg("border", "│")} ${fit(s, inner)} ${fg("border", "│")}`;
 		const rule = (l: string, title: string, r: string) => fg("border", `${l}${title}${"─".repeat(Math.max(0, width - 2 - title.length))}${r}`);
+		if (this.guest) {
+			const lines = this.guest.render(inner);
+			while (lines.length < VISIBLE + 4) lines.push("");
+			return [rule("┌", "─ Customize ", "┐"), ...lines.map(line), rule("└", "", "┘")].map((l) => truncateToWidth(l, width, ""));
+		}
 		const current = this.rows[this.cursor]!;
 		const value = ({ choices, get }: Row) => {
 			if (!choices) return "";

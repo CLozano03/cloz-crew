@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { SelectList } from "@earendil-works/pi-tui";
+import { filterList } from "../lib/filter-list.ts";
 
 // /profiles: browse and edit worker profiles (same files as `cloz-profiles`, see scripts/profiles.sh).
 // Defaults live in <repo>/profiles; edits are always written to the user dir, which wins on same name.
@@ -36,43 +36,14 @@ const all = () => [...new Set([...names(USER), ...names(REPO)])].sort();
 const save = (n: string, p: Profile) => { mkdirSync(USER, { recursive: true }); writeFileSync(join(USER, `${n}.conf`), serialize(p)); };
 const OTHER = "Other (type it)";
 const DEFAULT_MODEL = "(default)";
-// "/" starts a substring filter inside the list (Esc clears it, Enter picks, Backspace edits).
 async function pickModel(ctx: ExtensionContext): Promise<string | undefined> {
 	const scoped = ctx.scopedModels.map((s) => s.model);
 	// provider/id, not bare id: the same id exists under anthropic and openrouter and the bare one may resolve to the wrong provider.
 	const ids = [...new Set((scoped.length ? scoped : ctx.modelRegistry.getAvailable()).map((m) => `${m.provider}/${m.id}`))].sort();
 	const all = [DEFAULT_MODEL, ...ids, OTHER];
 	return ctx.ui.custom<string | undefined>((tui, theme, kb, done) => {
-		let q = "", typing = false;
-		const mk = () => {
-			const items = all.filter((i) => i === DEFAULT_MODEL || i === OTHER || i.toLowerCase().includes(q.toLowerCase())).map((v) => ({ value: v, label: v }));
-			const l = new SelectList(items, 12, {
-				selectedPrefix: (t) => theme.fg("accent", t), selectedText: (t) => theme.fg("accent", t),
-				description: (t) => theme.fg("muted", t), scrollInfo: (t) => theme.fg("dim", t), noMatch: (t) => theme.fg("warning", t),
-			});
-			l.onSelect = (it) => done(it.value === DEFAULT_MODEL ? "" : it.value);
-			l.onCancel = () => done(undefined);
-			return l;
-		};
-		let list = mk();
-		return {
-			render: (w: number) => [
-				theme.fg("accent", theme.bold("MODEL")) + (typing || q ? theme.fg("muted", `  /${q}${typing ? "▏" : ""}`) : ""),
-				...list.render(w),
-				theme.fg("dim", typing ? "type to filter • enter select • esc clear" : "↑↓ navigate • / search • enter select • esc cancel"),
-			],
-			handleInput(d: string) {
-				if (typing) {
-					if (kb.matches(d, "tui.select.cancel")) { typing = false; q = ""; list = mk(); }
-					else if (kb.matches(d, "tui.select.confirm") || kb.matches(d, "tui.select.up") || kb.matches(d, "tui.select.down")) { typing = false; list.handleInput(d); }
-					else if (d === "\x7f" || d === "\b") { q = q.slice(0, -1); list = mk(); }
-					else if (d.length === 1 && d >= " ") { q += d; list = mk(); }
-				} else if (d === "/") typing = true;
-				else list.handleInput(d);
-				tui.requestRender();
-			},
-			invalidate: () => list.invalidate(),
-		};
+		const list = filterList("MODEL", all, theme, kb, (v) => done(v === DEFAULT_MODEL ? "" : v), { always: [DEFAULT_MODEL, OTHER] });
+		return { ...list, handleInput: (d: string) => { list.handleInput!(d); tui.requestRender(); } };
 	});
 }
 const label = (n: string) => { const p = load(n); return `${n.padEnd(12)} [${source(n)}]  ${(p.MODEL || "default").padEnd(20)} ${p.DESCRIPTION}`; };
@@ -96,7 +67,8 @@ async function edit(ctx: ExtensionContext, n: string): Promise<void> {
 	}
 }
 
-async function manage(ctx: ExtensionContext): Promise<void> {
+/** Also run by /customize, with a `ui` that draws inside its panel. */
+export async function manage(ctx: ExtensionContext): Promise<void> {
 	if (!ctx.hasUI) return;
 	const NEW = "+ New profile";
 	for (;;) {
@@ -104,7 +76,7 @@ async function manage(ctx: ExtensionContext): Promise<void> {
 		const pick = await ctx.ui.select("Worker profiles", [...list.map(label), NEW]);
 		if (!pick) return;
 		if (pick === NEW) {
-			const name = (await ctx.ui.input("New profile name", "e.g. docs"))?.trim();
+			const name = (await ctx.ui.input("New profile name (e.g. docs)"))?.trim();
 			if (!name || !/^[\w-]+$/.test(name)) { if (name) ctx.ui.notify("Use letters, numbers, - or _", "warning"); continue; }
 			if (all().includes(name)) { ctx.ui.notify(`${name} already exists`, "warning"); continue; }
 			const from = await ctx.ui.select("Copy settings from", list);

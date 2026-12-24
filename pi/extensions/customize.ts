@@ -1,8 +1,10 @@
 /** `/customize` (and `/settings`, see vim.ts): one panel for the harness (lib/customize.ts). */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionCommandContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { CustomizePanel, PALETTES, type Row, saveTheme, setHerdrTheme } from "../lib/customize.ts";
+import { manage } from "./profiles.ts";
 import { loadPrefs, prefs, setPref, type Prefs } from "../lib/prefs.ts";
 
 // ui.theme is a proxy that setTheme does not accept; this is the instance behind it.
@@ -12,7 +14,7 @@ const YES_NO = [{ value: true, label: "Sí" }, { value: false, label: "No" }];
 export default function customizeExtension(pi: ExtensionAPI) {
 	loadPrefs();
 
-	const panelRows = (ctx: ExtensionCommandContext, palette: Row): Row[] => {
+	const panelRows = (ctx: ExtensionCommandContext, palette: Row, dialogs: () => ReturnType<CustomizePanel["dialogs"]>): Row[] => {
 		const { ui } = ctx;
 		const pref = (category: string, key: keyof Prefs, label: string, hint: string, choices: Row["choices"] = YES_NO): Row => ({
 			category, label, hint, choices,
@@ -29,6 +31,13 @@ export default function customizeExtension(pi: ExtensionAPI) {
 				if (!e.sent) ui.setEditorText(command); // no Vim editor loaded: Enter runs it
 			},
 		});
+		const pickModel = async () => {
+			const scoped = ctx.scopedModels.map((s) => s.model);
+			const models = new Map((scoped.length ? scoped : ctx.modelRegistry.getAvailable()).map((m) => [`${m.provider}/${m.id}`, m]));
+			const pick = await dialogs().select("Modelo de esta sesión", [...models.keys()].sort(), ctx.model && `${ctx.model.provider}/${ctx.model.id}`);
+			if (pick && !(await pi.setModel(models.get(pick)!))) ui.notify(`Sin credenciales para ${pick}`, "warning");
+		};
+		const inside = (flow: () => Promise<void>) => () => flow().catch((error) => ui.notify(error.message, "error"));
 		const limits = (values: number[], unit: string) => values.map((value) => ({ value, label: `${value} ${unit}` }));
 		return [
 			palette,
@@ -37,11 +46,18 @@ export default function customizeExtension(pi: ExtensionAPI) {
 			pref("Aspecto", "barUsage", "Barra: uso", "Uso de la suscripción en la barra"),
 			pref("Aspecto", "barCrew", "Barra: crew", "Resumen de los workers en la barra"),
 			pref("Aspecto", "vim", "Vim", "Modos de Vim en el prompt; con No, escribes sin modos"),
-			open("Modelo", `Modelo: ${ctx.model?.id ?? "ninguno"}`, "/model", "Enter abre el selector de modelo"),
-			open("Modelo", `Thinking: ${pi.getThinkingLevel()}`, "/thinking", "Enter abre el selector de thinking"),
+			{ category: "Modelo", get label() { return `Modelo: ${ctx.model?.id ?? "ninguno"}`; }, hint: "Enter elige; solo esta sesión (/model para el habitual)", run: inside(pickModel) },
+			{
+				category: "Modelo", label: "Thinking", hint: "Solo esta sesión (/thinking para el habitual)",
+				get choices() { return (ctx.model ? getSupportedThinkingLevels(ctx.model) : []).map((value) => ({ value, label: value })); },
+				get: () => pi.getThinkingLevel(), set: (level) => pi.setThinkingLevel(level),
+			},
 			open("Modelo", "Modelos de Ctrl+P", "/scoped-models", "Qué modelos recorre Ctrl+P"),
 			pref("Modelo", "modelSwitch", "Cambio por fase", "Opus piensa y Sonnet sigue tras DONE; solo dentro de herdr"),
-			open("Workers", "Perfiles", "/profiles", "Modelo, tools, skills y MCP de cada worker"),
+			{
+				category: "Workers", label: "Perfiles", hint: "Enter: modelo, tools, skills y MCP de cada worker",
+				run: inside(() => manage({ hasUI: true, ui: dialogs(), scopedModels: ctx.scopedModels, modelRegistry: ctx.modelRegistry } as unknown as ExtensionCommandContext)),
+			},
 			pref("Cloz", "toolMaxLines", "Salida: líneas", "Recorte de bash; los workers lo leen al arrancar", limits([100, 200, 400, 1000], "líneas")),
 			pref("Cloz", "toolMaxBytes", "Salida: tamaño", "Recorte de bash; los workers lo leen al arrancar", limits([10000, 20000, 40000, 80000], "bytes")),
 			...pi.getCommands().filter((c) => c.source === "extension" && c.name !== "customize").map((c): Row => ({
@@ -87,12 +103,12 @@ export default function customizeExtension(pi: ExtensionAPI) {
 				get: () => shown, set: preview,
 				run: () => { if (PALETTES.some(([name]) => name === shown)) void apply(shown!); },
 			};
-			const after = await ui.custom<(() => void) | undefined>(
-				(tui, _theme, _keys, done) => {
-					const panel = new CustomizePanel(panelRows(ctx, palette), () => (shown ? ui.getTheme(shown) : undefined), done);
+			const after = await ui.custom<(() => unknown) | undefined>(
+				(tui, _theme, keys, done) => {
+					const panel: CustomizePanel = new CustomizePanel(panelRows(ctx, palette, () => panel.dialogs(ui, tui, keys)), () => (shown ? ui.getTheme(shown) : undefined), done);
 					return { render: (w) => panel.render(w), invalidate() {}, handleInput: (data) => { panel.handleInput(data); tui.requestRender(); } };
 				},
-				{ overlay: true, overlayOptions: { anchor: "center", width: 72, margin: 1 } },
+				{ overlay: true, overlayOptions: { anchor: "center", width: 84, margin: 1 } },
 			);
 			if (previewed) {
 				let saved: unknown;

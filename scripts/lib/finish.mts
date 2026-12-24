@@ -538,6 +538,9 @@ function keep(id: string, { st, why, wants, own, oroot }: { st: string; why: str
 	return { why, review };
 }
 
+/** A report written and not handled yet: nobody has judged what it says. */
+const pending = (id: string) => isFile(at("inbox", `${id}.md`)) && cat(at("done", id)) !== mtime(at("inbox", `${id}.md`));
+
 /** A review's report on unmerged work. sha = approved, merge it; review = that work moved, review it again. */
 function judge(id: string, { st, why, orig, oroot }: { st: string; why: string; orig: string; oroot: string }) {
 	const f = at("inbox", `${id}.md`);
@@ -562,6 +565,9 @@ function judge(id: string, { st, why, orig, oroot }: { st: string; why: string; 
 				put(reviewFile(orig), `${now}\n`);
 				review = orig;
 				say(`NOT MERGED: ${orig} moved after the review started; reviewing ${now}.`);
+			} else if (ok && process.env.CLOZ_TEST_ENGINE === "graph" && [orig, fixed(orig)].some((i) => i !== null && pending(i))) {
+				stale = true; // that report's own finish comes, and says whether there is something to review again
+				say(`NOT MERGED: ${orig} has a report not handled yet (its own, or of the ticket it fixes).`);
 			} else if (ok && outdated(orig, briefed, oroot)) {
 				say(`NOT MERGED: ${fixed(orig) ?? ""} was discarded, or has work or a report that its fix ${orig} does not carry.`);
 				mark(orig, "outdated");
@@ -644,7 +650,11 @@ async function graphReport(id: string): Promise<void> {
 		db: at("langgraph.db"), thread, id,
 		steps: {
 			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
-			mergeApproved: (o: string, sha: string, repo: string) => (wtEnv(o) ? mergeReviewed(o, sha, repo) : ""),
+			// judged again just before merging: still that commit, nothing newer reported, nothing discarded
+			mergeApproved: (i: string, s: { st: string; why: string; orig: string; oroot: string; sha: string }) => {
+				const v = judge(i, s);
+				return v.sha === s.sha ? { review: mergeReviewed(s.orig, s.sha, s.oroot), stale: false } : { review: v.review, stale: v.stale };
+			},
 			merged: (o: string) => !inReview(o) && !wtEnv(o),
 			launchReview,
 		},

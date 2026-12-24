@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/.." || exit 1
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-for t in finish finish-errors review-merge-gate review-merge-names autofix autofix-once review-merge-fix; do
+for t in finish finish-errors review-merge-commit review-merge-gate review-merge-names autofix autofix-once review-merge-fix; do
   ok "$t with the graph" 'CLOZ_TEST_ENGINE=graph bash tests/$t.test.sh > "$T/$t" 2>&1 || { grep "^FAIL" "$T/$t"; false; }'
 done
 ok "the graph is drawn from the code" 'scripts/finish.sh --draw | grep -q "judge_review -.-> merge_approved"'
@@ -54,12 +54,11 @@ merged() { git cat-file -e feat/b:w.txt 2>/dev/null; }
 cut() (
   W=$T/$1-$2; fixture "$1"; id=01-w
   if [ "$1" = implement ]; then "$R/scripts/finish.sh" 01-w >/dev/null 2>&1; id=01-w-review; report $id DONE; fi
-  touch -d '1 hour ago' "$CLOZ_DIR/inbox/01-w.md" "$CLOZ_DIR/done/01-w" 2>/dev/null
   # the outer redirect swallows bash's "Killed"
   { CRASH_AT=$2 NODE_OPTIONS=--import=$R/tests/graph-crash.mjs "$R/scripts/finish.sh" $id >/dev/null 2>&1; rc=$?; } 2>/dev/null
   [ $rc = 137 ] || exit 0
   merged && exit 1
-  report 01-w FAIL; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1 || echo "$1: killed at $2, the restart failed" >> "$T/stale"
+  sleep 1.1; report 01-w FAIL; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1 || echo "$1: killed at $2, the restart failed" >> "$T/stale"
   merged && echo "$1: killed at $2, merged after the FAIL report" >> "$T/stale"
   exit 1
 )
@@ -103,6 +102,17 @@ done
 for kase in held dropped running; do
   ok "fix approved, finish killed, the world changes ($kase): the restart does not merge" 'sweep moved $kase && ! grep "^$kase:" "$T/stale" 2>/dev/null'
 done
+# graph-engine/04: a second report during the review, not handled yet when the old review approves: nothing is merged,
+# and that report gets what it asks for. $1 = DONE | FAIL
+second() (
+  W=$T/second-$1; fixture implement; fin() { "$R/scripts/finish.sh" "$1" >/dev/null 2>&1; }
+  fin 01-w; sleep 1.1; report 01-w "$1"; report 01-w-review DONE; fin 01-w-review
+  merged && exit 1
+  fin 01-w; merged && exit 1
+  [ "$1" = FAIL ] && { [ "$(sed -n 2p "$CLOZ_DIR/review/01-w")" = held ]; exit; }
+  report 01-w-review DONE; fin 01-w-review; merged
+)
+for s in DONE FAIL; do ok "a second report ($s) not handled yet: the old approval merges nothing" 'second $s'; done
 (W=$T/thread; fixture tidy; "$R/scripts/finish.sh" 01-w >/dev/null 2>&1
  node -e 'const {DatabaseSync}=require("node:sqlite");for(const r of new DatabaseSync(process.argv[1]).prepare("select distinct thread_id t from checkpoints").all())console.log(r.t)' "$CLOZ_DIR/langgraph.db" 2>/dev/null > "$T/threads")
 ok "same ticket name in two features: the thread is the worktree's" 'grep -q "|b|01-w$" "$T/threads"'
@@ -249,6 +259,9 @@ fixed_up() {
   report "$fid-review" "$1"
 }
 left() { ls "$CLOZ_DIR"/wt/*.env "$CLOZ_DIR"/review/* 2>/dev/null; }
+# graph-engine/04: the same for the ticket a fix carries
+(W=$T/fixpending; fixing; fixed_up DONE; sleep 1.1; report 01-w FAIL; "$R/scripts/finish.sh" "$fid-review" >/dev/null 2>&1; ! merged); rc=$?
+ok "a FAIL not handled yet of the fixed ticket keeps the approved fix out" '[ $rc = 0 ]'
 # $1 = accept | approve, $2 = the operation the merging finish is killed before
 fixcut() (
   W=$T/fix-$1-$2; fixing

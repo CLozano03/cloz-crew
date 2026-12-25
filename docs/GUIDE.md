@@ -124,7 +124,7 @@ graph TD;
 
 **Changing the graph.** Saved threads keep step and state names, listed in `scripts/lib/graph/contract.json`. Add a name there when you add a step or field; never rename or remove one (a paused ticket could not go on). Decisions go in `finish.mts` steps, routing in `flow.mts`; a step may run again after a kill, so whatever it sends goes through `emit.sh`, `jira.sh` or `cloz-decide`, which do not repeat it. Then run `tests/finish-graph-change.test.sh` and paste the new drawing here.
 
-**Going back to the old engine** (if the graph fails in real use): in `~/cloz-crew`, `git revert REVERT_SHA` (the commit that made the graph the only engine; revert later commits on the same files first), then delete `$CLOZ_DIR/engine-graph`. Both engines use the same state files, so work in flight stays; the old one ignores `langgraph.db`.
+**Going back to the old engine** (if the graph fails in real use): in `~/cloz-crew`, `git revert d0bf96234475` (the commit that made the graph the only engine; revert later commits on the same files first), then delete `$CLOZ_DIR/engine-graph`. Both engines use the same state files, so work in flight stays; the old one ignores `langgraph.db`.
 
 ### Task-ids and herdr agent names
 

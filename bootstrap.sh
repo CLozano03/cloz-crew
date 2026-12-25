@@ -17,6 +17,8 @@ for d in ~/.claude/skills ~/.agents/skills ~/.local/bin; do find "$d/" -maxdepth
 # Symlink repo skills into the agent skill dirs (repo = single source of truth).
 for dest in ~/.claude/skills ~/.agents/skills; do mkdir -p "$dest"
   for s in "$here"/skills/*/; do ln -sfn "${s%/}" "$dest/$(basename "$s")"; done; done
+# Budget gates and quotas: without this file every spawn is queued. Created once, never overwritten (-L: not through a dangling link).
+b=~/.config/cloz/budget.conf; [ -e "$b" ] || [ -L "$b" ] || { mkdir -p ~/.config/cloz; cp "$here/config/budget.conf" "$b"; }
 # Third-party skills (config/skills.lock): only the missing ones, so an installed or edited copy is never overwritten.
 fetch() { local i; for i in 1 2 3; do git -C "$1" fetch -q --depth 1 "https://github.com/$2" "$3" </dev/null && return; done; return 1; } # GitHub drops a connection now and then
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT

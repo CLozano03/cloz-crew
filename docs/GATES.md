@@ -6,7 +6,7 @@ Plain code first. Nothing here closes or approves anything; a gate marks, blocks
 
 | Gate | Where | Checks | Result |
 |---|---|---|---|
-| Spec | `scripts/ticket-check.sh` (run by `cloz-spawn` first) | `.scratch/<feature>/spec.md` exists next to `issues/`, plus the ticket-shape rules in [GUIDE.md](GUIDE.md) | exit **6** |
+| Spec | `scripts/ticket-check.sh` (run by `cloz-spawn` first) | spec, approvals and ticket shape: [GUIDE.md](GUIDE.md#the-ticket-gate-cloz-ticket-check) | exit **6** |
 | Report | `scripts/finish.sh` | `STATUS:` is DONE, FAIL or BLOCKED; DONE has a non-empty `EVIDENCE:`, `CHECKS:` or `COMMIT:` line | report treated as BLOCKED by policy |
 | Policy | `scripts/policy-check.sh <task-id>` (run by `finish.sh` on DONE reports) | the worker diff adds a credential (`rules/secrets.rule`) | exit **7**, DONE becomes BLOCKED by policy |
 | Decision score | `scripts/decide.sh score <id>` (also run by `new`) | asks jevos "Does this decision need a human to decide?" | marks only; see below |
@@ -24,10 +24,12 @@ Only secrets block. The report text and the session commands are not scanned.
 
 ## Stopped before they run (pi guard, `pi/extensions/guard.ts`)
 
-- Destructive commands (recursive delete, `drop table`, hard reset, forced clean, force and `+refspec` push, checkouts and restores that discard files): a human confirms; with no UI, refused.
-- Workers only, refused: `git stash` except `list`/`show`; `CLOZ_ANY_TICKET=1` with `cloz-spawn`; `write`/`edit` of flow state (`inbox/`, `decisions/`, `done/`, `.cloz/`) in the repo.
+**Every pi worker loads it,** whatever its profile's `EXTENSIONS` says (`scripts/profiles.sh`). Claude-kind workers never load it.
 
-It matches patterns and is not a sandbox: commands inside a script or heredoc, and shell redirections, pass. Claude-kind workers do not load it.
+- Interactive clozpi and pi workers: destructive commands (recursive delete, `drop table`, hard reset, forced clean, force and `+refspec` push, `branch -D`, checkouts and restores that discard files) need a human's confirmation, as do writes to sensitive paths (`.env`, keys, `.ssh`); workers and sessions with no UI are refused at once, with no dialog.
+- Workers, refused: the profile's `DENY=`, `git stash` except `list`/`show`, `CLOZ_ANY_TICKET=1` with `cloz-spawn`, `write`/`edit` of flow state (`inbox/`, `decisions/`, `done/`, `.cloz/`) in the repo, and code writes when the profile has no `edit` tool.
+
+It matches patterns and is not a sandbox: commands inside a script or heredoc, and shell redirections, pass.
 
 ## BLOCKED by policy
 
@@ -49,10 +51,10 @@ Skips the ticket/spec gate and the check that every blocker is DONE (prints a wa
 - Jevos precision on Cloz text is **unmeasured**. The secret patterns have only their own examples as evidence, not a false-positive rate on real diffs.
 
 ## Health check
-`cloz-doctor [--full]` (`scripts/doctor.sh`) checks the whole planning flow without a model: deps, command links, skills (frontmatter, referenced paths and commands), drift of Matt's originals (`skills/UPSTREAM.sha`), these gates against good/bad fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL. Run it after `install.sh` or editing a skill.
+`cloz-doctor [--full]` (`scripts/doctor.sh`) checks the whole planning flow without a model: deps (LangGraph included), command links, skills (frontmatter, referenced paths and commands), drift of Matt's originals (`skills/UPSTREAM.sha`), these gates against good/bad fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL. Run it after `install.sh` or editing a skill.
 
 ## Worktree per worker (`cloz-wt`, `scripts/wt.sh`)
-A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ticket, runs in its own git worktree and branch, so the policy gate sees only its diff (not the orchestrator's uncommitted work). Deterministic, no LLM; escape `CLOZ_NO_WT=1`.
+A worker with the edit tool (or claude-kind), spawned on a `.scratch/<feature>/issues/NN-*.md` ticket, runs in its own git worktree and branch, so the policy gate sees only its diff (not the orchestrator's uncommitted work). Deterministic, no LLM; escape `CLOZ_NO_WT=1`.
 - `feat/<feature>`: integration branch, cut from `CLOZ_BASE_BRANCH`, else `develop`, `origin/HEAD`, `main`/`master`.
 - `cloz/<feature>/<id>`: worker branch, cut from the current tip of `feat/<feature>` (sees every merged blocker). Worktree in `$CLOZ_DIR/wt/<id>`, outside the repo.
 - `finish.sh`: a DONE that passes the report and policy gates is **in review**: not merged, worktree and branch kept. Leftovers are committed and the commit is recorded in `$CLOZ_DIR/review/<id>`; the review brief names branch, worktree and commit.
@@ -64,7 +66,7 @@ A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ti
 - `finish.sh --orphans` (crew-inbox, on start and every 5 min): ends what a killed finish left half done (GUIDE.md, "What happens to a report"); work in review with no reviewer, none queued and nobody asked gets its review launched again (only the orchestrator that spawned it).
 - A worker report that is FAIL, BLOCKED or rejected by the gates holds work in review: no older review merges, commits or re-reviews it, until the worker reports a passing DONE or the human merges or drops it.
 - A review launched directly removes its own queued copy. `finish.sh` runs one at a time per task (`$CLOZ_DIR/locks/<id>`).
-- `CLOZ_AUTO_REVIEW=0` or a profile with `AUTO_REVIEW=0`: a DONE is merged at once, unless a review of the ticket did not approve earlier work (then it is reviewed). Worker FAIL/BLOCKED keeps the worktree.
+- `CLOZ_AUTO_REVIEW=0`, a profile with `AUTO_REVIEW=0` or a ticket's `**Review:** no (reason)` (not with a `RISK:` line): a DONE is merged at once, unless a review of the ticket did not approve earlier work (then it is reviewed). Worker FAIL/BLOCKED keeps the worktree.
 - `cloz-wt gc`: drops finished+merged workers (never one in review), and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open. `cloz-wt drop` of one in review needs `--force`.
 - `feat/<feature>` → `develop` is NOT automatic: the human merges it (PR or tidy).
 - Limits: a new worktree has no `node_modules` or other untracked files; tickets are read from the main checkout by absolute path.

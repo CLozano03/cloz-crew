@@ -3,7 +3,7 @@
 [← Cloz Crew](../README.md) · [All docs](../docs/README.md)
 
 A personal [pi](https://pi.dev) harness: pi with Vim editing, a fixed topbar, a usage panel, a destructive-command guard and worker profiles.
-It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)).
+It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)); every pi worker loads the guard below too, and is refused where you would be asked.
 
 ## Run it
 
@@ -14,7 +14,7 @@ clozpi
 
 | Thing | Where |
 |---|---|
-| Config, sessions, settings | `~/.pi/agent` (shared with plain `pi`; `~/.cloz-pi/agent` is a symlink to it) |
+| Config, sessions, settings | `~/.pi/agent` (shared with plain `pi`) |
 | pi runtime | `~/.cloz-pi/runtime` (pi 1.8.0), independent of gentle-shell's pi |
 | Keybindings | `config/keybindings.json` (linked into the config dir); `/hotkeys` shows what is active |
 | MCP (off by default) | `clozpi -e builtin:mcp -e builtin:tool-search`; servers in `~/.pi/agent/mcp.json`, tools load via `tool_search`. A worker profile needs `PACKAGES="builtin:mcp builtin:tool-search"` (as `implement`) |
@@ -29,7 +29,7 @@ clozpi
 | Topbar pinned to row 0: `~path branch ±N`, model and thinking level, context gauge, cost, usage gauge | `extensions/footer.ts`, `lib/header-row.ts`, `lib/pinned-header.ts` |
 | `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel. Shows the last reading at once; `r` refreshes live (same endpoint and cache as `cloz-budget`), and it refreshes by itself on open if the reading is over 5 min old | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
 | Asks before destructive commands (a window with what is deleted, the command and the reason; `No` by default) and writes to sensitive paths | `extensions/guard.ts`, `lib/confirm-delete.ts`, `lib/frame.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
-| `rm` of temporary or regenerable targets is not confirmed, also inside compound commands (a single plain `rm` also allows cwd); override with `CLOZ_RM_SAFE` (`:`-separated; absolute = root, else dir name; default in `DEFAULT_RM_SAFE`); `.cache` directly under home always asks. Accepted limits: a project under a `build` dir passes, and it is not a sandbox against deliberate tricks | `lib/safe-rm.ts` |
+| `rm` of temporary or regenerable targets is not confirmed; override with `CLOZ_RM_SAFE` ([rules](../docs/GUIDE.md#9-prompts-and-guards)) | `lib/safe-rm.ts` |
 | Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`) |
 | `/context`: what fills the context (base prompt, tools, messages, what each extension injects) | npm package `pi-context-view` (in `config/settings.default.json`) |
 | `/corte` (you type it; never automatic, not in workers): lists running background tasks once the turn ends, again after each answer and before switching, asks about any not confirmed yet (also if the list cannot be obtained), has the agent write `relevo.md` (≤40 lines) in the project state dir, then continues in a new child session. `read` is refused on the old transcript | `extensions/corte.ts`, `lib/corte.ts` |
@@ -50,6 +50,7 @@ pi/
   config/               keybindings.json
   extensions/           what pi loads (package.json -> "pi.extensions")
   lib/                  our code
+  voice/                voice dictation, also loaded by pi
   themes/               the four palettes
   lib/vendor/gentle-pi/ code copied from gentle-pi, see VENDORED.md
   tests/                node --test
@@ -62,8 +63,8 @@ pi/
 cd pi && npm test      # symlinks the runtime's node_modules, runs node --test, always removes the link
 ```
 
-They cover pure rendering (header row, usage panel) and the topbar pin against a fake TUI.
-They do **not** run pi: the Vim editor, the guard and the extensions' wiring are checked by loading and by using `clozpi`.
+They cover rendering, the topbar pin against a fake TUI, and extensions (guard, crew-inbox, `/corte`, `/customize`) against a fake pi.
+They do **not** run pi: the Vim editor and the real wiring are checked by using `clozpi`.
 
 ## Updating pi
 

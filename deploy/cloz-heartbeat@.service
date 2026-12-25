@@ -4,4 +4,6 @@ Description=Cloz heartbeat (ping silent workers) for %f
 [Service]
 Type=oneshot
 WorkingDirectory=%f
+# the user manager PATH often lacks ~/.local/bin, where herdr lives: without it pings go nowhere
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.local/bin/cloz-heartbeat

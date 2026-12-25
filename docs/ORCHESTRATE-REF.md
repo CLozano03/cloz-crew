@@ -5,8 +5,9 @@
 
 ## Spawn details
 - `<task-id>` = ticket basename (or `NN`/`tNN`). Several features: `CLOZ_FEATURE=<name>`. Shared workspace: `--workspace <label>`.
-- Exit 4 = QUEUED: ask wait / raise quota / do directly. Exit 6 = invalid ticket, missing spec, or a blocker that is not DONE.
+- Exit 4 = QUEUED: ask wait / raise quota / do directly. Exit 6 = invalid or unapproved ticket, missing spec, or a blocker that is not DONE.
 - Cross-project: with `CLOZ_ORCH_DIR` set, spawns from another repo report to the spawner; ids must be unique per spawner dir (collision = exit 1).
+- A handled report closes the pane: after `FAIL`, or an answered `BLOCKED`, put the hint or answer in the ticket and spawn the same id again (worktree reused).
 - Other harnesses (not clozpi): `cloz-await <id>...` then `cloz-decide list`.
 
 ## Tidy

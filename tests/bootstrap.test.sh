@@ -26,6 +26,14 @@ out=$(HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" 2>&1); ck "install completes with
 ck "warns about systemd" "$(grep -c 'no user systemd' <<<"$out")" 1
 ck "links commands" "$([ -L "$T/h1/.local/bin/cloz-decide" ] && echo y)" y
 a=$(snap "$T/h1"); HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "second run changes nothing" "$(snap "$T/h1")" "$a"
+# budget.conf: created when missing, and the gates then pass on a HOME with no session logs
+B=$T/h1/.config/cloz/budget.conf
+ck "install creates budget.conf with the defaults" "$(. "$B" 2>/dev/null; echo "$LIMIT $BLOCK_PCT $BLOCK_PCT_7D $MAX_SPAWN_HOUR $MAX_SPAWN_DAY $MAX_CONCURRENT")" "0 90 95 8 60 4"
+gate() { env -u PI_CODING_AGENT_DIR -u BLOCK_PCT -u BLOCK_PCT_7D HOME="$T/h1" CLOZ_HOME="$T/state" "$R/scripts/$1.sh" "${@:2}" 2>&1; }
+out=$(gate budget --check); ck "budget check passes after install ($out)" "$?" 0
+out=$(gate quota check); ck "quota check passes after install ($out)" "$?" 0
+# an existing file is never changed
+echo 'LIMIT=5' > "$B"; HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "existing budget.conf is kept" "$(cat "$B")" 'LIMIT=5'
 # third-party skills: a missing one that cannot be downloaded stops the install and names its repo
 rm -r "$T/h1/.agents/skills/tdd"; out=$(HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" 2>&1); rc=$?
 ck "missing skill without network stops the install" "$((rc!=0)) $(grep -c 'install failed.*mattpocock/skills' <<<"$out")" "1 1"

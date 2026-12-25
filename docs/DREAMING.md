@@ -11,12 +11,12 @@ Un job aparte lee muchas sesiones juntas, busca lo que se repite y propone cambi
 |---|---|
 | `due`, `collect`, `spawn`, `approve` | Implementado (commits `28258f7`, `7d5db46`) |
 | Aviso `DREAM DUE` en `cloz-start` | Implementado (`scripts/start.sh`); apunta a la instalación del timer |
-| Ejecución real de un dream | Fuera del timer: hay parches en el estado de cloz-crew y platform-packages (22-dic). Ninguna ejecución correcta desde el timer verificada |
+| Ejecución real de un dream | Funciona desde el timer: `log.tsv` de cloz-crew con parches `pending` (23 a 25-dic) |
 | `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; timers instalados para cloz-crew y platform-packages |
 | Digest con correcciones humanas (B1) | Implementado (heurística de palabras clave) |
 | Memoria con índice `memory/` (B2) | Implementado: `memory/INDEX.md`, línea en `AGENTS.md`, skill y brief actualizados |
 | Registro `log.tsv` + lock + stamp tras spawn (C1, C3) | Implementado; tests en `tests/dream.test.sh` |
-| Ejecución real de `run` con un worker pi | **No probada**: los tests usan un `pi` falso (`PI_CMD`) |
+| Ejecución de `run` con un worker pi | Probada en uso; los tests usan un `pi` falso (`PI_CMD`) |
 
 ## Por qué fuera de banda
 
@@ -59,16 +59,17 @@ flowchart TD
     T[systemd user timer, cada 6 h; due a las 12 h] --> R[dream.sh run]
     R --> L{lock y due}
     L -->|ocupado o reciente| FIN[salir]
-    L -->|libre| C[collect]
+    L -->|libre| C[collect: solo sesiones no vistas]
     C --> DG[digest.md]
+    DG -->|sin sesiones nuevas o mismo digest| U[log.tsv: unchanged]
     DG --> H[worker headless pi -p + skill cloz-dream]
     M[(memory/INDEX.md + memory/*.md)] --> H
     H --> P[proposal.patch]
     P --> V{git apply --check}
     V -->|falla| LOG[log.tsv: rejected]
     V -->|ok| A[approve: buzón de decisiones]
-    A -->|aplicar| G[git apply + commit]
-    A -->|rechazar| LOG
+    A -->|aplicar| G[git apply]
+    A -->|rechazar| X[descartado]
     G --> M
     R --> ST[touch last, solo si el worker terminó]
     A --> LOG2[log.tsv: pending]
@@ -80,7 +81,7 @@ flowchart TD
 
 ### B1. Señal de correcciones humanas
 
-`collect` añade a `digest.md` una sección con las correcciones del usuario: mensajes de usuario que siguen a un turno del agente y se parecen a "no", "en vez de", "te dije", "otra vez", más reintentos de la misma herramienta. Es heurística: cada línea cita el fichero de sesión para que el worker confirme.
+`collect` añade a `digest.md` una sección con las correcciones del usuario: mensajes de usuario que siguen a un turno del agente y se parecen a "no", "en vez de", "te dije", "otra vez". Es heurística: cada línea cita el fichero de sesión para que el worker confirme.
 
 ### B2. Memoria con índice
 
@@ -99,10 +100,11 @@ memory/
 
 | Riesgo del video | Medida |
 |---|---|
-| Procedencia y rollback | `dream/log.tsv`: fecha, patrón, sesiones de origen, estado del parche. El rollback es `git revert` |
+| Procedencia y rollback | `dream/log.tsv` (fecha, estado, detalle); los parches quedan en `dream/patches/`. El rollback es `git revert` |
 | Concurrencia | `flock` sobre `dream/lock`; `approve` revalida con `git apply --check` |
 | Obsolescencia | La skill ya pide podar líneas que la evidencia muestra obsoletas |
-| Permisos | El worker usa `--tools` de solo lectura más escritura en `dream/`; nunca edita el repo |
+| Permisos | El worker usa las herramientas del perfil `explore` (incluyen `write` y `bash`); que no edite el repo lo piden la skill y el brief, no está impuesto en código |
+| `AGENTS.md` crece | `approve` rechaza un parche que lo haga pasar de 40 líneas (`AGENTS_MAX`) |
 | Stamp prematuro | `touch last` pasa a después de que el worker termine |
 
 ## Diseño de `memory/` (acordado, sin implementar)
@@ -149,7 +151,7 @@ i=$(systemd-escape -p "$PWD")
 systemctl --user daemon-reload && systemctl --user enable --now "cloz-dream@$i.timer"
 ```
 
-Prueba manual sin esperar: `DREAM_FORCE=1 cloz-dream run`, luego `cat $CLOZ_DIR/dream/log.tsv`. El `log.tsv` tiene `fecha  estado  detalle`; estados: `busy`, `failed`, `pending`, `rejected`, `nothing-repeats`.
+Prueba manual sin esperar: `DREAM_FORCE=1 cloz-dream run`, luego `cat $CLOZ_DIR/dream/log.tsv`. El `log.tsv` tiene `fecha  estado  detalle`; estados: `busy`, `unchanged`, `failed`, `pending`, `rejected`, `nothing-repeats`.
 
 ## Operación
 
@@ -161,7 +163,7 @@ cloz-dream run [días]          # headless: lo que ejecuta el timer
 cloz-dream approve <patch>     # manda el parche al buzón de decisiones
 ```
 
-Los ficheros viven fuera del repo, en `$CLOZ_DIR/dream/` (`~/.local/state/cloz/<repo>-<hash>/dream/`): `digest.md`, `brief.md`, `proposal.patch`, `patches/`, `last`, `lock`, `log.tsv`, `run.out`.
+Los ficheros viven fuera del repo, en `$CLOZ_DIR/dream/` (`~/.local/state/cloz/<repo>-<hash>/dream/`): `digest.md`, `brief.md`, `proposal.patch`, `patches/`, `last`, `last.hash`, `batch.txt`, `seen.txt`, `lock`, `log.tsv`, `run.out`.
 
 ## Límites conocidos
 

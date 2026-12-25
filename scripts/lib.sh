@@ -32,7 +32,7 @@ current_issues_dir() {
   fi
   mapfile -t all < <(compgen -G "$root/.scratch/*/issues" | sort || true)
   case ${#all[@]} in
-    0) echo "no .scratch/*/issues in $root: create tickets with /cloz-plan, or pass the issues dir" >&2; return 2;;
+    0) echo "no .scratch/*/issues in $root: create tickets with /skill:cloz-plan, or pass the issues dir" >&2; return 2;;
     1) printf %s "${all[0]}"; return 0;;
   esac
   for d in "${all[@]}"; do

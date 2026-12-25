@@ -8,6 +8,9 @@ expect() { local want=$1 name=$2; shift 2; "$@" >/dev/null 2>&1; local got=$?; [
 
 echo "# deps and commands"
 for c in git jq node; do command -v "$c" >/dev/null && ok "$c" || fail "$c missing"; done
+# cloz-finish cannot process a worker report without it
+if node "$here/scripts/lib/run-ts.mjs" graph/flow.mts >/dev/null 2>&1; then ok LangGraph
+else fail "LangGraph cannot be loaded: run bootstrap.sh, or: npm ci --ignore-scripts --omit=dev --prefix $here/scripts/lib/graph"; fi
 command -v herdr >/dev/null && ok herdr || warn "herdr missing (workers cannot launch)"
 [ "${HERDR_ENV:-}" = 1 ] && ok "inside herdr" || warn "HERDR_ENV not set (fine for planning, not for spawning)"
 for s in "$here"/scripts/*.sh; do n=$(basename "$s" .sh); [ "$n" = lib ] && continue

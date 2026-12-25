@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # profiles.sh list | show <name> | new <name> [from] | resolve <name>
 # Profiles: <repo>/profiles/*.conf (defaults) overridden by ${CLOZ_PROFILES_DIR:-~/.config/cloz/profiles}/*.conf (yours win).
-# Always loaded (indispensable, whatever EXTENSIONS says): worker-mailbox.ts (steering/cloz-send), truncate-bash.ts. See docs/STEERING.md.
+# Always loaded (indispensable, whatever EXTENSIONS says): worker-mailbox.ts (steering/cloz-send), truncate-bash.ts, guard.ts. See docs/STEERING.md.
 # Keys: DESCRIPTION KIND(pi|claude) MODEL TOOLS(csv) MCP(0|1) EXTENSIONS(0|1|list of extension files: bare name = pi/extensions/<name>, else path) PACKAGES(space-separated pi package sources, -e each) CONTEXT(0|1) SKILLS(space-separated names) DENY(csv of push,merge,send: the guard blocks those commands) AUTO_REVIEW(1 default; 0 = a DONE of this profile launches no review worker)
 set -euo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
@@ -31,8 +31,8 @@ case "$cmd" in
     if [ "$KIND" = pi ]; then
       [ "$MCP" = 0 ] && a="$a --no-mcp"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions
       [ "$EXTENSIONS" = 1 ] || a="$a -ne" # 1 = load everything pi finds; 0 or a list = only what is named here
-      a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts"
-      for e in $EXTENSIONS; do case $e in 0|1) ;; */*) a="$a -e $e";; *) a="$a -e $r/$e";; esac; done
+      a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts -e $r/guard.ts"
+      for e in $EXTENSIONS; do case $e in 0|1|guard.ts|"$r/guard.ts") ;; */*) a="$a -e $e";; *) a="$a -e $r/$e";; esac; done
       for e in $EXTRA_EXT $PACKAGES; do a="$a -e $e"; done
       [ "$CONTEXT" = 0 ] && a="$a -nc"
     else

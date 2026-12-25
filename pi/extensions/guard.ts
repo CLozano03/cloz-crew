@@ -85,7 +85,7 @@ export default function guard(pi: ExtensionAPI): void {
 				if (!answered) return { block: true, reason: "Approvals are the human's: print the spec/breakdown as text, ask with ask_user_question (approve / change), and run `cloz-phase approve` only after they approve." };
 				answered = false;
 			}
-			if (LONG_SLEEP.test(input.command)) return { block: true, reason: "Long foreground `sleep` blocks the whole turn. Use `bg_run` (it notifies on completion) instead of sleeping/polling." };
+			if (LONG_SLEEP.test(input.command)) return { block: true, reason: "Long foreground `sleep` blocks the whole turn. Use `bg_run` if you have it (it notifies on completion). If not, run the command you are waiting for directly, or check in steps of `sleep 20`." };
 			if (!worker && ORCH_MARK.test(input.command)) orchestrator = true;
 			const found = recognizeDestructiveCommands(input.command);
 			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
@@ -97,13 +97,14 @@ export default function guard(pi: ExtensionAPI): void {
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.
 			else if (path && orchestrator && !worker && !orchestratorMayWrite(path, ctx.cwd)) {
-				const reason = "You are the orchestrator: you never implement. Write a ticket (/cloz-plan) and `cloz-spawn` a worker; \"edit this branch directly\" means a worker on this branch.";
+				const reason = "You are the orchestrator: you never implement. Write a ticket (/skill:cloz-plan) and `cloz-spawn` a worker; \"edit this branch directly\" means a worker on this branch.";
 				if (!ctx.hasUI) return { block: true, reason };
 				return (await ctx.ui.confirm("Orchestrator wants to edit code itself", `${path}\n\nAllow? (No = spawn a worker instead)`)) ? undefined : { block: true, reason };
 			}
 		}
 		if (!what) return undefined;
-		if (!ctx.hasUI) return { block: true, reason: `Blocked without a human to confirm. ${what}` };
+		// Workers have a TUI but nobody watching it: a dialog would hang them.
+		if (worker || !ctx.hasUI) return { block: true, reason: `Blocked without a human to confirm. ${what}${worker ? "\nDo not retry: if the ticket needs it, ask for it in your inbox report." : ""}` };
 		pi.events.emit("cloz:confirm:blocked", { active: true, label: "Confirm destructive action" }); // herdr sidebar icon
 		try {
 			let ok: boolean | undefined;

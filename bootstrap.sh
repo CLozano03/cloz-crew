@@ -13,6 +13,8 @@ for d in ~/.claude/skills ~/.agents/skills ~/.local/bin; do find "$d/" -maxdepth
 # Symlink repo skills into the agent skill dirs (repo = single source of truth).
 for dest in ~/.claude/skills ~/.agents/skills; do mkdir -p "$dest"
   for s in "$here"/skills/*/; do ln -sfn "${s%/}" "$dest/$(basename "$s")"; done; done
+# Budget gates and quotas: without this file every spawn is queued. Created once, never overwritten (-L: not through a dangling link).
+b=~/.config/cloz/budget.conf; [ -e "$b" ] || [ -L "$b" ] || { mkdir -p ~/.config/cloz; cp "$here/config/budget.conf" "$b"; }
 # Commands: drop stale cloz-* links into this repo (removed/renamed scripts), then link every script except the lib.
 mkdir -p ~/.local/bin; find ~/.local/bin/ -maxdepth 1 -type l -name 'cloz-*' -lname "*/cloz-crew/scripts/*" -delete
 for f in "$here"/scripts/*.sh; do n=$(basename "$f" .sh); [ "$n" = lib ] || ln -sfn "$f" ~/.local/bin/cloz-$n; done

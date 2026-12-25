@@ -1,6 +1,6 @@
 // cloz-budget (usage in ../budget.sh). The config file is shell, so budget.sh reads it and passes the values in the environment.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -26,13 +26,14 @@ let skipped = 0;
 
 /** Weighted units of the session files under dir touched in the last `minutes`; one entry per message id, the last one wins. */
 function units(dir: string, source: "claude" | "pi", since: string, minutes: string): number {
-	const found = spawnSync("find", [dir, "-name", "*.jsonl", "-mmin", `-${minutes}`, "-print0"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: Infinity });
-	if (found.status !== 0) throw new Exit(`budget: cannot list sessions under ${dir}`, 1);
 	const w = { haiku: num("W_haiku"), sonnet: num("W_sonnet"), opus: num("W_opus") };
 	const k = [num("K_in"), num("K_cache_write"), num("K_cache_read"), num("K_out")];
 	const fields = source === "claude"
 		? ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
 		: ["input", "cacheWrite", "cacheRead", "output"];
+	if (!existsSync(dir)) return 0; // that tool never ran here
+	const found = spawnSync("find", [dir, "-name", "*.jsonl", "-mmin", `-${minutes}`, "-print0"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: Infinity });
+	if (found.status !== 0) throw new Exit(`budget: cannot list sessions under ${dir}`, 1);
 	const byId = new Map<string, number>();
 	const add = (line: string) => {
 		const e: Json = JSON.parse(line);

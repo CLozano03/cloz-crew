@@ -1,6 +1,6 @@
 # Harness, bucles y verificación
 
-Revisado: 2026-12-24, contra `develop` (`88910f8`).
+Revisado: 2026-12-24, contra `develop` (`88910f8`). Citas de `finish` actualizadas después a `finish.mts` (`6060d61`).
 
 ## Fuentes
 
@@ -8,25 +8,51 @@ Revisado: 2026-12-24, contra `develop` (`88910f8`).
 |---|---|
 | bubbdex, [*Harness, Memory, Loops & Graphs*](https://x.com/bubbubbdex/status/2129596721445454323), 2026-12-06 | Opinión: no trae datos ni código. Leído el texto; no las tablas, que son imágenes |
 
-Falta contrastarlo con fuentes que midan.
+| [*Harness, Loops and Graphs*](https://x.com/thedelost/status/2130631025994629299), 2026-12-09, publicado por @thedelost (pide seguir a @hanakoxbt) | Opinión: pseudocódigo sin mediciones, y vende un curso. Leído el texto; no las imágenes. Muy parecido al anterior: no cuenta como confirmación independiente |
+
+Lo que añade el segundo: si un paso no distingue lo válido de lo inválido, encadenar más pasos «escala la incertidumbre». Primero el validador, después más agentes.
+
+Falta contrastarlos con fuentes que midan.
 
 ## Qué dice, y qué hace cloz
 
 | Idea del artículo | cloz hoy |
 |---|---|
 | Contrato con criterios comprobables | **Parcial.** El ticket exige casillas de aceptación, pero se comprueba la forma, no el contenido (`scripts/ticket-check.sh:4`) |
-| La verificación no depende de quien ejecuta | **Parcial.** Otro agente revisa el diff, pero la evidencia de un DONE es texto que escribe el propio worker (`scripts/finish.sh:181-184`) |
-| La aprobación vale solo para la versión revisada | **Sí.** Se fusiona solo si el commit es el revisado (`scripts/finish.sh:93`) |
-| Bucles con salida clara: éxito, presupuesto, atasco | **Parcial.** Hay un solo arreglo automático por ticket (`scripts/finish.sh:133-140`) y aviso de presupuesto (`scripts/budget-watch.sh`). No encontré detección de atasco |
+| La verificación no depende de quien ejecuta | **Parcial.** Otro agente revisa el diff, pero la evidencia de un DONE es texto que escribe el propio worker (`scripts/lib/finish.mts:413`) |
+| La aprobación vale solo para la versión revisada | **Sí.** Se fusiona solo si el commit es el revisado (`scripts/lib/finish.mts:278-288`) |
+| Bucles con salida clara: éxito, presupuesto, atasco | **Parcial.** Hay un solo arreglo automático por ticket (`scripts/lib/finish.mts:344-376`) y aviso de presupuesto (`scripts/budget-watch.sh`). No encontré detección de atasco |
 | Devolver solo lo que falló | **Sí.** El arreglo sale del informe de la revisión |
-| Recuperar comprobando la realidad, no repitiendo | **Parcial.** Se detectan workers muertos, y la decisión ofrece relanzar (`scripts/finish.sh:132`). Si antes se comprueba lo ya hecho: sin comprobar |
+| Recuperar comprobando la realidad, no repitiendo | **Parcial.** Se detectan workers muertos, y la decisión ofrece relanzar (`scripts/lib/finish.mts:312-327`). Si antes se comprueba lo ya hecho: sin comprobar |
 | Separar contexto, memoria, estado e historial | **Estructura sí, memoria no.** Hay estado y eventos (`scripts/emit.sh`), pero `memory/INDEX.md` está vacío |
 | Mejorar con fallos reales y medir el cambio | **Casi nada.** Hay eventos y un backtest de riesgo (`scripts/risk.py:75`), pero nada compara el flujo antes y después de un cambio |
 
 ## Mejoras pequeñas
 
-1. **Que cloz ejecute la comprobación del ticket.** Ya está escrito y sin fusionar en `cloz/worker-health/01` (`ac0c909` y siguientes). Hay que adaptarlo: según una lectura previa, ejecuta en el checkout principal y no en el worktree del worker.
+1. **Que cloz ejecute la comprobación del ticket.** Diseño abajo, en «Comprobación en sombra».
 2. **Motivo de parada en el informe.** Separar «atascado», «sin presupuesto» y «falta una decisión», que hoy caben todos en `BLOCKED`.
+
+## Comprobación en sombra
+
+Propuesta, sin empezar. El humano eligió: le cuesta más un rechazo injusto que un «hecho» falso, y la comprobación la escribe el planificador.
+
+**De dónde sale.** `feat/worker-health` ya exige una línea `Verify:` en el ticket y ejecuta el comando al recibir un DONE. Está escrito sobre el `finish.sh` antiguo: hay que portarlo a `finish.mts`. Al primer fallo marca BLOCKED y avisa al humano; aquí se propone lo contrario.
+
+**Diseño**
+1. El planificador escribe comportamiento, no nombres de funciones ni textos literales.
+2. Cloz ejecuta el comando antes de lanzar al worker. Si ya sale verde, no demuestra el trabajo; si no arranca, está roto. Un refactor declara que verde antes y después es lo correcto.
+3. Un fallo vuelve primero al worker, con la salida exacta y un intento.
+4. El worker puede impugnar la comprobación con pruebas, pero no editarla. Decide el revisor.
+5. Solo veta un fallo que se repite. Uno intermitente o por tiempo agotado es un aviso para el revisor.
+6. En verde no aprueba nada: el revisor busca qué criterio quedó sin probar.
+
+**Prueba:** 20 tickets en sombra: se ejecuta y se apunta, no bloquea.
+
+**Sigue si** caza al menos 2 «hecho» falsos que el revisor dejó pasar.
+
+**La mata:** más de 1 de cada 20 vetos habría sido injusto, o la mayoría de tickets acaba en `Verify: none`. Umbrales propuestos, sin base estadística: 20 tickets dan una señal, no una prueba.
+
+**Límite conocido:** no caza un criterio que el comando no mira, como el sitio que faltaba en `f446a68` ([evaluación](evaluacion-agentes.md)).
 
 ## Apuestas locas
 
@@ -54,5 +80,7 @@ Nada todavía.
 
 ## Sin comprobar
 
+- Cuántos tickets admiten una comprobación: 94 de 184 mencionan un test ejecutable (búsqueda de texto en `.scratch/`, orientativo).
+- Si al cambiar un ticket ya hecho se revisan los que dependían de él.
 - Que el fallo del worktree en `cloz/worker-health/01` ocurra al ejecutarlo; solo se vio leyendo el código.
 - Cuántos `BLOCKED` son atascos. El registro tiene 102 `worker.blocked`, sin separar por ese motivo.

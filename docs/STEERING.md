@@ -37,7 +37,7 @@ In the worker the message appears as a user message `[from <sender>] …`.
 
 ## Fallback
 
-Mailbox is used only if `$CLOZ_DIR/steer/<agent>/.alive` is fresher than 15 s (`CLOZ_ALIVE_TTL`). Otherwise (non-pi agents, the orchestrator, dead workers) `cloz-send` uses `herdr agent prompt` as before. `--now/--after` are unsupported there: a warning is printed and the message goes plain. Worker→orchestrator messages and `cloz-decide` notifications use this path.
+Mailbox is used only if `$CLOZ_DIR/steer/<agent>/.alive` is fresher than 15 s (`CLOZ_ALIVE_TTL`). Otherwise (non-pi agents, the orchestrator) `cloz-send` uses `herdr agent prompt`. `--now/--after` are unsupported there: a warning is printed and the message goes plain. Worker→orchestrator messages use this path. A worker whose report was handled has its pane closed: there is nothing left to steer.
 
 ## Files (`$CLOZ_DIR/steer/<worker-id>/`)
 
@@ -63,4 +63,4 @@ The non-blocking push idea comes from [@melihmucuk/pi-crew](https://github.com/m
 
 ## Asking about a long command ("how is the benchmark going?")
 
-pi's `bash` blocks the turn, so a message typed meanwhile waits. Long commands go through `bg_run` (package [pi-background-tasks](https://www.npmjs.com/package/pi-background-tasks), ISC, loaded with `PI_BG_FEATURES=process` by `clozpi`): the job runs detached, the model stays free, you can ask at any time and it reads `bg_status`/`bg_logs`; completion wakes the model on its own. Same model as Claude Code's `run_in_background`.
+pi's `bash` blocks the turn, so a message typed meanwhile waits. In the orchestrator, long commands go through `bg_run` (package [pi-background-tasks](https://www.npmjs.com/package/pi-background-tasks), ISC, loaded with `PI_BG_FEATURES=process` by `clozpi`): the job runs detached, the model stays free, you can ask at any time and it reads `bg_status`/`bg_logs`; completion wakes the model on its own. Shipped worker profiles do not have it.

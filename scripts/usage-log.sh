@@ -2,11 +2,11 @@
 # usage-log.sh snap | start <id> <profile> <skill> <kind> | record <id> | report [N]
 # Builds a dataset of what each worker costs, to learn how a subscription is spent.
 # - start:  snapshot of the subscription windows (5h/7d %) when the worker is spawned  -> $CLOZ_DIR/meta/<id>.json
-# - record: on report, snapshot again + the worker's own token usage from its pi session -> ~/.local/state/cloz/usage.jsonl
+# - record: on report, snapshot again + the worker's own token usage from its pi session -> $CLOZ_HOME/usage.jsonl
 # Window % comes from clozpi's usage.json (Anthropic headers, ~1% resolution, shared by EVERYTHING on the account),
 # so one worker's delta is noisy; tokens are exact per worker. Over many rows, tokens vs. %-delta calibrates LIMIT.
 set -euo pipefail
-LOG="${CLOZ_USAGE_LOG:-$HOME/.local/state/cloz/usage.jsonl}"
+LOG="${CLOZ_USAGE_LOG:-${CLOZ_HOME:-$HOME/.local/state/cloz}/usage.jsonl}"
 PI_DIR="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 snap() { # {"at":ms,"p5h":n,"p7d":n,"age_s":n}; nulls if unknown
   jq -c --argjson now "$(date +%s%3N)" '{p5h:(.windows[]?|select(.label|test("hour"))|.percent), p7d:(.windows[]?|select(.label|test("day"))|.percent), age_s:(($now-.at)/1000|floor)}' \

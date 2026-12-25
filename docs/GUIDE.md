@@ -319,7 +319,7 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 | `$S/queue/<ts>-<id>.json` | `cloz-spawn` (via `cloz-queue add`) | Blocked spawn request | Until launched (drain or by hand), removed by a decision, or dropped when its ticket is gone |
 | `$S/spawns.jsonl` | `cloz-spawn` (via `cloz-quota record`) | One line per launched worker | Append-only; quotas read the last 24 h |
 | `$S/usage-live.json` | `cloz-usage-now` | Cached live plan % | Overwritten, 60 s cache |
-| `~/.local/state/cloz/usage.jsonl` | `cloz-await` (via `usage-log record`) | Per-worker cost row | Append-only. Path is `CLOZ_USAGE_LOG`, not `CLOZ_HOME` |
+| `~/.local/state/cloz/usage.jsonl` | `cloz-await` (via `usage-log record`) | Per-worker cost row | Append-only, one row per run. In `CLOZ_HOME`; `CLOZ_USAGE_LOG` overrides the path |
 | `$S/journal.md` | unverified: no script writes it | Read by `cloz-start` (last 15 lines) | n/a |
 
 Not in `$S`: `~/.config/cloz/budget.conf` and `~/.config/cloz/profiles/` (your config), `~/.pi/agent/` (clozpi sessions, `auth.json`, `usage.json`).

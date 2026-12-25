@@ -31,7 +31,7 @@ collect() { local days=${1:-7} sdir out="$D/digest.md"
     grep -lE '^STATUS: *(FAIL|BLOCKED)' "$CLOZ_DIR"/inbox/*.md 2>/dev/null | while read -r r; do echo "- $r: $(grep -m1 -E '^NOTES:' "$r" | cut -c1-200)"; done || true
   } > "$out"; echo "$out"; }
 log() { printf '%s\t%s\t%s\n' "$(date +%FT%T)" "$1" "${2:-}" >> "$D/log.tsv"; }
-brief() { local d=$1 b="$D/brief.md"
+brief() { local d=$1 report=$2 b="$D/brief.md"
   cat > "$b" <<B
 Dream over this project's recent work. Use skill cloz-dream.
 Digest (read it first): $d
@@ -39,20 +39,21 @@ Memory (read first if present): $root/memory/INDEX.md
 Write your proposal as ONE unified diff against files of this repo (AGENTS.md, skills/, rules/, memory/) to: $D/proposal.patch
 Facts and preferences go in memory/*.md plus one INDEX.md line each; standing rules go in AGENTS.md/skills. New files are allowed in the diff.
 Skip anything already covered: grep AGENTS.md, skills/, rules/, memory/ first, and read earlier proposals in $D/patches/ (do not re-propose them).
-Every hunk needs evidence from the digest. Do not apply it. Report with STATUS: DONE and the patch path in EVIDENCE.
+Every hunk needs evidence from the digest. Do not apply it. $report
 B
   echo "$b"; }
 case $cmd in
   due) [ -z "$(find "$D/last" -mmin -720 2>/dev/null)" ] ;;
   collect) collect "${1:-7}" ;;
-  spawn) b=$(brief "$(collect "${1:-7}")")
+  spawn) b=$(brief "$(collect "${1:-7}")" "Report per cloz-worker-report with STATUS: DONE and the patch path in EVIDENCE.")
     CLOZ_ANY_TICKET=1 "$here/spawn.sh" explore cloz-dream "dream-$(date +%m%d%H%M)" "$b" && { touch "$D/last"; cat "$D/batch.txt" >> "$D/seen.txt"; } ;; # stamp only after a successful launch
   run) exec 9>"$D/lock"; flock -n 9 || { log busy; exit 0; }
     [ "${DREAM_FORCE:-0}" = 1 ] || "$0" due || exit 0
     d=$(collect "${1:-7}"); h=$(tail -n +2 "$d" | sha256sum | cut -d' ' -f1)
     # incremental: same digest body as the last dream = nothing new to learn
     if [ "${DREAM_FORCE:-0}" != 1 ] && { [ ! -s "$D/batch.txt" ] || [ "$(cat "$D/last.hash" 2>/dev/null)" = "$h" ]; }; then touch "$D/last"; cat "$D/batch.txt" >> "$D/seen.txt"; log unchanged "$d"; exit 0; fi
-    b=$(brief "$d"); rm -f "$D/proposal.patch"
+    # no inbox report: it has no owner, so any open orchestrator would claim it and launch a review; `approve` files the decision
+    b=$(brief "$d" "Write NO report file, nothing in $CLOZ_DIR/inbox/: your final message is the report."); rm -f "$D/proposal.patch"
     prof=$("$here/profiles.sh" resolve explore) && eval "$prof"
     # shellcheck disable=SC2086
     ${PI_CMD:-pi} -p --no-session ${p_args:-} --skill "$here/../skills/cloz-dream" "/skill:cloz-dream Read $b and follow it." >"$D/run.out" 2>&1 || { log failed "$D/run.out"; exit 1; }

@@ -1,0 +1,1 @@
+- [ ] Unreadable session lines are reported on stderr as `warning: N unreadable session line(s) skipped`, before the block line.

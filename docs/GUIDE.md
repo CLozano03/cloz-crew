@@ -112,7 +112,7 @@ Since the brief gate it also requires `.scratch/<feature>/spec.md` (exit 6 witho
 Why: Matt's human-only skills (the originals of `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`) carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
 
 1. `skills/cloz-plan` has no such flag. It tells the model to read the step skills by path; `skills/cloz-*` hold trimmed copies of the human-only ones.
-2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
+2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line (every number on it is a ticket in the same folder, with no cycles) and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
 
 `cloz-ticket-check <file|dir>...` is the same check on its own (exit 0 or 6); run it right after `cloz-tickets`. One deliberate exception: `CLOZ_ANY_TICKET=1` skips the check and prints a warning. `--force` does NOT skip it (it only skips budget and quota). Test: `tests/ticket-check.test.sh`.
 
@@ -192,7 +192,7 @@ A model outside the pair (your `/model` choice) is left alone, and a running tur
 
 ### Notice to delegate
 
-The pi orchestrator gets a short notice asking it to delegate the next block (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
+The pi orchestrator gets a short notice asking it to delegate a separate block it has not started, and to finish the current task itself if it is nearly done or needs what it already read (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
 
 - 20 own tool calls in a row (read, search, run, edit; cloz commands and question forms do not count). Restarts when a worker is spawned or queued (`--queue`, `--help` and a drain that launches nothing do not count), or you write. `DELEGATE_AFTER` / `CLOZ_DELEGATE_AFTER`.
 - Context at 80000 tokens or more, once until it falls below again. Unknown size never triggers it. `DELEGATE_CONTEXT` / `CLOZ_DELEGATE_CONTEXT`.

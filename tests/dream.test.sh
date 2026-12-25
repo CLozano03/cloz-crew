@@ -22,6 +22,7 @@ printf -- '--- a/f\n+++ b/f\n@@ -1 +1 @@\n-hi\n+hello\n' > "$DREAM_PATCH"
 F
 chmod +x "$T/fakepi"; export PI_CMD="$T/fakepi" DREAM_PATCH="$D/proposal.patch"
 "$S/dream.sh" run >/dev/null 2>&1; ck "run logs pending" "$(cut -f2 "$D/log.tsv" | tail -1)" pending
+ck "timer brief forbids an inbox report" "$(grep -c 'Write NO report file' "$D/brief.md"),$(grep -c 'STATUS: DONE' "$D/brief.md")" 1,0
 ck "run stamps last" "$(test -e "$D/last" && echo y)" y
 "$S/dream.sh" run >/dev/null 2>&1; ck "run skips when not due" "$(wc -l < "$D/log.tsv")" 1
 # AGENTS.md cap: a patch that grows it past AGENTS_MAX is rejected

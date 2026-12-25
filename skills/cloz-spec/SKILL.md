@@ -12,4 +12,4 @@ description: Turn the conversation into a spec at .scratch/<feature>/spec.md (no
    5. **Testing Decisions**: external behaviour, which modules, prior art
    6. **Out of Scope**
    7. **Further Notes**
-4. PRINT the full spec, then continue at `cloz-plan` step 2.
+4. End the turn with the full spec as your final message (no tool call after it); after the human replies, continue at `cloz-plan` step 2.

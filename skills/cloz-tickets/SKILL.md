@@ -5,9 +5,9 @@ description: Break the spec into tracer-bullet tickets with blocking edges, writ
 
 1. Read the spec and explore the code.
 2. Split into tickets: each a narrow but COMPLETE vertical slice (schema, API, UI, tests), demoable alone, sized for one fresh context. Prefactoring first. Wide refactor: expand ticket, migrate batches, contract ticket.
-3. PRINT the breakdown as message text before writing any file:
+3. Before writing any file, end the turn with the breakdown as your final message (no tool call after it):
    `1. **Title** / Blocked by: <numbers or None> / What it delivers: <one line>`
-4. `ask_user_question`: approve or change. If change, edit and go back to 3.
+4. After the human replies: `ask_user_question`, approve or change. If change, edit and go back to 3.
 5. `cloz-phase approve tickets`.
 6. Write one file per ticket, from `01`, no file paths or code:
    ```

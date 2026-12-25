@@ -86,7 +86,7 @@ export default function guard(pi: ExtensionAPI): void {
 			if (worker && stashes(input.command)) return { block: true, reason: "No `git stash` in workers: the stash is shared by all worktrees. Commit on your own branch instead (`list` and `show` are fine)." };
 			if (worker && TICKET_ESCAPE.test(input.command)) return { block: true, reason: "`CLOZ_ANY_TICKET=1` skips the spec and ticket gate, which is the human's call. Write the ticket, or ask in your inbox report." };
 			if (!worker && PHASE_APPROVE.test(input.command)) {
-				if (!answered) return { block: true, reason: "Approvals are the human's: print the spec/breakdown as text, ask with ask_user_question (approve / change), and run `cloz-phase approve` only after they approve." };
+				if (!answered) return { block: true, reason: "Approvals are the human's: end your turn with the spec/breakdown as the final message, after the reply ask with ask_user_question (approve / change), and run `cloz-phase approve` only after they approve." };
 				answered = false;
 			}
 			if (LONG_SLEEP.test(input.command)) return { block: true, reason: "Long foreground `sleep` blocks the whole turn. Use `bg_run` if you have it (it notifies on completion). If not, run the command you are waiting for directly, or check in steps of `sleep 20`." };
@@ -96,7 +96,7 @@ export default function guard(pi: ExtensionAPI): void {
 		} else if (event.toolName === "write" || event.toolName === "edit") {
 			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
 			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
-			if (!worker && orchestrator && process.env.CLOZ_ANY_TICKET !== "1" && path && !ticketsApproved(path, ctx.cwd)) return { block: true, reason: "Tickets are written only after the human approves the printed breakdown: print it, ask (ask_user_question), then `cloz-phase approve tickets` (spec first: `cloz-phase approve spec`)." };
+			if (!worker && orchestrator && process.env.CLOZ_ANY_TICKET !== "1" && path && !ticketsApproved(path, ctx.cwd)) return { block: true, reason: "Tickets are written only after the human approves the breakdown: end your turn with it as the final message, after the reply ask (ask_user_question), then `cloz-phase approve tickets` (spec first: `cloz-phase approve spec`)." };
 			if (worker && path && flowStateInRepo(path, ctx.cwd)) return { block: true, reason: "Flow state (inbox, decisions, done) belongs in the state dir, never in the repo: use the path in your prompt." };
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.

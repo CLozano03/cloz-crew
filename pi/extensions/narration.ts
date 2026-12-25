@@ -1,6 +1,7 @@
 // The API returns what the model writes before a tool call as a `thinking` block (a summary; it cannot come whole),
 // which hideThinkingBlock hides. Show those as text: a render-time copy, the stored block and its signature stay as is.
-// Only the signature tells them apart, by an undocumented label: anything else stays hidden, and an unknown one warns.
+// Only the signature tells them apart, by an undocumented label: anything else stays hidden, and an unknown one warns
+// (except on claude-haiku-4, whose signatures carry no label).
 // shortcut: if the API ever labels narration "thinking", nothing warns; then ask for thinking.display "updates" (beta).
 import { AssistantMessageComponent, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -38,7 +39,7 @@ export default function narration(pi: ExtensionAPI) {
 	});
 	pi.on("message_end", (event, ctx) => {
 		const m = event.message as any;
-		if (warned || m.api !== "anthropic-messages" || m.stopReason === "error" || m.stopReason === "aborted") return;
+		if (warned || m.api !== "anthropic-messages" || m.model?.startsWith("claude-haiku-4") || m.stopReason === "error" || m.stopReason === "aborted") return;
 		if (!m.content.some((b: any) => b.type === "thinking" && b.thinking && !b.redacted && !label(b))) return;
 		warned = true;
 		ctx.ui.notify("cloz: unknown thinking label from the API; narration before tool calls may be hidden (pi/extensions/narration.ts)", "warning");

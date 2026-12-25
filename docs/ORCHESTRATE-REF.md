@@ -14,14 +14,14 @@
 Session start: `cloz-tidy-check`; on `NOTIFY HUMAN` ask; on yes `cloz-spawn tidy cloz-tidy <id>`. Phase 1 ends BLOCKED and the worker dies: after approval `cloz-decide answer`, then write ticket `Apply approved plan: <CLOZ_DIR>/tidy-plan.md` and `cloz-spawn tidy cloz-tidy <id>-apply <ticket>`.
 
 ## Forms
-Question 1 sentence, options label + short description, short summary in `preview` (max 15 lines, no scroll); anything longer goes in a normal chat message before the form, never only a `.md` path. `unreadable_form` → fix and re-send. If the human can't see the form or the answer is empty/cancelled: ask as plain text (numbered, recommendation first), then back to forms.
+Question 1 sentence, options label + short description, short summary in `preview` (max 15 lines, no scroll); anything longer is the final message of a turn, with the form after the reply (text before a tool call arrives only summarized), never only a `.md` path. `unreadable_form` → fix and re-send. If the human can't see the form or the answer is empty/cancelled: ask as plain text (numbered, recommendation first), then back to forms.
 
 ## Triage / delegation
 - Inbox: spawn the `triage` profile; `cloz-decide list|pending` is per project (`--project P`); `mark <id> act|ignore` only when clear, else leave unmarked; never answer.
 - Investigation: ≤10-line brief in `$CLOZ_DIR/briefs/<id>.md` + `cloz-spawn explore research <id> <brief>`.
 
 ## Details moved out of the skill
-- `BLOCKED`: `STALE` decisions first. `approval` decisions: print the file's content in a chat message, with a short summary in the form's `preview`. `NOTIFY HUMAN` or `BLOCKED` → ask in the same turn.
+- `BLOCKED`: `STALE` decisions first. `approval` decisions: end the turn with the file's content as the final message; after the reply, a form with a short summary in `preview`. Other `BLOCKED` or `NOTIFY HUMAN` → ask in the same turn.
 - Status = `cloz-status` pasted; DONE with passing checks = one line or nothing. Long data in `$CLOZ_DIR`; state lives in the state dir, not the repo.
 - Investigation: ≤2 own calls per topic, then delegate (below).
 - Worker `cloz-decide new` extras: `--urgency now|today|whenever`, `--default`, `--type approval --preview FILE`, `--supersedes <old-id>`; 2–4 options.

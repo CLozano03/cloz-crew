@@ -52,6 +52,7 @@ test("an unrecognised label warns once, so lost narration is noticed", () => {
 	end({ ...message(block("cut off", "")), stopReason: "aborted" });
 	end(message({ ...block("[Reasoning redacted]", "opaque"), redacted: true }));
 	end({ ...message(block("other provider", "junk")), api: "openai-responses" });
+	end({ ...message(block("e", "EpgECrgBCBQYAipA")), model: "claude-haiku-4-5" }); // its signatures never carry a label
 	assert.equal(warnings.length, 0);
 	end(message(block("c", "junk")));
 	end(message(block("d")));

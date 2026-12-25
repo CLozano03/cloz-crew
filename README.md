@@ -1,179 +1,130 @@
-<div align="center">
-
 # Cloz Crew
 
-**Describe a feature once. A crew of small, focused agents builds it, and only bothers you when your judgment matters.**
+**Describe a feature once. One agent plans it and asks you what it needs; fresh, small agents build and review it.**
 
-![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=nodedotjs&logoColor=white)
-![Runs on herdr](https://img.shields.io/badge/runs%20on-herdr-5A67D8)
-![Harness](https://img.shields.io/badge/harness-clozpi-8A2BE2)
-![Local decision model](https://img.shields.io/badge/decision%20model-local%20CPU-F59E0B)
+A single long agent session fills its context, forgets what you agreed, reviews its own work and interrupts you at random. Cloz Crew splits the job. An **orchestrator** is the only agent that talks to you: it turns your idea into a spec and tickets. Each ticket goes to a **worker**, a new agent in its own [herdr](#requirements) pane and git worktree, with one skill and one ticket. Scripts, not prompt promises, enforce the budget, the ticket format and the review before a merge.
 
-[Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-makes-it-different) · [Docs](docs/README.md)
-
-</div>
-
----
-
-Autonomous multi-agent development with herdr. One **orchestrator** agent is the only one that talks to you. It turns an idea into tickets and hands each ticket to a **worker**: a fresh agent bound to exactly one skill and one ticket.
-
-| | |
+| It fits if you | It does not fit if you |
 |---|---|
-| 🎯 **One conversation** | Everything that needs your judgment reaches you as one batched form. |
-| 🧩 **Small contexts** | One skill and one ticket per worker. Fewer tokens come from focus, not from clever prompts. |
-| 📝 **Short reports** | Workers report back in 15 lines or fewer. |
-| 🚦 **Guard rails in code** | Budget, spawn quotas, ticket gate and automatic review are scripts, not prompt promises. |
+| build features in a git repo and want to answer questions, not babysit agents | want a quick one-line fix: plain chat is faster |
+| work on Linux, in a terminal, with herdr | need macOS or Windows, or an IDE plugin |
+| use Claude models and can pay for several agents per feature | need a hard sandbox around what agents run ([limits](#known-limits)) |
 
-## Quickstart
+[Example](#one-complete-example) · [Install](#requirements) · [How it works](#how-it-works) · [Limits](#known-limits) · [Docs](docs/README.md)
 
-New here? Read [docs/TUTORIAL.md](docs/TUTORIAL.md) first (Spanish, with a safe sandbox practice), or run `/cloz-tutorial` and the agent teaches you step by step.
+## One complete example
 
-1. Install (needs Node 22.18 or newer): `~/cloz-crew/install.sh` (runs `bootstrap.sh`; `--check` only reports missing tools; without user systemd it skips jevos). It links skills and `cloz-*` commands, merges allow rules into `~/.claude/settings.json`, links `clozpi`, creates `~/.config/cloz/budget.conf` if missing, installs the pi runtime, and sets up the local decision model `jevos` as a systemd user service (~650 MB download once; skip with `CLOZ_SKIP_JEVOS=1`).
-2. Open a terminal **inside herdr**, in the git repo you want to work on.
-3. In your agent, run `/cloz-orchestrate <your idea>`.
-4. Answer the single form it shows (it batches every open question).
-5. Read the final report (10 lines or fewer). Workers ran in the project's own herdr workspace (label = project dir name, created if missing), tabs `worker-<profile>` (one per profile).
+The formats below are the real ones; **the feature, names and numbers are invented**.
+
+**You type**, in `clozpi` inside herdr, in your project:
 
 ```text
-/cloz-orchestrate add dark mode to the settings page
+/skill:cloz-orchestrate add dark mode to the settings page
 ```
+
+**You are asked** the open questions in one form (for example: follow the system theme, or only a manual switch?). Then the spec is printed and you approve it or ask for changes. Then the ticket breakdown, same way:
+
+```text
+1. **Theme setting is saved** / Blocked by: None / What it delivers: the choice survives a reload
+2. **Settings page in dark** / Blocked by: 01 / What it delivers: a switch that changes the page
+```
+
+**You see** workers start in herdr panes (`01-theme-setting <pane>`), each writing a short report when it stops:
+
+```text
+STATUS: DONE
+CHANGED: src/theme.ts, tests/theme.test.ts
+CHECKS: npm test → 41 passed
+```
+
+A second agent reviews the change before it is merged into `feat/<feature>`. At any time, `cloz-status` prints where you stand (its output is in Spanish):
+
+```text
+Estado: 1/2 listos · 1 en curso (02)
+Siguiente: esperar 02
+```
+
+(`1/2 done · 1 running (02)` / `next: wait for 02`.) If a worker hits a question the ticket does not answer, you get another form with the options and a recommended one.
+
+**You get** a feature branch with reviewed commits and a final report of 10 lines or fewer. Merging it into your main line is up to you.
+
+## Requirements
+
+- Linux with `git`, `node` 22.18 or newer, `npm`, `jq`, `curl`. `python3` only for the web views.
+- [herdr](https://herdr.dev), the terminal multiplexer the agents run in.
+- A Claude login in pi. The shipped profiles use Claude models.
+- Skills that are not in this repo, in `~/.agents/skills`; a worker does not start if one of its skills is missing:
+  - from [mattpocock/skills](https://github.com/mattpocock/skills): `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`, `diagnosing-bugs`, `writing-for-agents`, `resolving-merge-conflicts`
+  - from gentleman-programming: `work-unit-commits` (only for git cleanup)
+  - `ponytail` comes with the install
+- Optional: user systemd (local decision model, heartbeat timer, memory cap per worker).
+
+## Install
+
+```bash
+git clone https://github.com/CLozano03/cloz-crew.git ~/cloz-crew
+~/cloz-crew/install.sh --check   # only checks the basic tools
+~/cloz-crew/install.sh
+```
+
+It changes your home directory: links skills and `cloz-*` commands, adds allow rules and directories to `~/.claude/settings.json`, installs the pi harness `clozpi`, creates `~/.config/cloz/budget.conf` if missing, and downloads a local decision model (about 650 MB; skip with `CLOZ_SKIP_JEVOS=1`). Check the result with `cloz-doctor`.
+
+Then open herdr, go to a git repo, start `clozpi`, log in once (`/login`) and type your idea as in the example. To practise first without real agents, run `/cloz-tutorial` or read the [tutorial](docs/TUTORIAL.md) (Spanish).
 
 ## How it works
 
-```mermaid
-flowchart LR
-  H([You]) <-->|one batched form| O[Orchestrator<br/>/cloz-orchestrate]
-  O -->|cloz-spawn profile skill id ticket| G{budget + quota gate}
-  G -->|ok| W[Workers<br/>worker-<profile> tabs]
-  G -.->|blocked| Q[(queue)]
-  W -->|inbox/id.md, 15 lines max| O
-  W -->|cloz-decide new| D[(decisions inbox)]
-  D -->|cloz-decide list| O
-  O -->|cloz-decide answer + cloz-send path| W
-  R[(profiles)] --> O
-```
-
-### A ticket, start to finish
+Each ticket runs through one [LangGraph](https://langchain-ai.github.io/langgraphjs/) graph, saved on disk. Simplified:
 
 ```mermaid
-sequenceDiagram
-  actor You
-  participant O as Orchestrator
-  participant W as Worker
-  participant R as Reviewer
-  You->>O: /cloz-orchestrate "add X"
-  O->>You: one form with every open question
-  You->>O: answers
-  O->>W: one skill + one ticket
-  W->>O: report (15 lines max)
-  O->>R: review the change
-  R->>O: pass, or one automatic fix
-  O->>You: final report (10 lines max)
+flowchart TD
+  T[Ticket you approved] --> W[Worker builds it<br/>own worktree]
+  W --> C{Report passes<br/>the checks?}
+  C -->|no| H([You decide])
+  C -->|yes| R{Review}
+  R -->|DONE| M[Merge into feat/feature]
+  R -->|FAIL, first time| X[One automatic fix]
+  X --> R
+  R -->|blocked, second FAIL,<br/>merge conflict| H
 ```
 
-## What makes it different
+A ticket or profile can skip the review. The full graph is in the [guide](docs/GUIDE.md#what-happens-to-a-report-cloz-finish).
 
-- **Budget gate, spawn quotas, queue.** `cloz-spawn` checks weighted token use and plan window % (`cloz-budget`), then spawn limits (`cloz-quota`). Blocked spawns wait in `cloz-queue`; an open orchestrator launches them in order (by hand: `cloz-spawn --drain`).
-- **Profiles.** `explore`, `implement`, `review`, `verify` fix model, tools, context and preloaded skills per role (`implement` = `cloz-implement` + `tdd` + `ponytail`), so workers start small. `docs`, `security` and `migrate` cover documentation, read-only security review and cheap mechanical changes. Workers are named `<profile>-<id>` in herdr. `tidy` cleans git state (WIP, push, merged branches) in two phases and asks approval before changing anything.
-- **One decision inbox.** `cloz-decide` has urgency, expiry, `--supersedes` and `sweep`: expired low-urgency items take their default, the rest become STALE and, 3 days after they were created, are archived as `unanswered` (text kept; one with a default stays). Never decides `now`/`today` by itself.
-- **Automatic review, one automatic fix.** A finished ticket gets a review worker and is merged into its feature branch only when the review approves it. A failed review gets one automatic fix first; if that is not possible or fails, you decide. Turn off with `CLOZ_AUTO_REVIEW=0` / `CLOZ_AUTO_FIX=0`.
-- **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
-- **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
+Around it: spawns that would exceed your plan usage or spawn quotas wait in a queue; each role (implement, review, explore...) has a profile with its own model, tools and skills.
 
-## Which doc do I read?
+## What it asks you, and what it never decides alone
 
-| I want to... | Read |
-|---|---|
-| Browse all documentation | [docs/README.md](docs/README.md) |
-| Understand the idea and run a feature end to end | [docs/GUIDE.md](docs/GUIDE.md) |
-| Look up a command, file format or error | [docs/REFERENCE.md](docs/REFERENCE.md) |
-| Know what an agent must do when operating the flow | [skills/cloz-orchestrate/SKILL.md](skills/cloz-orchestrate/SKILL.md) |
-| Be taught interactively | `/cloz-tutorial` |
-| Use or change **clozpi** | [pi/README.md](pi/README.md) |
-| See what is copied from gentle-pi and how to update it | [pi/VENDORED.md](pi/VENDORED.md) |
-| Understand the local decision model | [docs/DECISION-MODEL.md](docs/DECISION-MODEL.md) |
-| See what is planned next | [docs/ROADMAP.md](docs/ROADMAP.md) |
+It asks you, in forms:
 
-## Skills
+- the open design questions, before anything is built;
+- approval of the spec and of the tickets;
+- what a blocked worker cannot answer from its ticket;
+- what to do with work that failed review or cannot be merged;
+- approval of a plan before git cleanup commits, pushes or deletes branches;
+- confirmation before the orchestrator runs a destructive command. Workers are refused instead.
 
-<details>
-<summary>Show the skills</summary>
+It does not:
 
-| Skill | Who uses it | Purpose |
-|---|---|---|
-| `cloz-orchestrate` | orchestrator | The loop: decisions, tickets, spawn, await, route, close |
-| `cloz-plan` | orchestrator | Idea to spec and valid tickets: grill, `cloz-spec`, `cloz-tickets`, check; text, form, `cloz-phase approve` per step |
-| `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
-| `cloz-tidy` | `tidy` worker | Git cleanup in two phases, approval before changes |
-| `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder` | you / flow | Trimmed copies of Matt Pocock's human-only skills (originals hashed in `skills/UPSTREAM.sha`) |
-| `cloz-grill-to-learn` | you + agent | Default design interview: it teaches, you reason through 1-2 key decisions, then it recommends |
-| `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
+- approve a spec or tickets for you;
+- answer an urgent (`now`, `today`) decision when you stay silent;
+- merge work whose review did not pass;
+- merge the feature branch into your main line.
 
-</details>
-
-## Commands
-
-<details>
-<summary>Show every <code>cloz-*</code> command</summary>
-
-| Command | Does |
-|---|---|
-| `cloz-spawn <role> <skill> <id> <ticket>` | Start a worker in the workers tab (budget and quota gates; `--drain` launches queued spawns) |
-| `cloz-serve <name> <command>` \| `list` \| `stop <name>` | Long-lived servers in their own pane (tab `servers`); survive a session change |
-| `cloz-await <id>...` | Wait for each worker's report, print it, close the pane |
-| `cloz-send [--now\|--after] <agent> <msg>` | Agent-to-agent message (one line or a path). Live pi workers get it through a mailbox; `--now` interrupts. See [docs/STEERING.md](docs/STEERING.md). In clozpi: `/steer <id> [--now\|--after] <text>` |
-| `cloz-decide new\|list\|show\|answer\|sweep` | Global inbox of human decisions |
-| `cloz-budget [--check]` | Weighted token usage in the rolling window |
-| `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
-| `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `cloz-tickets` and `spec.md` must exist (`cloz-spawn` exit 6). Report and policy gates in `cloz-finish`: [docs/GATES.md](docs/GATES.md) |
-| `cloz-doctor [--full]` | Health check of the planning flow: deps, LangGraph, links, skills, upstream drift, gates, guard tests |
-| `cloz-phase approve <step>` | Records approval of a `/cloz-plan` step (refused unless a form was answered) |
-| `cloz-tutorial ...` | Sandbox and progress behind `/cloz-tutorial` (guided tour) |
-| `cloz-status [feature\|dir]` | 3-line human summary of a feature, built from existing state |
-| `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker progress log; the last line shows in `cloz-status` and `cloz-panel` |
-| `cloz-queue add\|list\|drain` | Spawns that were blocked, oldest first; drained by an open orchestrator |
-| `cloz-panel [stop\|status]` | Web dashboard on 127.0.0.1:8780 (same as `cloz-dashboard`) |
-| `cloz-jira epic\|sync\|move\|comment ...` | Optional Jira mirror of the tickets; never blocks the flow |
-| `cloz-wt new\|merge\|drop\|gc\|list` | One git worktree and branch per worker, merged into `feat/<feature>` once reviewed |
-| `cloz-dream run\|due\|approve <patch>` | Memory consolidation outside the flow; see [docs/DREAMING.md](docs/DREAMING.md) |
-| `cloz-usage-now` | Live plan usage (5h / 7d) as one JSON line |
-| `cloz-usage-log snap\|start\|record\|report` | Dataset of what each worker costs |
-| `cloz-jevos install\|status\|ask` | Local decision model |
-| `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Git counts scored by the local model; only suggests (shown by `cloz-start`) |
-| `cloz-profiles list\|show\|new` | Worker profiles (also `/profiles` in clozpi) |
-| `cloz-start` | Read-only briefing after a reboot |
-| `clozpi` | The pi harness |
-
-More commands and exact flags: [docs/REFERENCE.md](docs/REFERENCE.md#commands).
-
-Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on same name. Workers run as clozpi (`KIND=pi`); `KIND=claude` is still supported.
-
-</details>
-
-## Repository layout
-
-<details>
-<summary>Show the folders</summary>
-
-| Path | What |
-|---|---|
-| `scripts/` | The `cloz-*` commands, installed as `~/.local/bin/cloz-<name>` (`lib.sh` is internal). `cloz-decide` and `cloz-status` are TypeScript in `scripts/lib/*.mts`, run by Node without a build; the `.sh` files only launch them |
-| `tests/` | Shell tests. `tests/run.sh` runs them in parallel; `--all` adds the slow worker-launch test, which otherwise runs only when launching changed. clozpi tests: `pi/scripts/test.sh` |
-| `dashboard/` | The web dashboard behind `cloz-panel` |
-| `skills/` | The cloz skills (orchestrate, plan, worker-report, tidy, tutorial, grill-to-learn) and trimmed copies of Matt's human-only ones |
-| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate` |
-| `config/` | Allow rules, extra directories and the `jevos` service unit |
-| `docs/` | Guide, decision model, roadmap, research |
-| `pi/` | **clozpi**, the pi harness; see [pi/README.md](pi/README.md) |
-
-</details>
+One exception to know: a low-urgency (`whenever`) decision that states a default takes that default when it expires (72 hours unless set otherwise).
 
 ## Known limits
 
-- The `verify` role is **not tested end to end**. The BLOCKED → form → answer → mailbox path is covered with a mocked herdr (`tests/blocked-path.test.sh`); real herdr and a live pi worker are not.
-- The flow relies on skills outside this repo: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype` (callable originals in `~/.agents/skills`).
-- `cloz-usage-now` reads Anthropic's undocumented usage endpoint; the gate falls back when it fails. `LIMIT` is calibrated from few data points; `cloz-usage-log report` collects more.
-- `cloz-heartbeat` (pings silent workers) and the stale-decision sweep are tested with a mocked herdr only. Heartbeat runs while the orchestrator is open or from the optional per-project systemd timer (`cloz-heartbeat on`); with both off, silent workers go unnoticed.
-- `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.
+| Limit | What it means for you | What to do |
+|---|---|---|
+| Live plan usage comes from an undocumented Anthropic endpoint | It can change or stop working. The budget gate then uses the last figure clozpi saved, if it is recent | Check `cloz-budget`; your plan page is the truth |
+| The destructive-command guard matches patterns; it is not a sandbox | Obfuscated commands get through, and so does a single plain `rm -rf` of anything inside the worktree, `.git` included | Do not run it on work you have not committed or cannot restore; use a container or VM if you need isolation |
+| The same guard can be too strict | It may refuse a harmless search that only quotes a denied command | Reword the command |
+| A process killed between sending a message and noting it | The send can happen twice (for example a duplicate Jira comment) | Ignore or delete the duplicate |
+| Nobody watches silent workers with no orchestrator open and the timer off | A stuck worker goes unnoticed | `cloz-heartbeat on` in the project |
+| The heartbeat timer does not inherit `CLOZ_HOME` or other `CLOZ_*` from your shell | With a custom `CLOZ_HOME` it watches the default directory | Keep the default, or add `Environment=` lines to the timer's service unit |
 
-Next: read [docs/GUIDE.md](docs/GUIDE.md).
+## Links
+
+- [Guide](docs/GUIDE.md): from zero to a finished feature
+- [Reference](docs/REFERENCE.md): commands, [skills](docs/REFERENCE.md#skills), folders, file formats, errors
+- [clozpi](pi/README.md): the harness the agents run on
+- [All documentation](docs/README.md)

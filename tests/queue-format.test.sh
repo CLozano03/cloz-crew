@@ -3,7 +3,7 @@
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export HOME=$T CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=false; mkdir -p "$CLOZ_HOME"; fail=0
+export HOME=$T CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 git init -q "$T/a"; : > "$T/t.md"; cd "$T/a" || exit 1
 printf '#!/usr/bin/env bash\necho "$3" >> "$SPAWNS"; [ -z "${STUB_BG:-}" ] || { sleep 5 >/dev/null 2>&1 & }; sleep "${STUB_SLEEP:-0}"; exit ${STUB_RC:-0}\n' > "$T/stub"; chmod +x "$T/stub"

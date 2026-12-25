@@ -3,7 +3,7 @@
 set -uo pipefail
 . "$(dirname "$0")/env.sh"
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export HOME=$T CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=false; unset CLOZ_ORCH_DIR CLOZ_ANY_TICKET; mkdir -p "$CLOZ_HOME"; fail=0
+export HOME=$T CLOZ_HOME=$T/home; unset CLOZ_ORCH_DIR CLOZ_ANY_TICKET; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 git init -q "$T/a"; git init -q "$T/b"; : > "$T/t.md"; cd "$T/a" || exit 1
 # stub: logs "id repo any"; exit code from $T/rc-<id> (default 0)

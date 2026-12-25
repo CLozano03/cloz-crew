@@ -2,7 +2,7 @@
 # cloz-decide on Node: text kept literally, one read and no process per decision, clear error on an old Node. Run: tests/decide-ts.test.sh
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=/bin/true; fail=0
+unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/home; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 cd "$T" && git init -q repo && cd repo
 evil=$'say "hi" \'x\' $(touch '"$T"$'/pwned) `touch '"$T"$'/pwned` \\n \\\nline2'

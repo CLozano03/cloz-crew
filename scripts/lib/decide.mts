@@ -1,6 +1,6 @@
-// cloz-decide (usage in ../decide.sh). Messages, scoring, events and worker liveness stay in the shell scripts.
+// cloz-decide (usage in ../decide.sh). Messages, events and worker liveness stay in the shell scripts.
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { curProject, inScope, rankedRow } from "./decision-list.mts";
@@ -163,24 +163,6 @@ function sweep(): void {
 	release();
 }
 
-/** Shadow-score an open decision; mark or leave, never close. */
-function score(id: string): void {
-	const f = openFile(id);
-	if (!existsSync(f)) throw new Exit(`no open decision ${id}`);
-	const t = read(f);
-	const lines = t.replace(/\n$/, "").split("\n");
-	const start = lines.indexOf("---");
-	const end = lines.lastIndexOf("options:");
-	const context = start < 0 ? [] : lines.slice(start + 1, end < start ? -1 : end);
-	const input = `${fullField(t, "title")} | ${context.map((l) => `${l} `).join("")}`;
-	const sc = bash('. "$1/jevos-score.sh"; jevos_score "$2" "$3"', [lib, input, "Does this decision need a human to decide?"]);
-	const n = sc ? Number(sc) : null;
-	const outcome = n === null ? "skipped" : n >= 0.9 ? "act" : n <= 0.1 ? "ignore" : "human";
-	if ((outcome === "act" || outcome === "ignore") && claim(f) && !has(f, "escalation")) addHeader(f, `escalation: ${outcome}`);
-	release();
-	appendFileSync(join(D, "log.jsonl"), `${JSON.stringify({ ts: isoNow(), id, input, score: n, outcome })}\n`);
-}
-
 const FLAGS = ["from", "title", "urgency", "project", "type", "worker", "ctx", "rec", "default", "expires", "supersedes", "preview", "why", "example"];
 
 function create(argv: string[]): string {
@@ -232,7 +214,6 @@ function create(argv: string[]): string {
 		`recommended: ${a.rec || "none"}`, `default_if_ignored: ${a.default || "none"}`, "",
 	].join("\n"));
 	bash(MSG + 'msglog "$3" human decision "$4" "$5"', [lib, clozDir(), from, title, id]);
-	try { score(id); } catch { /* best effort */ }
 	opened(id);
 	return id;
 }
@@ -332,7 +313,6 @@ function command([cmd, ...argv]: string[]): void {
 			release();
 			return console.log("ok");
 		}
-		case "score": score(need(argv[0], "id")); return console.log("ok");
 		case "mark": {
 			const id = need(argv[0], "id");
 			if (!claim(openFile(id))) throw new Exit(`no open decision ${id}`);

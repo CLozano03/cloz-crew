@@ -20,7 +20,6 @@
 | [Gates](GATES.md) | Deterministic checks around the flow |
 | [Steering](STEERING.md) | Talking to a running worker |
 | [Orchestrate reference](ORCHESTRATE-REF.md) | Extra rules for the orchestrator |
-| [Decision model](DECISION-MODEL.md) | The local `jevos` model |
 | [Dreaming](DREAMING.md) (Spanish) | Memory consolidation outside the flow |
 | [HTML explanation](explicacion.html) (Spanish) | The whole system on one page |
 | [Vendored code](../pi/VENDORED.md) | What clozpi copies from gentle-pi and how to update it |

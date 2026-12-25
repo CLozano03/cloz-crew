@@ -5,7 +5,7 @@
 # Two features of one repo never have 01-w live together: its state is keyed by the bare id.
 same() ( # $1 = repo
   R=$PWD; report() { printf 'STATUS: %s\nCHECKS: x\n' "$2" > "$CLOZ_DIR/inbox/$1.md"; }
-  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true
+  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_SPAWN_CMD=/bin/true
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$T/noherdr:$PATH"
   git init -qb develop "$T/$1" && cd "$T/$1" && git commit -qm i --allow-empty || exit 1
   . "$R/scripts/lib.sh"; mkdir -p "$CLOZ_DIR"/{meta,tickets}

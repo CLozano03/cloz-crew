@@ -4,7 +4,7 @@
 # graph-engine/07: the orchestrator's periodic recovery is `finish.sh --orphans`. Self-contained, with its own fixture.
 # $1 = dir, $2 = profile: ticket 01-w of feature f, done in its worktree, report not handled yet. Leaves the shell in the repo.
 rfix() {
-  W=$1 R=$PWD; export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state CLOZ_JEVOS_CMD=/bin/true
+  W=$1 R=$PWD; export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$W/bin:$PATH" CLOZ_SPAWN_CMD=$W/bin/spawn
   unset HERDR_PANE_ID; mkdir -p "$W/bin" "$CLOZ_DIR"/{inbox,meta,orchs,panes} "$W/repo/.scratch/f/issues"
   printf '#!/bin/sh\nexit 1\n' > "$W/bin/herdr"; printf '#!/bin/sh\necho "$3" >> "%s/spawns"\necho p > "$CLOZ_DIR/panes/$3"\nmkdir -p "$CLOZ_DIR/orchs"; : > "$CLOZ_DIR/orchs/$3"\n' "$W" > "$W/bin/spawn"; chmod +x "$W"/bin/*

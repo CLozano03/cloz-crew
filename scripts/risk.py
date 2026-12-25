@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """risk.py <base> <head> -> "high: reasons" or "low" for that diff in the current repo.
-risk.py --backtest [--jevos]: replay the rules over past reviews in $CLOZ_HOME. Read-only; nothing in the flow calls this yet."""
+risk.py --backtest: replay the rules over past reviews in $CLOZ_HOME. Read-only; nothing in the flow calls this yet."""
 import glob, os, re, subprocess, sys
 
 LARGE = 400  # changed lines
@@ -63,35 +63,17 @@ def past_reviews(home):
         if head and not git(root, "cat-file", "-e", head + "^1").returncode:
             yield os.path.basename(d).rsplit("-", 1)[0], i, m[1], root, head + "^1", head
 
-def jevos(root, base, head, stats):
-    state = "Files changed:\n" + "\n".join(f"{p} ({n} lines)" for p, n in stats[:40]) + "\n\n" + git(root, "diff", base, head).stdout[:4000]
-    q = "Could a mistake in this change be hard to detect, hard to undo, or break something outside the change?"
-    r = subprocess.run([os.path.join(os.path.dirname(os.path.realpath(__file__)), "jevos.sh"), "ask", state, q], capture_output=True, text=True)
-    try:
-        return float(r.stdout.strip())
-    except ValueError:
-        return None
-
-def backtest(use_jevos):
+def backtest():
     rows = []
     for proj, i, st, root, base, head in past_reviews(os.environ.get("CLOZ_HOME", os.path.expanduser("~/.local/state/cloz"))):
         stats = numstat(root, base, head)
-        rows.append((proj, i, st, classify(stats), jevos(root, base, head, stats) if use_jevos else None))
+        rows.append((proj, i, st, classify(stats)))
     fails = sum(r[2] == "FAIL" for r in rows)
     print(f"reviews replayed: {len(rows)} (FAIL {fails}, DONE {len(rows) - fails})")
     def line(name, skip):
         s = [r for r in rows if skip(r)]
         print(f"{name:24} skips {len(s):3}/{len(rows)} reviews, misses {sum(r[2] == 'FAIL' for r in s):2}/{fails} FAIL")
     line("rules", lambda r: not r[3])
-    if use_jevos:
-        print(f"jevos answered {sum(r[4] is not None for r in rows)}/{len(rows)}")
-        for t in (0.2, 0.3, 0.5, 0.7, 0.9):  # no answer counts as high
-            line(f"rules + jevos >= {t}", lambda r: not r[3] and r[4] is not None and r[4] < t)
-            line(f"jevos alone >= {t}", lambda r: r[4] is not None and r[4] < t)
-        for st in ("FAIL", "DONE"):
-            v = sorted(r[4] for r in rows if r[2] == st and r[4] is not None)
-            if v:
-                print(f"jevos median on {st}: {v[len(v) // 2]:.2f}")
     print("\nrule reasons (FAIL / all):")
     for n in [*RULES, "large", "no-test", "empty-diff"]:
         print(f"  {n:12} {sum(n in r[3] and r[2] == 'FAIL' for r in rows):3} / {sum(n in r[3] for r in rows)}")
@@ -102,8 +84,8 @@ def backtest(use_jevos):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a[:1] == ["--backtest"]:
-        backtest("--jevos" in a)
+    if a == ["--backtest"]:
+        backtest()
     elif len(a) == 2:
         why = classify(numstat(".", *a))
         print("high: " + ", ".join(why) if why else "low")

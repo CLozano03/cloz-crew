@@ -4,7 +4,7 @@
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unset CLOZ_PUSH CLOZ_ORCH_DIR CLOZ_DIR
-export CLOZ_HOME=$T/home CLOZ_SPAWN_CMD=/bin/true CLOZ_JEVOS_CMD=/bin/false CLOZ_TIMEOUT=6; mkdir -p "$CLOZ_HOME" "$T/bin"; fail=0
+export CLOZ_HOME=$T/home CLOZ_SPAWN_CMD=/bin/true CLOZ_TIMEOUT=6; mkdir -p "$CLOZ_HOME" "$T/bin"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 # herdr mock: the agent is always listed as blocked; every call is logged.
 printf '#!/bin/sh\necho "$@" >> "%s/herdr.log"\n[ "$1 $2" = "agent get" ] && echo "{\\"agent_status\\":\\"blocked\\",\\"pane_id\\":\\"p1\\"}"\nexit 0\n' "$T" > "$T/bin/herdr"; chmod +x "$T/bin/herdr"; export PATH=$T/bin:$PATH

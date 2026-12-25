@@ -2,7 +2,7 @@
 # cloz-decide: parallel sweeps, shell-version order/title lines, header text that looks like a field or separator.
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=/bin/true LC_ALL=en_US.UTF-8; fail=0
+unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/home LC_ALL=en_US.UTF-8; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 D=$CLOZ_HOME/decisions; mkdir -p "$D/done"; cd "$T" && git init -q repo && cd repo
 dec() { # id created default urgency
@@ -36,7 +36,7 @@ q=$("$S/decide.sh" pending --json | sed 1d)
 ok "why shown whole, no fake example/title/stale" '[ "$(jq -r ".questions[0].question" <<<"$q")" = "real"$'\''\n'\''"Why: $why" ]'
 ok "options come from --opt only" '[ "$(jq -r "[.questions[0].options[].label]|join(\",\")" <<<"$q")" = "A (Recommended),B" ]'
 ok "list: open, not stale" '[ "$("$S/decide.sh" list)" = "$id [today/decision] w: real" ]'
-ok "score reads the whole context" '[[ "$(jq -r .input "$D/log.jsonl")" == *"Z: fake"*"last"* ]]'
+ok "whole context kept in the body" 'grep -qx -- "- Z: fake" "$D/$id.md" && grep -qx last "$D/$id.md"'
 ok "dashboard reader sees the real title and status" '[ "$(python3 -c "import ast,sys;n={};exec(compile(ast.Module([f for f in ast.parse(open(sys.argv[1]).read()).body if getattr(f,\"name\",\"\")==\"kv\"],[]),\"web\",\"exec\"),n);d=n[\"kv\"](sys.argv[2]);print(d.get(\"status\"),d.get(\"title\"))" "$S/lib/web.py" "$D/$id.md")" = "open real" ]'
 # not expired, has a default, asking worker reported DONE, created long ago: STALE, never archived
 rm -f "$D"/*.md "$D"/done/*.md; mkdir -p "$T/cz/inbox"

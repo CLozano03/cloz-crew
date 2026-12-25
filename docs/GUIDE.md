@@ -50,7 +50,7 @@ Workers are named `<profile>-<task-id>` in herdr (e.g. `implement-03-login`, cut
 
 Hard limits: current repo only; never the default branch history or other people's branches; never `-D`, force push, `reset --hard`, `clean`, `stash` (skill rules; the guard refuses `stash`, `reset --hard`, `clean`, force push and `-D`, see [GATES.md](GATES.md). It also refuses `git rebase` and asks no one, so a tidy worker cannot finish a conflict that needs a rebase, nor edit code files to resolve one: it reports it); suspected secrets or build output are never committed. Conflicts go through `resolving-merge-conflicts`, non-trivial ones to you.
 
-**Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit) scored by the local model (`cloz-jevos`, see `docs/DECISION-MODEL.md`; score unmeasured). At P >= 0.7 (`THRESHOLD=`) it prints `SUGGESTED`. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section. Without the model it prints the counts only.
+**Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit). Rule: it prints `SUGGESTED` when merged plus gone branches are 3 or more, or uncommitted files are 10 or more. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section.
 
 `tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate (`scripts/lib/spawn.mts`, "Gate 0").
 

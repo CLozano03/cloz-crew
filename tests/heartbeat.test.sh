@@ -3,7 +3,7 @@
 set -uo pipefail
 R=$(cd "$(dirname "$0")" && pwd); S=$R/../scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }; fail=0
-export CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=false CLOZ_SILENT_MIN=20; unset HERDR_ENV CLOZ_ORCH_DIR
+export CLOZ_HOME=$T/home CLOZ_SILENT_MIN=20; unset HERDR_ENV CLOZ_ORCH_DIR
 mkdir -p "$T/bin"; printf '#!/bin/sh\necho "$@" >> %s/herdr.log\n' "$T" > "$T/bin/herdr"; chmod +x "$T/bin/herdr"; PATH=$T/bin:$PATH
 cd "$T" && git init -q r && cd r; . "$S/lib.sh"; mkdir -p "$CLOZ_DIR/panes" "$CLOZ_DIR/log" "$CLOZ_DIR/inbox"
 for w in quiet done1; do echo %1 > "$CLOZ_DIR/panes/$w"; touch -d '1 hour ago' "$CLOZ_DIR/panes/$w"; done

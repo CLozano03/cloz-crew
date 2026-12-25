@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bootstrap.sh [--check]: idempotent install. --check only reports missing dependencies (installs nothing, exit 1 if any).
-# Without a user systemd it warns and skips jevos; everything else still installs.
+# Without a user systemd it warns; everything else still installs.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 missing=(); for t in jq npm node git python3 find ln; do command -v "$t" >/dev/null || missing+=("$t"); done
@@ -9,7 +9,7 @@ node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.ex
   { echo "bootstrap: Node 22.18 or newer is needed (found $(node --version))" >&2; exit 1; }
 command -v herdr >/dev/null || echo "bootstrap: WARNING herdr not found, workers cannot run without it: curl -fsSL https://herdr.dev/install.sh | sh" >&2
 systemd=0; command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1 && systemd=1
-[ "$systemd" = 1 ] || echo "bootstrap: WARNING no user systemd; continuing without jevos" >&2
+[ "$systemd" = 1 ] || echo "bootstrap: WARNING no user systemd; the heartbeat timer and the worker memory cap are unavailable" >&2
 if [ "${1:-}" = --check ]; then echo "bootstrap: all dependencies present"; exit 0; fi
 need() { "$@" || { echo "bootstrap: package install failed: $*" >&2; exit 1; }; }
 # Remove pre-rename links (sdd-*, orchestrate, ...) that pointed into this repo.
@@ -60,5 +60,14 @@ command -v herdr >/dev/null && herdr integration install pi || true
 # Installed on disk only; pi/extensions/vim.ts loads it (a package would fight over the single editor slot).
 # Its pi peers (any version) are provided by clozpi, so skip peer resolution for this one package only.
 need npm install --silent --legacy-peer-deps --prefix ~/.pi/agent/npm @jadelclemens/pi-vim
-# Local decision model (jevos): free, no provider. Downloads ~650 MB once; set CLOZ_SKIP_JEVOS=1 to skip.
-[ "$systemd" = 1 ] && "$here/scripts/jevos.sh" install || true
+# The local decision model (jevos) was removed: tell a machine that still has it. Never delete for the user.
+old=${JEVOS_HOME:-$HOME/.local/share/jevos}; unit=$HOME/.config/systemd/user/jevos.service
+if [ -d "$old" ] || [ -L "$unit" ] || [ -e "$unit" ]; then
+  cat <<EOF
+bootstrap: Cloz no longer uses the local model 'jevos'. To remove its service and downloaded files, run:
+  systemctl --user stop jevos
+  rm -f $unit ${unit%/*}/default.target.wants/jevos.service
+  systemctl --user daemon-reload
+  rm -rf "$old"
+EOF
+fi

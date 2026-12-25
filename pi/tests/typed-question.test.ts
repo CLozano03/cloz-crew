@@ -40,6 +40,11 @@ test("a `?` or a leading Spanish or English question word reads as a question", 
 	for (const a of ["nada, estará libre", "queda libre", "whatever you prefer", "do it", "comodidad"]) assert.equal(await reminder(form([typed(a)])), undefined, a);
 });
 
+test("an agreement that starts with a question word is not a question, unless it has `?`", async () => {
+	for (const a of ["que sí", "que si, dale", "Que no", "como quieras", "como prefieras", "como veas", "que sea el primero"]) assert.equal(await reminder(form([typed(a)])), undefined, a);
+	for (const a of ["que hace X", "como quieres que lo pruebe", "que significa bench", "que sí?", "como quieras, ¿y el otro?"]) assert.ok(await reminder(form([typed(a)])), a);
+});
+
 test("chosen options never add it, whatever `?` the label or the question has", async () => {
 	assert.equal(await reminder(form([chosen("¿Seguir jugando?")])), undefined);
 	assert.equal(await reminder(form([{ questionIndex: 0, question: Q, kind: "multi", answer: null, selected: ["why?"] }])), undefined);

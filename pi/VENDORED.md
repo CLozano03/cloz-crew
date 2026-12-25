@@ -15,7 +15,8 @@ Some of `pi/` is copied from gentle-pi (MIT, see `LICENSE-gentle-pi`; published 
 | `lib/vendor/gentle-pi/sensitive-paths.ts` | identical | |
 
 Adapted but **not** copied verbatim (no same-name file upstream, so they count as ours): `lib/usage-panel.ts` / `lib/header-row.ts`
-(visual language and gauge tones from gentle-pi's `shell-usage-view` and `shell-gauge`, without branding).
+(visual language and gauge tones from gentle-pi's `shell-usage-view` and `shell-gauge`, without branding), and `lib/changes.ts` /
+`lib/changes-panel.ts` (model and two-pane view from gentle-shell's `shell-changes`, rewritten).
 
 ## Check against upstream
 

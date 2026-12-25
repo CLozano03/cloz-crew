@@ -5,6 +5,7 @@
 // change, it may also end as without a kill (the old engine can lose a killed accept, leave worktrees or ask; the graph recovers).
 // It may also leave fewer worktrees of merged work than the old engine.
 // Processing one report, no crash (2026-12, 16 cores, median): old engine about 175 ms, graph about 350 ms.
+import assert from "node:assert";
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, chmodSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
@@ -38,7 +39,9 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 	writeFileSync(`${D}/meta/01-w.json`, `{"profile":"${kase === "direct" ? "tidy" : "implement"}","skill":"cloz-implement"}`);
 
 	const report = (id: string, status = "DONE") => writeFileSync(`${D}/inbox/${id}.md`, `STATUS: ${status}\nCHECKS: ok\n`);
+	const made: Record<string, string[]> = {}; // worktree id -> the work written in it
 	const work = async (id: string) => {
+		made[id] = [`${id}.txt`];
 		const p = (await sh(`${S}/wt.sh`, ["new", "g", id], repo, env)).out.trim().split("\n").at(-1)!;
 		writeFileSync(`${p}/${id}.txt`, `${id}\n`); report(id);
 	};
@@ -54,7 +57,7 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 		if (change === "relaunch") writeFileSync(`${D}/panes/01-w`, "p");
 		if (change !== "report" && change !== "again") return;
 		const p = join(D, "wt/01-w"); // gone once merged
-		if (change === "again" && existsSync(p)) writeFileSync(`${p}/again.txt`, "again\n");
+		if (change === "again" && existsSync(p)) { writeFileSync(`${p}/again.txt`, "again\n"); made["01-w"].push("again.txt"); }
 		report("01-w", change === "again" ? "DONE" : "FAIL");
 		utimesSync(`${D}/inbox/01-w.md`, new Date(), new Date(Date.now() + 5000)); // another version: they are whole seconds
 		await sh(`${S}/finish.sh`, ["01-w"], repo, env);
@@ -105,8 +108,10 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 	const outcome = `merges=${merges} spawned=${spawned()} unhandled=${unhandled()} merged=${files} left=${list(`${D}/wt`).filter((f) => f.endsWith(".env"))}/${list(`${D}/review`).map((f) => `${f}:${readFileSync(`${D}/review/${f}`, "utf8").split("\n")[1]}`)} asked=${Boolean(asked)}`;
 	const result = dup || merges > 1 ? "DUPLICATED" : asked ? "asks human" : !merged || unhandled().length ? "STUCK" : left.length ? "merged, untidy" : "ok";
 	const detail = `spawned=${spawned()} merges=${merges} left=${left}${result === "ok" ? "" : ` last=${output.trim().split("\n").at(-1)?.slice(0, 160)}`}`;
+	// a worktree may be gone only if its work is in the feature, or was discarded
+	const settled = Object.keys(made).filter((id) => made[id].every((f) => files.includes(f)) || (change === "drop" && id === "01-w"));
 	rmSync(T, { recursive: true, force: true });
-	return { result, calls, times, detail, state, outcome };
+	return { result, calls, times, detail, state, outcome, settled };
 }
 
 const CASES: Case[] = ["approved", "direct", "fix", "accept"], CHANGES: Change[] = ["none", "report", "again", "drop", "relaunch"];
@@ -138,12 +143,14 @@ async function each<T>(todo: T[], label: string, work: (c: T) => Promise<void>) 
 // every operation of every call, plus one past the last
 const cuts = (calls: number[]) => calls.flatMap((n, call) => Array.from({ length: n + 1 }, (_, i) => ({ call, op: i + 1 })));
 
-// the same end, but for worktrees of merged work the old engine leaves behind (graph: --orphans drops them)
+// the same end, but for worktrees of merged or discarded work the old engine leaves behind (graph: --orphans drops them)
 const LEFT = /left=([^/ ]*)\//;
-function tidier(graph: string, old: string) {
+function tidier(graph: string, old: string, settled: string[]) {
 	const envs = (s: string) => LEFT.exec(s)![1].split(",").filter(Boolean);
-	return graph.replace(LEFT, "") === old.replace(LEFT, "") && envs(graph).every((e) => envs(old).includes(e));
+	return graph.replace(LEFT, "") === old.replace(LEFT, "") && envs(graph).every((e) => envs(old).includes(e))
+		&& envs(old).every((e) => envs(graph).includes(e) || settled.includes(e.replace(/\.env$/, "")));
 }
+assert(tidier("left=/", "left=01-w.env/", ["01-w"]) && !tidier("left=/", "left=01-w.env/", []), "tidier: a worktree is gone with its work");
 
 let failed = false;
 const before: Record<string, Set<string>> = {}; // case/change/state at the kill -> how the old engine ends
@@ -178,7 +185,7 @@ for (const kind of ["old", "graph"] as Kind[]) await each(bases.filter((b) => b.
 		return;
 	}
 	const base = bases.find((b) => b.kind === kind && b.kase === kase)!.run;
-	const fine = () => before[key]?.has(r.outcome) || ((change === "none" || change === "relaunch") && r.outcome === base.outcome) || [...(before[key] ?? [])].some((o) => tidier(r.outcome, o));
+	const fine = () => before[key]?.has(r.outcome) || ((change === "none" || change === "relaunch") && r.outcome === base.outcome) || [...(before[key] ?? [])].some((o) => tidier(r.outcome, o, r.settled));
 	// one change per cut: the old engine may not have had this one at this state yet, so it gets it before the verdict
 	for (const c of rotate ? (states[`${kase}/${r.state}`] ?? []) : []) {
 		if (fine()) break;

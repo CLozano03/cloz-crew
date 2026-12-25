@@ -1,4 +1,5 @@
 # Shared setup of tests/status*.test.sh (sourced, not a test).
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV; fail=0

@@ -1,4 +1,5 @@
 # Shared setup of tests/review-merge-*.test.sh (sourced, not a test).
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unset CLOZ_DIR CLOZ_ORCH_DIR CLOZ_AUTO_REVIEW CLOZ_AUTO_FIX HERDR_ENV

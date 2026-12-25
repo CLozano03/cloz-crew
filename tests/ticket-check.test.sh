@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the ticket gate (scripts/ticket-check.sh) and its use in cloz-spawn. No herdr needed. Run: tests/ticket-check.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV CLOZ_ANY_TICKET; fail=0

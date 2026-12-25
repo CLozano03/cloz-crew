@@ -21,7 +21,13 @@ Check the result with `cloz-doctor`. User systemd is optional: it gives the hear
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
 A ticket line `**Review:** no (reason)` does the same for that ticket (read at launch, so an edit made later does not count; never for a fix, work a review was already briefed on, or a report with a `RISK:` line, which the review is told to check first); without a reason `ticket-check` rejects it.
 
-Auto-fix: when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill; for unmerged work in review the fix's worktree is cut from that work (see GATES.md). The human gets the decision instead if the fix's review fails, the review is BLOCKED (or blocked by policy), the work is held after a non-passing report, the original ticket or its profile/skill is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
+Alerts when cloz needs you (off by default; `scripts/lib/alert.sh`): a new decision and every `NOTIFY HUMAN` notice about a worker or `cloz-tidy-check` send one alert. QUEUED sends none, nor does the reprint of pending decisions.
+- `CLOZ_PUSH_URL`: ntfy-style URL, POSTed to with `curl`.
+- `CLOZ_PUSH_DESKTOP=1`: `herdr notification show`, used when no URL is set.
+
+Sent: the title (a decision's own title, or the notice's), plus the body `needs you` or `decision <id>`. Never context, ticket, report or option text. A failed alert is silent; a hung one is killed after 3 s.
+
+Auto-fix: when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill; the ticket also asks for the root cause of each finding, a search for other places with the same cause, fixes for those inside the original scope, and a report of what was searched and left; for unmerged work in review the fix's worktree is cut from that work (see GATES.md). The human gets the decision instead if the fix's review fails, the review is BLOCKED (or blocked by policy), the work is held after a non-passing report, the original ticket or its profile/skill is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
 
 Report format (worker writes, 15 lines or fewer):
 ```

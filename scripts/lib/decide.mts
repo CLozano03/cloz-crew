@@ -215,6 +215,7 @@ function create(argv: string[]): string {
 	].join("\n"));
 	bash(MSG + 'msglog "$3" human decision "$4" "$5"', [lib, clozDir(), from, title, id]);
 	opened(id);
+	spawnSync("bash", [join(lib, "alert.sh"), title, `decision ${id}`], { stdio: "ignore" });
 	return id;
 }
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for cloz-web (scripts/web.sh): /state.json over a temp CLOZ_HOME. Run: tests/web.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); fail=0
 export CLOZ_HOME=$T/home; P=$((20000 + RANDOM % 20000)); export CLOZ_WEB_PORT=$P

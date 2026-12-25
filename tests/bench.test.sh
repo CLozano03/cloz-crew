@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The accept rule of bench/compare.py on made-up results.
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT

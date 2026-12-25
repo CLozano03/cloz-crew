@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Profile EXTENSIONS/PACKAGES keys -> clozpi flags, seen in the `herdr agent start` line (stub herdr). Run: tests/profile-loads.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 RT=${CLOZPI_RUNTIME:-$HOME/.cloz-pi/runtime/node_modules}

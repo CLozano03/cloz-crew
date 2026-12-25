@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # heartbeat.sh: silent worker -> ping, ping, one decision; signal resets; reported/waiting workers untouched. Fake herdr, isolated CLOZ_HOME.
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 R=$(cd "$(dirname "$0")" && pwd); S=$R/../scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }; fail=0

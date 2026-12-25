@@ -37,6 +37,7 @@ async function project(body: (p: { run: (pane: string) => Promise<string[]>; spa
 					events: { on: () => () => {} },
 					exec: async (_cmd: string, args: string[]) => {
 						if (args[1]?.includes("CLOZ_DIR")) return { code: 0, stdout: dir };
+						if (args[1] === "--orphans") return { code: 0, stdout: "" }; // the sweep at start: nothing left behind
 						if (args[0]?.endsWith("finish.sh")) got.push(args.slice(1).join(" "));
 						return { code: args[0] === "agent" ? 1 : 0, stdout: "" }; // herdr knows no worker
 					},

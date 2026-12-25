@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for finish.sh (shared by cloz-await and the crew-inbox push extension). Isolated CLOZ_HOME; no herdr needed.
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0

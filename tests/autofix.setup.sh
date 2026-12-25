@@ -1,4 +1,5 @@
 # Shared setup of tests/autofix*.test.sh (sourced, not a test).
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HOME=$T CLOZ_HOME=$T/home; unset CLOZ_ORCH_DIR CLOZ_AUTO_FIX CLOZ_ANY_TICKET; mkdir -p "$CLOZ_HOME"; fail=0

@@ -31,6 +31,7 @@ async function deliver(o: { tokens?: number | null; id?: string; wt?: string; ou
 			events: { on: () => () => {} },
 			exec: async (_cmd: string, args: string[]) => {
 				if (args[1]?.includes("CLOZ_DIR")) return { code: 0, stdout: dir };
+				if (args[1] === "--orphans") return { code: 0, stdout: "" }; // the sweep at start: nothing left behind
 				if (!args[0].endsWith("finish.sh")) return { code: 0, stdout: "" };
 				rmSync(join(dir, "wt", `${o.wt ?? id}.env`), { force: true }); // finish.sh drops the worktree after merging
 				return { code: 0, stdout: o.out ?? "STATUS: DONE\n" };

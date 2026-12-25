@@ -4,6 +4,7 @@
 feature a; review 01-a FAIL; t=$d/02-fix-a.md
 ok "FAIL creates a valid fix ticket" '"$S/ticket-check.sh" "$t" >/dev/null 2>&1'
 ok "ticket points to original and report, keeps Scope" 'grep -q "^Fix-of: $d/01-a.md" "$t" && grep -q "inbox/01-a-review.md" "$t" && grep -qx "Scope: src/" "$t"'
+ok "asks for root cause, search, fix in scope, searched and left" 'grep -q "root cause of each finding" "$t" && grep -q "other places with the same cause and fixed those inside the original scope" "$t" && grep -q "what was searched and what was left" "$t"'
 ok "launched with the original profile and skill" '[ "$(cat "$SPAWNS")" = "implement cloz-implement 02-fix-a $t" ]'
 ok "no decision" '! asked 01-a && ! echo "$out" | grep -q "^NOTIFY"'
 ok "message says launched" 'echo "$out" | grep -q "^AUTO FIX: launched 02-fix-a.*do not start"'

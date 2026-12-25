@@ -43,6 +43,11 @@ ok "CLOZ_ANY_TICKET=1 bypasses with warning" 'echo "$out" | grep -q "skipped"'
 ok "spawn rejects a loose ticket before any pane (6)" '[ "$(rc "$S/spawn.sh" implement tdd t1 loose.md)" = 6 ]'
 ok "spawn wrong arg count is usage (2)"   '[ "$(rc "$S/spawn.sh" implement tdd)" = 2 ]'
 ok "spawn with a valid ticket passes the gate (then stops: not in herdr, 1)" '[ "$(rc "$S/spawn.sh" implement tdd t1 "$I/01-a.md")" = 1 ]'
+t 04-d 01; sp() { "$S/spawn.sh" --force implement tdd 04-d "$I/04-d.md" 2>&1; }
+ok "spawn refuses a ticket whose blocker is not DONE (6), even with --force" 'out=$(sp); [ $? = 6 ] && [[ $out == *"blocked by 01-a (READY)"* ]]'
+ok "CLOZ_ANY_TICKET=1 allows it (then stops: not in herdr, 1)" 'out=$(CLOZ_ANY_TICKET=1 sp); [ $? = 1 ] && [[ $out == *"not inside herdr"* ]]'
+D=$(. "$S/lib.sh" && echo "$CLOZ_DIR"); mkdir -p "$D/inbox"; printf 'STATUS: DONE\nCHECKS: x\n' > "$D/inbox/01-a.md"
+ok "spawn passes the gate once the blocker is DONE (then stops: not in herdr, 1)" 'out=$(sp); [ $? = 1 ] && [[ $out == *"not inside herdr"* ]]'
 for r in '**Review:** no' '**Review:** no ()' '**Review:** no ( )'; do cp "$I/01-a.md" "$I/04-d.md"; echo "$r" >> "$I/04-d.md"
   ok "'$r' without reason fails (6)" '[ "$(rc "$S/ticket-check.sh" "$I/04-d.md")" = 6 ]'; done
 cp "$I/01-a.md" "$I/04-d.md"; echo '**Review:** no (docs only)' >> "$I/04-d.md"

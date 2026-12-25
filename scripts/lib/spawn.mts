@@ -72,6 +72,17 @@ function notifyHuman(title: string, context: string, ...options: string[]): void
 	console.log(JSON.stringify(payload).replaceAll("\x7f", "\\u007f"));
 }
 
+/** A ticket starts only when every blocker is DONE, as cloz-status counts it (merged, no failed review pending). Exit 6. */
+function blockersDone(ticket: string): void {
+	const file = realpathSync(ticket);
+	const r = sync(script("status.sh"), ["--json", dirname(file)]);
+	if (r.code !== 0) throw new Exit(`could not check the blockers of ${ticket} (cloz-status exit ${r.code})`, 6);
+	const all: { ticket: string; state: string; blocked_by: string[] }[] = JSON.parse(r.out).tickets;
+	const mine = all.find((t) => t.ticket === basename(file, ".md"));
+	const pending = all.filter((t) => mine?.blocked_by.includes(/^[0-9]*/.exec(t.ticket)![0]) && t.state !== "DONE");
+	if (pending.length) throw new Exit(`${ticket}: blocked by ${pending.map((t) => `${t.ticket} (${t.state})`).join(", ")}; launch it when they are DONE. If one was finished without a worker, the human may allow CLOZ_ANY_TICKET=1`, 6);
+}
+
 /** Exit 3 budget, 5 quota. Blocked => queue it (exit 4), unless draining (CLOZ_NO_QUEUE). */
 function gates(root: string, role: string, skill: string, id: string, ticket: string): void {
 	const budget = sync(script("budget.sh"), ["--check"], ["inherit", "ignore", "pipe"]);
@@ -160,6 +171,7 @@ async function main(argv: string[]): Promise<void> {
 	if (count < 4) throw new Exit("usage: cloz-spawn <profile> <skill> <task-id> <ticket-file>", 2);
 	// explore takes a free-form brief (orchestrator research), not a ticket.
 	if (role !== "tidy" && role !== "explore" && sync(script("ticket-check.sh"), [ticket], ["inherit", 2, "inherit"]).code !== 0) throw new Exit("", 6);
+	if (role !== "tidy" && role !== "explore" && env.CLOZ_ANY_TICKET !== "1") blockersDone(ticket);
 	// <task-id> may be the full ticket basename ("01-adapter-x"); herdr only accepts [a-z][a-z0-9_-]{0,31}, so derive the agent name.
 	// Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
 	const agent = agentName(`${role}-${id}`, dir); // <profile>-<id>: the title says what kind of worker it is

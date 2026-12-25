@@ -40,7 +40,7 @@ When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (
 
 ## Bypass: `CLOZ_ANY_TICKET=1`
 
-Skips the ticket/spec gate (prints a warning). Use it only for a deliberate one-off outside `.scratch/` that the human accepted. Do not use it to get past a missing spec: write the spec. It does not skip the report or policy gates, and `--force` does not skip it either.
+Skips the ticket/spec gate and the check that every blocker is DONE (prints a warning). Use it only for a deliberate one-off outside `.scratch/`, or a blocker finished without a worker, that the human accepted. Do not use it to get past a missing spec: write the spec. It does not skip the report or policy gates, and `--force` does not skip it either.
 
 ## What is measured and what is not
 

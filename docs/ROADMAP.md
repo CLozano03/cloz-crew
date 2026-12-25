@@ -2,82 +2,64 @@
 
 What we want to build next and in what order. This file only tracks decisions and status.
 
-## Proposals
+## Pending, in order
 
-Effort: S / M / L. Status: shipped, decided, proposal, not doing.
+Effort: S / M / L.
 
-| # | Name | Why | Effort | Status |
-|---|------|-----|--------|--------|
-| 1 | Local decision model | Free classifier for stale/triage checks, no API key. | S | **shipped**: `scripts/jevos.sh`, `config/jevos.service` (not yet wired into any other script) |
-| 2 | Spawn quotas and queue | Cap runaway spawns. | S | **shipped**: `scripts/quota.sh`, `scripts/queue.sh` |
-| 3 | Per-ticket state + `cloz-board` view | State is spread over 6 places, no single view. | M | **shipped as view**: `scripts/status.sh` + `cloz-panel` render it (no separate `cloz-board`) |
-| 3b | `cloz-status`: 3-line human summary read from existing state | Orchestrator wrote summaries in prose and overloaded the human. | S | **shipped**: `scripts/status.sh`, `tests/status.test.sh`. First slice of #3 (view only; the per-ticket state files and worker log are still not built) |
-| 3c | Ticket gate + `cloz-plan` wrapper skill | Matt's planning skills are model-invisible, so tickets were improvised. | S | **shipped**: `scripts/ticket-check.sh`, gate in `scripts/spawn.sh`, `skills/cloz-plan/`, `tests/ticket-check.test.sh` |
-| 3d | Guided tutor tour with sandbox script, human sets the pace | The static tutorial was a wall of text; a live tour in a sandbox, with a menu per lesson, is easier to follow. | S | **shipped**: `skills/cloz-tutorial/` (`SKILL.md`, `LESSONS.md`), `scripts/tutorial.sh`, `tests/tutorial.test.sh` |
-| 4 | Intermediate status line | Live progress (`EMPIEZO/SIGO/ESPERO/TERMINADA`). | S | **shipped**: `scripts/progress.sh`, last line in `status.sh` (and so `cloz-panel`) |
-| 5 | Stale-decision sweep by script | Decisions outlive their worker. | S | **shipped**: `cloz-decide sweep` marks STALE + `stale_reason` (worker gone or DONE after asking) and archives those created 3+ days ago as `unanswered` |
-| 6 | Decision survey format | Short why + example per question, batches ≤4. | S | **shipped**: `--why`/`--example`, `pending --json` in batches of 4, stale grouped |
-| 7 | Per-role permission hooks | No enforcement by role. | S | **shipped** (`DENY=` in profiles, enforced by the guard) |
-| 8 | Automatic reviewers, silent on OK | Reviews are manual today. | M | **shipped** (`finish.sh` launches `review`; `CLOZ_AUTO_REVIEW=0` opts out). A FAIL launches one fix (`CLOZ_AUTO_FIX=0` opts out) |
-| 9 | Working/away mode (`cloz-mode`) | Batch decisions while human is away. | M | proposal |
-| 10 | Post-worker watch (`candidates → verdicts → apply`) | CI, regressions, silent tickets. | L | proposal |
-| 11 | Heartbeat outside `cloz-await` | `await` only watches while someone waits. | S | **shipped**: `scripts/heartbeat.sh` (ping, ping, one decision), run every 5 min by `crew-inbox.ts` (orchestrator open) or, optionally, by a per-project systemd timer (`deploy/cloz-heartbeat@.{service,timer}`; `cloz-heartbeat on`) |
-| 12 | Triage in batches | Idea queue + survey. | M | proposal |
-| 13 | Persistent "brain" session | Only one-shot workers today. | L | proposal |
-| 14 | Web research tooling | See open questions. | M | proposal |
-| 15 | Slack, night train, tmux-name permissions, domain skills (panel shipped: `cloz-panel`, now the `dashboard/` app) | See below. | n/a | **not doing** |
+| Order | # | Name | Why | Effort | Status |
+|---|---|------|-----|--------|--------|
+| 1 | 9 | Working/away mode (`cloz-mode`) | Batch decisions while the human is away. | M | proposal |
+| 2 | 12 | Triage in batches | Idea queue + survey. | M | proposal. Already there: the `triage` profile, `cloz-decide score` / `mark`, the `cloz-triage` skill for external issues |
+| 3 | 10 | Post-worker watch (`candidates → verdicts → apply`) | CI, regressions. | L | proposal; only if the earlier steps leave a real gap (silent workers are covered by #11) |
+| 4 | 13 | Persistent "brain" session | Only one-shot workers today. | L | proposal; same condition |
+
+No order set yet:
+
+| Name | What is missing |
+|------|-----------------|
+| Memory design | Entry frontmatter, lint in `approve`, base hash, pruning by `expires`, global scope, measurement. Agreed in [DREAMING](DREAMING.md) (Spanish) |
+| Decision model uses (#1) | Model step for stale decisions, profile choice, report-vs-ticket check. Label about 30 cases by hand first ([DECISION-MODEL](DECISION-MODEL.md)) |
+| Web research tooling (#14) | Proposal. Provider-agnostic candidate: the `pi-web-access` extension (**unreviewed**). A research profile would need `EXTENSIONS=1`; every profile sets `EXTENSIONS=0` |
+| Per-ticket state file (rest of #3) | A status file owned by the orchestrator (today `cloz-status` derives it) and a committable Markdown export for hand-over (`cloz-export` is a tar of the state) |
+
+## Shipped
+
+| # | What | Where |
+|---|------|-------|
+| 1 | Local decision model, used to score decisions and by the tidy check | `scripts/jevos.sh`, `scripts/lib/decide.mts`, `scripts/tidy-check.sh` |
+| 2 | Spawn quotas and queue | `scripts/quota.sh`, `scripts/queue.sh` |
+| 3, 3b | Feature view and 3-line summary (no separate `cloz-board`) | `scripts/status.sh`, `cloz-panel`, `cloz-web` |
+| 3c | Ticket gate + `cloz-plan` | `scripts/ticket-check.sh`, `skills/cloz-plan/` |
+| 3d | Guided tutorial in a sandbox | `skills/cloz-tutorial/`, `scripts/tutorial.sh` |
+| 4 | Worker progress log (`EMPIEZO/SIGO/ESPERO/TERMINADA`) | `scripts/progress.sh` |
+| 5 | Stale-decision sweep | `cloz-decide sweep` |
+| 6 | Decision survey format | `cloz-decide new --why --example`, batches of 4 |
+| 7 | Per-role permissions | `DENY=` in profiles, enforced by the guard |
+| 8 | Automatic review before merge, one automatic fix | `scripts/lib/finish.mts` (`CLOZ_AUTO_REVIEW=0`, `CLOZ_AUTO_FIX=0` opt out) |
+| 11 | Heartbeat for silent workers, also with the orchestrator closed | `scripts/heartbeat.sh`, `cloz-heartbeat on` |
 
 ## Decided
 
 ### Per-ticket state (#3, #4)
 
 - Lives **outside the repo**, in `$CLOZ_DIR`.
-- A **separate file** from the spec. The spec (`.scratch/<feature>/issues/NN.md`) stays immutable and is all the worker reads.
-- Each worker **appends to its own log** ("bitácora"): append-only, dated lines such as `EMPIEZO`, `SIGO`, `ESPERO`, `TERMINADA`.
-- The **orchestrator owns `status`**.
-- `cloz-board` **renders a view** from those files. It is not a store.
-- Goals: resume after reboot or `/clear`, live progress, hand-over between sessions.
-- **Open tension:** hand-over across machines or people needs an exported snapshot (e.g. `cloz-board --export` to committable Markdown, never the source of truth).
+- The spec (`.scratch/<feature>/issues/NN-*.md`) is not the place for state; it is what the worker reads.
+- Each worker **appends to its own log** ("bitácora"): append-only, dated lines.
+- The view is **rendered** from those files. It is not a store.
 
 ### Stale decisions (#5)
 
-1. A **script** goes first: worker gone, worker finished, superseded.
-2. It marks the decision **STALE**; one created 3+ days ago is then archived as `unanswered`, never answered.
-3. A decision model (#1) is only a **second layer**, for cases the script cannot see.
+1. A **script** goes first: expired, worker gone, worker finished.
+2. It marks the decision **STALE**; one created 3+ days ago is then archived as `unanswered`, never answered (one that expired with a default is not archived).
+3. A decision model is only a **second layer**, for cases the script cannot see.
 
 ### Decision surveys (#6)
 
-Format:
 - short *why* plus an example before each question;
 - recommended option first;
 - batches of at most 4;
 - stale items grouped in one question.
 
-## Open questions
-
-| Question | Notes |
-|----------|-------|
-| Web research tooling | Provider-agnostic candidate: the `pi-web-access` extension (**unreviewed**). A `research` profile would need `EXTENSIONS=1`; all current profiles set `EXTENSIONS=0`. |
-| Permissions per role | How to enforce (#7), and whether clozpi workers can load hooks. Unverified. |
-| Automatic reviewers | Trigger (after `DONE`, before close) and silence rule (#8). |
-
 ## Not doing
 
-Slack, night train, panel, tmux window-name permissions, domain skills.
-
-## Suggested order
-
-```
-3 state per ticket ──┬─> 4 status line ──> 11 heartbeat
-                     ├─> board view / --export
-                     └─> 5 stale sweep ──> 6 survey format ──> 12 triage
-7 role hooks ──> 8 auto reviewers          (independent of 3)
-```
-
-1. **#3 + #4**: unlocks status lines, `cloz-await` progress, `cloz-start` resume, hand-over.
-2. **#5, #6**: small, use the new state (worker gone/finished) and `cloz-decide`.
-3. **#7, then #8**: reviewers should run under role limits.
-4. **#11, #9, #12**: build on state and decisions.
-5. **#10, #13**: only if the earlier steps leave a real gap.
-
-Before using a decision model on cloz data, label about 30 cases by hand; there is no data yet.
+Slack, night train, tmux window-name permissions, domain skills.

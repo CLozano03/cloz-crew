@@ -40,6 +40,7 @@ sequenceDiagram
   actor H as Persona
   participant O as Coordinador
   participant W as Ejecutor
+  participant R as Revisor
   H->>O: idea
   O->>H: preguntas, todas juntas
   H->>O: decisiones
@@ -47,11 +48,13 @@ sequenceDiagram
   O-->>W: mensaje corto para corregir el rumbo
   alt Terminado
     W->>O: informe breve con pruebas
+    O->>R: revisar antes de integrar
+    R->>O: aprobado, o qué corregir
   else Necesita criterio humano
     W->>O: bloqueado, con opciones y recomendación
     O->>H: decisión pendiente
     H->>O: respuesta y motivo
-    O->>W: respuesta
+    O->>W: respuesta (o un ejecutor nuevo)
   end
   O->>H: resumen final
 </pre>
@@ -86,7 +89,7 @@ flowchart LR
   H -->|rechaza| Des[Se descarta]
   M -.-> S
 </pre>
-<p class="key">Aprender no interrumpe el trabajo, y nada se guarda sin aprobación. Esta parte es la más reciente y su ejecución automática aún está por verificar.</p>
+<p class="key">Aprender no interrumpe el trabajo, y nada se guarda sin aprobación.</p>
 
 <h2>5. Cuánto cuesta</h2>
 <pre class="mermaid">

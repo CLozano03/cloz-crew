@@ -1,6 +1,6 @@
 # Local decision model (jevos)
 
-Cloz installs a small local model that answers typed questions about a text with a probability. It runs on your CPU: no tokens, no provider, no API key. **Status: wired in `scripts/decide.sh` (`score`, also run by `new`), still unmeasured.** Precision on Cloz text is unmeasured.
+Cloz installs a small local model that answers typed questions about a text with a probability. It runs on your CPU: no tokens, no provider, no API key. **Status: wired in decision scoring and in the tidy check. Precision on Cloz text is unmeasured.**
 
 ## What it is
 
@@ -17,7 +17,7 @@ pi also lists hosted decision models (`docs/models.md#use-decision-models` in th
 ## Install and operate
 
 ```bash
-./install.sh                         # calls scripts/jevos.sh install
+./install.sh                         # calls scripts/jevos.sh install (only with a user systemd)
 cloz-jevos install                   # idempotent: download, sha256 check, enable service
 cloz-jevos status                    # service state, enabled, URL
 cloz-jevos ask "STATE" "QUESTION"    # prints P(yes), 0..1
@@ -26,7 +26,7 @@ systemctl --user stop jevos
 CLOZ_SKIP_JEVOS=1 ./install.sh       # skip it entirely
 ```
 
-The service unit is `config/jevos.service` (`jev serve`, `Restart=on-failure`). Without `systemctl`, install prints how to run `jev serve` yourself. Files live in `$JEVOS_HOME` (default `~/.local/share/jevos`); `JEVOS_URL` overrides the endpoint.
+The service unit is `config/jevos.service` (`jev serve`, `Restart=on-failure`). Without a user systemd, `install.sh` warns and skips jevos; without `systemctl`, `cloz-jevos install` downloads nothing and only says to run `jev serve` yourself. Files live in `$JEVOS_HOME` (default `~/.local/share/jevos`); `JEVOS_URL` overrides the endpoint.
 
 ## Calling it from shell
 
@@ -56,9 +56,13 @@ Several questions can share one request (the text is read once). Put the rule in
 
 `cloz-decide new` (best effort) and `cloz-decide score <id>` ask jevos "Does this decision need a human to decide?". Score ≥0.9 marks `escalation: act`; ≤0.1 marks `escalation: ignore`; in between the human form is unchanged. The decision always stays open: never closed or approved. Jevos down or error behaves as if absent (no mark, outcome `skipped`). Every input, score and outcome is appended to `$CLOZ_HOME/decisions/log.jsonl` (state dir, not the repo). `tests/decide.test.sh` runs the 30-case fixture `tests/decide-cases.tsv` with jevos mocked; its scores are synthetic, so the accuracy it prints measures the wiring, not the model. Measure for real by replacing the mock scores with `cloz-jevos ask` output.
 
-## Planned uses
+## Wired: tidy check (`scripts/tidy-check.sh`)
 
-None of these is wired in `scripts/` (except escalation above).
+`cloz-start` runs it. It counts dirty files and stale branches with git, asks jevos "Does this git repository need cleanup?" and, at P ≥0.7 (`THRESHOLD`), asks you whether to launch `tidy`. It never spawns by itself. With jevos down it prints the counts only.
+
+`scripts/risk.py --backtest --jevos` also asks jevos, by hand, to measure it against past reviews; nothing in the flow calls it.
+
+## Other uses
 
 | Use | Plan | Status |
 |-----|------|--------|
@@ -79,7 +83,7 @@ None of these is wired in `scripts/` (except escalation above).
 - 4 hand-written "is this decision still pending?" cases scored correctly: 0.13, 0.91, 0.92, 0.07.
 - The same stale case, reworded, scored 0.285. **Thresholds are sensitive to wording.**
 - The README benchmark covers policy, fraud and patent text (jevos-v5 accuracy 0.36-0.92 across 7 tasks), not development tickets.
-- No labelled data exists (`decisions/done` is empty).
+- No hand-labelled cases exist: the scores in `tests/decide-cases.tsv` are synthetic. Real inputs and scores accumulate in `$CLOZ_HOME/decisions/log.jsonl`, unlabelled.
 
 **Precision on Cloz text is unmeasured. Do not rely on it for anything yet.**
 

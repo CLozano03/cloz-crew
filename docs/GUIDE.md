@@ -9,7 +9,7 @@ Walkthrough from zero to a finished feature. Exact formats and error tables are 
 - **Orchestrator**: the one agent you talk to (one herdr tab). It never implements.
 - **Worker**: a fresh agent in its own herdr pane, started with **one skill and one ticket path**. It writes a short report and stops.
 - **Workers tab**: each project has its own herdr workspace (label = project dir name; reused if it exists, created otherwise). `cloz-spawn` puts every worker of a project in that workspace's `worker-<profile>` tab (one per profile, max 4 panes then `-2`) (created on first spawn, one pane per worker, never in the orchestrator's tab). `cloz-finish` closes a worker's pane once its report is handled.
-- **Ticket**: a file a stranger could execute alone (made by `cloz-tickets` inside `/cloz-plan`, stored in `.scratch/<feature>/issues/`).
+- **Ticket**: a file a stranger could execute alone (made by `cloz-tickets` inside `/skill:cloz-plan`, stored in `.scratch/<feature>/issues/`).
 - **State** lives outside your repo (see [section 11](#11-where-state-lives)) so project trees stay clean.
 
 Workers are not "personalities". The skill defines what they do; the **profile** only picks the CLI, model, tools and which skills load.
@@ -58,9 +58,9 @@ Hard limits: current repo only; never the default branch history or other people
 
 | Step | Who | Command or skill | Result |
 |---|---|---|---|
-| 1. Idea | you | `/cloz-orchestrate "add X"` | Orchestrator starts its loop |
-| 2. Grill | orchestrator + you | `cloz-grill-to-learn`, which runs `grilling` + `domain-modeling` (first step of `/cloz-plan`) | Open questions arrive as one form |
-| 3. Spec and tickets | orchestrator | `/cloz-plan` (`cloz-spec` → `cloz-tickets` → `cloz-ticket-check`; each step printed, approved by form, then `cloz-phase approve`) | Tickets with blocking edges, verified |
+| 1. Idea | you | `/skill:cloz-orchestrate "add X"` | Orchestrator starts its loop |
+| 2. Grill | orchestrator + you | `cloz-grill-to-learn`, which runs `grilling` + `domain-modeling` (first step of `/skill:cloz-plan`) | Open questions arrive as one form |
+| 3. Spec and tickets | orchestrator | `/skill:cloz-plan` (`cloz-spec` → `cloz-tickets` → `cloz-ticket-check`; each step printed, approved by form, then `cloz-phase approve`) | Tickets with blocking edges, verified |
 | 4. Spawn | orchestrator | `cloz-spawn implement implement t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Reports | orchestrator | pushed by `crew-inbox` (other harnesses: `cloz-await t01 t02`) | Each report is printed, the pane closed |
 | 6. Route | orchestrator | by STATUS (below) | Next ticket, fix hint, or form |
@@ -154,7 +154,7 @@ With `CLOZ_JIRA_PROJECT` set, spawn moves the issue to In Progress, a DONE repor
 | 3 | Budget gate (only seen while draining, see below) | Wait for the window to reset |
 | 4 | Gate blocked: spawn **queued**, prints `QUEUED ...` | An open orchestrator launches it; by hand: `cloz-spawn --drain` |
 | 5 | Spawn quota (only seen while draining) | Wait, or raise `MAX_*` |
-| 6 | Ticket gate: not a valid ticket, or a blocker is not DONE (see below) | Create it with `/cloz-plan`; check with `cloz-ticket-check` |
+| 6 | Ticket gate: not a valid ticket, or a blocker is not DONE (see below) | Create it with `/skill:cloz-plan`; check with `cloz-ticket-check` |
 | 1 | Not in herdr, unknown profile, missing skill, worker not idle in 60 s | Fix and re-run |
 
 Details: a normal spawn that hits the budget (3) or quota (5) gate is queued and exits **4**; 3 and 5 are what the same gates return when queuing is off (`--drain` uses that internally). `--force` skips the gates.
@@ -180,8 +180,8 @@ While an orchestrator session is open, its project's queue drains by itself: aft
 
 - **Cloz skills** (`skills/`; mechanical rules live in scripts and gates, extra detail in [ORCHESTRATE-REF.md](ORCHESTRATE-REF.md)): `cloz-orchestrate`, `cloz-plan`, `cloz-worker-report`, `cloz-tidy`, `cloz-tutorial`, `cloz-grill-to-learn`, `cloz-dream`.
 - **Trimmed copies of Matt Pocock's human-only skills** (`disable-model-invocation: true`): `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`. Hashes of the originals: `skills/UPSTREAM.sha`.
-- **Callable originals** used as-is from `~/.agents/skills` (`grilling` has one local line pointing to `cloz-grill-to-learn`; an upstream update removes it): `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`.
-- **Planning flow**: `/cloz-plan` runs `cloz-grill-to-learn` (`grilling` + `domain-modeling`) → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step is printed as text, then a form, then `cloz-phase approve`. In the orchestrator the pi guard (`pi/extensions/guard.ts`) refuses `cloz-phase approve` until a form was answered.
+- **Callable originals** used as-is from `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`, `diagnosing-bugs`, `writing-for-agents`, `resolving-merge-conflicts`, `work-unit-commits`; plus `ponytail`, from its pi package. `install.sh` downloads the missing ones at the commits in `config/skills.lock`; a downloaded `grilling` gets `config/grilling.patch` (it asks with a form, not in prose).
+- **Planning flow**: `/skill:cloz-plan` runs `cloz-grill-to-learn` (`grilling` + `domain-modeling`) → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step is printed as text, then a form, then `cloz-phase approve`. In the orchestrator the pi guard (`pi/extensions/guard.ts`) refuses `cloz-phase approve` until a form was answered.
 - **`cloz-doctor [--full]`** checks the flow without a model (deps, links, skills, upstream drift, gates against fixtures, guard tests). Run it after `install.sh` or editing a skill; see [GATES.md](GATES.md).
 
 ## 4. Decisions
@@ -331,7 +331,7 @@ Run `cloz-start`. It prints budget and quota, queued spawns, open decisions, the
 
 ## 7. Learning mode
 
-`cloz-grill-to-learn` is the default grilling mode (`/cloz-plan` and plain `grilling` both use it), so that **you** build judgment:
+`cloz-grill-to-learn` is the default grilling mode (`/skill:cloz-plan` and plain `grilling` both use it), so that **you** build judgment:
 
 1. Before each form you see a map: goal, decided, now, left. The agent marks a decision as important if it is hard to undo, affects other people, data, money or security, or many others depend on it. It decides the rest and lists it for you to veto. You reason in depth through the 1-2 most important.
 2. It explains the case and each option first, then asks about your context, not the technical answer. "No lo sé" is valid and gets a simpler example.
@@ -383,4 +383,4 @@ Root is `${CLOZ_HOME:-~/.local/state/cloz}` (`$S`). Per-project dir `$CLOZ_DIR` 
 
 Not in `$S`: `~/.config/cloz/budget.conf` and `~/.config/cloz/profiles/` (your config), `~/.pi/agent/` (clozpi sessions, `auth.json`, `usage.json`).
 
-Next: run `/cloz-tutorial` to practice with safe commands, or `/cloz-orchestrate <idea>` for the real thing.
+Next: run `/skill:cloz-tutorial` to practice with safe commands, or `/skill:cloz-orchestrate <idea>` for the real thing.

@@ -13,8 +13,8 @@ const docs = execFileSync("git", ["-C", root, "ls-files", "-co", "--exclude-stan
 // what cloz-bootstrap links: one command per script but lib.sh, plus cloz-panel
 const commands = readdirSync(join(root, "scripts")).filter((f) => f.endsWith(".sh") && f !== "lib.sh").map((f) => `cloz-${f.slice(0, -3)}`).concat("cloz-panel");
 const skills = existsSync(join(root, "skills")) ? readdirSync(join(root, "skills")) : [];
-// cloz-* words that are not commands: the repo, the pi package, the old repo name
-const known = new Set([...commands, ...skills, "cloz-crew", "cloz-pi", "cloz-skills"]);
+// cloz-* words that are not commands: the repo, the pi package, the old repo name, the Docker volume of docs/DOCKER.md
+const known = new Set([...commands, ...skills, "cloz-crew", "cloz-pi", "cloz-skills", "cloz-home"]);
 const planned = new Set(["cloz-board", "cloz-mode"]); // proposals, only the roadmap may name them
 /** GitHub's anchor of each heading, plus explicit ids. */
 function anchors(file) {

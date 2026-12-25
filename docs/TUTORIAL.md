@@ -2,7 +2,7 @@
 
 Para quien no sabe todavía cómo se usa. Se hace en ~30 minutos, y la parte 3 es una práctica **segura**: no arranca agentes reales ni toca tus proyectos. Referencias: [GUIDE.md](GUIDE.md) (el detalle) y [REFERENCE.md](REFERENCE.md) (formatos y errores).
 
-Hay una versión guiada: dile a clozpi `/cloz-tutorial`. Es un tour: el tutor ejecuta cada comando en un sandbox, te explica la salida línea a línea, y al final de cada lección te deja elegir el ritmo (siguiente / explica más / otro ejemplo / probar algo tuyo). No te hace preguntas salvo que pidas "ponme a prueba". Guarda tu progreso (`cloz-tutorial progress`) y puedes decir `estado`, `repite`, `salta a N` o `salir`. Todo corre en un sandbox propio (`cloz-tutorial setup|run|scenario|clean`): no lanza agentes reales ni toca tus proyectos.
+Hay una versión guiada: dile a clozpi `/skill:cloz-tutorial`. Es un tour: el tutor ejecuta cada comando en un sandbox, te explica la salida línea a línea, y al final de cada lección te deja elegir el ritmo (siguiente / explica más / otro ejemplo / probar algo tuyo). No te hace preguntas salvo que pidas "ponme a prueba". Guarda tu progreso (`cloz-tutorial progress`) y puedes decir `estado`, `repite`, `salta a N` o `salir`. Todo corre en un sandbox propio (`cloz-tutorial setup|run|scenario|clean`): no lanza agentes reales ni toca tus proyectos.
 
 ## 1. La idea en un minuto
 
@@ -29,7 +29,7 @@ Piezas:
 ## 2. Tu papel (lo que haces tú y lo que no)
 
 **Haces tú:**
-1. Escribir la idea: `/cloz-orchestrate "añade X"`.
+1. Escribir la idea: `/skill:cloz-orchestrate "añade X"`.
 2. Contestar los formularios (`ask_user_question`). Es tu única obligación.
 3. Leer el resumen de 3 líneas y decir "adelante" o corregir.
 
@@ -57,7 +57,7 @@ Mientras no cierres esta terminal, nada de lo siguiente toca tu trabajo real.
 
 ### 3.2 La puerta de tickets (`cloz-ticket-check`)
 
-Un worker solo ejecuta tickets que vengan de `cloz-tickets` (dentro de `/cloz-plan`). Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, al menos un criterio `- [ ]`, un `spec.md` junto a `issues/` y la aprobación humana de `spec` y `tickets` (`.scratch/<feature>/.approved`, que escribe `cloz-phase approve`).
+Un worker solo ejecuta tickets que vengan de `cloz-tickets` (dentro de `/skill:cloz-plan`). Un ticket válido tiene: estar en `.scratch/<feature>/issues/NN-*.md`, una línea `Blocked by`, al menos un criterio `- [ ]`, un `spec.md` junto a `issues/` y la aprobación humana de `spec` y `tickets` (`.scratch/<feature>/.approved`, que escribe `cloz-phase approve`).
 
 Crea un ticket **malo** (sin `Blocked by`) y uno **bueno**:
 
@@ -161,8 +161,8 @@ cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si q
 
 ## 4. El flujo real, paso a paso
 
-1. **Abre clozpi dentro de herdr** y escribe `/cloz-orchestrate "añade X"`.
-2. **Planificación** (`/cloz-plan`). El orquestador te entrevista (`cloz-grill-to-learn`), escribe el spec (`cloz-spec`) y propone los tickets (`cloz-tickets`). Ves el spec y el desglose impresos y apruebas cada uno en un formulario (`cloz-phase approve`). Después comprueba con `cloz-ticket-check` y te pregunta qué tickets libres lanzar. Si te pregunta en texto normal, es un fallo: ver sección 6.
+1. **Abre clozpi dentro de herdr** y escribe `/skill:cloz-orchestrate "añade X"`.
+2. **Planificación** (`/skill:cloz-plan`). El orquestador te entrevista (`cloz-grill-to-learn`), escribe el spec (`cloz-spec`) y propone los tickets (`cloz-tickets`). Ves el spec y el desglose impresos y apruebas cada uno en un formulario (`cloz-phase approve`). Después comprueba con `cloz-ticket-check` y te pregunta qué tickets libres lanzar. Si te pregunta en texto normal, es un fallo: ver sección 6.
 3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `worker-<perfil>`. Tú no tienes que mirarlos.
 4. **Espera sin bloquear.** En clozpi los reportes le llegan solos al orquestador (extensión `crew-inbox`). El panel del worker que ha reportado se cierra solo (si lo estás mirando, espera a que salgas). Si un worker calla 20 minutos se le pregunta dos veces y luego te llega una decisión; con el orquestador cerrado esto solo ocurre si activaste `cloz-heartbeat on`.
 5. **Decisiones.** Si un worker duda abre una decisión y aparece un formulario. Tu respuesta se guarda y le llega si sigue vivo; si ya cerró, el orquestador lo relanza. Un reporte `FAIL` o `BLOCKED` también te llega como formulario (reintentar, hacerlo directo o abandonar). Una decisión sin contestar caduca (las urgentes, `now`, no) y a los 3 días de crearse se archiva como «sin respuesta» (`cloz-decide list --all` la muestra); las que traen respuesta por defecto no se archivan.
@@ -183,7 +183,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 |---|---|---|
 | No ves el formulario o ves un formulario ilegible | Contenido largo dentro del formulario | Dile "no veo el formulario": preguntará en texto plano. La herramienta ya rechaza descripciones largas ([incidente](incidents/2026-12-10-askuser-ilegible.md)) |
 | El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question"; es un incidente conocido ([incidents](incidents/)) |
-| `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `cloz-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/cloz-plan` |
+| `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `cloz-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/skill:cloz-plan` |
 | El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre completo del ticket (o `NN`/`tNN`) como id |
 | Jira no se mueve | Sin `CLOZ_JIRA_PROJECT` está apagado | Ponlo en `~/.config/cloz/jira.conf`; `cloz-jira sync` dice si hubo sprint (`(sprint N)` o `(no sprint: ...)`) |
 | `cloz-status` o `cloz-ticket-check` sin argumento | Varias features en el repo | Usan la más reciente y avisan por stderr; fija otra con `CLOZ_FEATURE=<nombre>` |
@@ -213,5 +213,5 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 ## 8. Lo que no está verificado
 
 - La práctica de la sección 3 está probada en un sandbox.
-- Que el modelo siga `/cloz-plan` leyendo las skills por ruta depende de su obediencia. La puerta de `cloz-spawn` garantiza la **forma** del ticket, no que haya habido grill ni spec.
+- Que el modelo siga `/skill:cloz-plan` leyendo las skills por ruta depende de su obediencia. La puerta de `cloz-spawn` garantiza la **forma** del ticket, no que haya habido grill ni spec.
 - Las reglas de "hablar poco" del orquestador son texto; solo `cloz-status` es determinista.

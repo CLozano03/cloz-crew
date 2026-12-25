@@ -50,10 +50,10 @@ Siguiente: esperar 02
 
 ## Requirements
 
-- Linux with `git`, `node` 22.18 or newer, `npm`, `jq`, `curl`. `python3` only for the web views.
+- Linux with `git`, `node` 22.18 or newer, `npm`, `jq`, `curl`, `python3`.
 - [herdr](https://herdr.dev), the terminal multiplexer the agents run in.
 - A Claude login in pi. The shipped profiles use Claude models.
-- Skills that are not in this repo, in `~/.agents/skills`; a worker does not start if one of its skills is missing:
+- Skills that are not in this repo, in `~/.agents/skills`; a worker does not start if one of its skills is missing. The install downloads the missing ones at the commits in `config/skills.lock` and never overwrites a copy you have. The shipped profiles use:
   - from [mattpocock/skills](https://github.com/mattpocock/skills): `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`, `diagnosing-bugs`, `writing-for-agents`, `resolving-merge-conflicts`
   - from gentleman-programming: `work-unit-commits` (only for git cleanup)
   - `ponytail` comes with the install
@@ -67,9 +67,9 @@ git clone https://github.com/CLozano03/cloz-crew.git ~/cloz-crew
 ~/cloz-crew/install.sh
 ```
 
-It changes your home directory: links skills and `cloz-*` commands, adds allow rules and directories to `~/.claude/settings.json`, installs the pi harness `clozpi`, creates `~/.config/cloz/budget.conf` if missing, and downloads a local decision model (about 650 MB; skip with `CLOZ_SKIP_JEVOS=1`). Check the result with `cloz-doctor`.
+It changes your home directory: links skills and `cloz-*` commands, adds allow rules and directories to `~/.claude/settings.json`, installs the pi harness `clozpi`, downloads the missing third-party skills, creates `~/.config/cloz/budget.conf` if missing, and downloads a local decision model (about 650 MB; skip with `CLOZ_SKIP_JEVOS=1`). Check the result with `cloz-doctor`.
 
-Then open herdr, go to a git repo, start `clozpi`, log in once (`/login`) and type your idea as in the example. To practise first without real agents, run `/cloz-tutorial` or read the [tutorial](docs/TUTORIAL.md) (Spanish).
+Then open herdr, go to a git repo, start `clozpi`, log in once (`/login`) and type your idea as in the example. The `/skill:<name>` form is for `clozpi` (and pi); in Claude Code the same skill is `/<name>`, for example `/cloz-orchestrate`. To practise first without real agents, run `/skill:cloz-tutorial` or read the [tutorial](docs/TUTORIAL.md) (Spanish).
 
 ## How it works
 
@@ -120,11 +120,12 @@ One exception to know: a low-urgency (`whenever`) decision that states a default
 | The same guard can be too strict | It may refuse a harmless search that only quotes a denied command | Reword the command |
 | A process killed between sending a message and noting it | The send can happen twice (for example a duplicate Jira comment) | Ignore or delete the duplicate |
 | Nobody watches silent workers with no orchestrator open and the timer off | A stuck worker goes unnoticed | `cloz-heartbeat on` in the project |
-| The heartbeat timer does not inherit `CLOZ_HOME` or other `CLOZ_*` from your shell | With a custom `CLOZ_HOME` it watches the default directory | Keep the default, or add `Environment=` lines to the timer's service unit |
+| The heartbeat timer does not inherit `CLOZ_HOME` or other `CLOZ_*` from your shell | With a custom `CLOZ_HOME` it watches the default directory | Keep the default, or after `cloz-heartbeat on` run `systemctl --user edit cloz-heartbeat@.service` and add `[Service]` and `Environment=CLOZ_HOME=/your/dir`. That drop-in survives the next `on`, which overwrites the unit itself |
 
 ## Links
 
 - [Guide](docs/GUIDE.md): from zero to a finished feature
 - [Reference](docs/REFERENCE.md): commands, [skills](docs/REFERENCE.md#skills), folders, file formats, errors
 - [clozpi](pi/README.md): the harness the agents run on
+- [Docker and servers](docs/DOCKER.md): run it in a container or over SSH
 - [All documentation](docs/README.md)

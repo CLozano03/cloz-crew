@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs pi/tests against the cloz-pi runtime's node_modules (the repo has none of its own).
+# test.sh [test files, relative to pi/]: runs pi/tests against the cloz-pi runtime's node_modules (the repo has none of its own).
 # A temporary pi/node_modules symlink is created and always removed, even when tests fail.
 # Override the runtime location with CLOZPI_RUNTIME=<path to a node_modules dir>.
 set -euo pipefail
@@ -11,4 +11,4 @@ ln -s "$rt" "$here/node_modules"
 trap 'rm -f "$here/node_modules"' EXIT
 export CLOZ_PI_PREFS=/nonexistent/pi.json CLOZ_PROFILES_DIR=/nonexistent/profiles # never your own choices
 unset CLOZ_WORKER # run from a worker shell, the guard would refuse where these tests expect a dialog
-cd "$here" && node --test tests
+cd "$here" && node --test "${@:-tests}"

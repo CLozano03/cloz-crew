@@ -104,6 +104,7 @@ class H(BaseHTTPRequestHandler):
         pass
 
 
+host = os.environ.get("CLOZ_WEB_HOST", "127.0.0.1")  # another host only behind a loopback publish (docs/DOCKER.md): there is no auth
 port = int(os.environ.get("CLOZ_WEB_PORT", "8787"))
-print(f"cloz-web on http://127.0.0.1:{port}", file=sys.stderr)
-ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+print(f"cloz-web on http://{host}:{port}", file=sys.stderr)
+ThreadingHTTPServer((host, port), H).serve_forever()

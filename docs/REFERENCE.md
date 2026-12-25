@@ -23,7 +23,7 @@ NEXT: <optional: the next ticket in scope>
 
 ## cloz-web
 
-Read-only board of inbox and waits; the full dashboard is `cloz-panel` (GUIDE.md §5). `cloz-web` (`scripts/web.sh`, port `CLOZ_WEB_PORT`, default 8787, 127.0.0.1, GET only) serves a page plus `/state.json` over every project under `$CLOZ_HOME` that has an `inbox/`. Per project: `agents` (id, state, intent, last), `inbox` (open decisions of the project or unscoped, and pending messages to `human`), `waits` (`{from,to}` per pending message in `messages.jsonl`) and `nodes` (the graph: agents with a live pane plus anyone on a wait edge; idle, reviewed or dead agents are left out). A failing project returns `error`. Refreshes every 5 s.
+Read-only board of inbox and waits; the full dashboard is `cloz-panel` (GUIDE.md §5). `cloz-web` (`scripts/web.sh`, port `CLOZ_WEB_PORT`, default 8787, GET only, no auth; listens on 127.0.0.1, or on `CLOZ_WEB_HOST`: set another host only behind a loopback-only publish, as the [Docker image](DOCKER.md) does) serves a page plus `/state.json` over every project under `$CLOZ_HOME` that has an `inbox/`. Per project: `agents` (id, state, intent, last), `inbox` (open decisions of the project or unscoped, and pending messages to `human`), `waits` (`{from,to}` per pending message in `messages.jsonl`) and `nodes` (the graph: agents with a live pane plus anyone on a wait edge; idle, reviewed or dead agents are left out). A failing project returns `error`. Refreshes every 5 s.
 The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado`, `listo-para-revisar`, `muerto` (one derivation, `scripts/lib/agent-state.sh`, shared with `cloz-status`).
 
 ## Commands
@@ -47,7 +47,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | Command | Does |
 |---|---|
 | `cloz-ticket-check [file\|dir\|feature]...` | No argument: current feature. Every ticket must be `.scratch/<feature>/issues/NN-*.md` with `Blocked by` (existing numbers, no cycle), a checkbox, `spec.md`, an approved `.approved`, and a reason on any `**Review:** no`. `CLOZ_ANY_TICKET=1` skips. Exit 6 with reasons, 2 no feature |
-| `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi). Exit 2 usage, 6 step out of order or no spec |
+| `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/skill:cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi). Exit 2 usage, 6 step out of order or no spec |
 | `cloz-policy-check <id>` | Exit 7 if the worker's diff adds a credential (`rules/secrets.rule`) or cannot be checked; files outside the ticket `Scope:` only print a `note:` |
 | `cloz-budget [--check]` | Weighted usage in the window (`~/.config/cloz/budget.conf`) plus plan %. `--check` exits 3 at `BLOCK_AT × LIMIT` (`LIMIT=0`: off), `BLOCK_PCT` (90, 5h) or `BLOCK_PCT_7D` (95) |
 | `cloz-budget-watch` | Internal: one budget check while workers run; over it, one line and one decision |
@@ -81,8 +81,8 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | `cloz-jevos install` / `status` / `ask <state> <question>` | Local decision model on 127.0.0.1:8017 (`JEVOS_URL`); `CLOZ_SKIP_JEVOS=1` skips install. Exit 2 usage. See [DECISION-MODEL.md](DECISION-MODEL.md) |
 | `cloz-dream due` / `collect [days]` / `spawn [days]` / `run` / `approve <patch>` | Memory consolidation (7 days); `due` exits 0 if none in 12 h, `run` is for the timer (`DREAM_FORCE=1` skips the check), `approve` files the patch as a decision (`AGENTS_MAX` 40 lines). Exit 2 usage. See [DREAMING.md](DREAMING.md) |
 | `cloz-pref "<preference> — <why>"` | Appends a dated line to `$CLOZ_DIR/prefs.md`. Exit 2 usage |
-| `cloz-export [out.tar]` / `cloz-import <tar> [old=new...]` | Move state, own profiles and clozpi settings (no credentials). Default name `cloz-export-<date>.tar`; `old=new` maps project paths |
-| `cloz-tutorial setup` / `run <cmd>` / `scenario <name>` / `progress [set N\|miss TAG\|reset]` / `clean` | Sandbox behind `/cloz-tutorial`; never starts agents. Scenarios: `done NN`, `fail NN`, `decision`, `bad-ticket`, `fix-ticket`, `reset`. Env `CLOZ_TUTORIAL_DIR`, `CLOZ_TUTORIAL_PROGRESS`. Exit 1 no sandbox, 2 usage |
+| `cloz-export [out.tar]` / `cloz-import <tar> [old-repo-path=new-repo-path ...]` | Move state, own profiles and clozpi settings between machines (no credentials). Default name `cloz-export-<date>.tar`. Run `install.sh` on the new machine first |
+| `cloz-tutorial setup` / `run <cmd>` / `scenario <name>` / `progress [set N\|miss TAG\|reset]` / `clean` | Sandbox behind `/skill:cloz-tutorial`; never starts agents. Scenarios: `done NN`, `fail NN`, `decision`, `bad-ticket`, `fix-ticket`, `reset`. Env `CLOZ_TUTORIAL_DIR`, `CLOZ_TUTORIAL_PROGRESS`. Exit 1 no sandbox, 2 usage |
 | `cloz-startup-bench <profile> [runs]` | Times a worker's startup (median of 3) per extension; writes `docs/startup-bench-<profile>-<date>.md`. Needs herdr; no model call |
 | `cloz-claude-dirs [settings.json]` | Merges the directories Claude Code may touch without asking (`config/claude-dirs.json` + repos in `$HOME`); run by install |
 | `cloz-place <root> <profile> [workspace]` | Internal: the pane for a new worker (`CLOZ_MAX_PANES_PER_TAB` 4, `CLOZ_TAB`) |
@@ -131,7 +131,7 @@ Each worker pane runs in its own systemd scope capped at `CLOZ_WORKER_MEM` (defa
 | `cloz-grill-to-learn` | you + agent | Default design interview: it teaches, you reason through 1-2 key decisions, then it recommends |
 | `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
 
-The flow also calls skills from outside this repo, expected in `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`.
+The flow and the shipped profiles also call skills from outside this repo, in `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`, `diagnosing-bugs`, `writing-for-agents`, `resolving-merge-conflicts`, `work-unit-commits`, and `ponytail` (a pi package). `install.sh` downloads the missing ones (not `ponytail`, which comes with the pi packages) at the commits in `config/skills.lock`.
 
 ## Repository layout
 | Path | What |

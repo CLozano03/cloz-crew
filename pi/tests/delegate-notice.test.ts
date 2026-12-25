@@ -59,11 +59,11 @@ test("outcome: delegation within the next 5 calls", () => {
 	assert.deepEqual(run([...times(25), sh("cloz-spawn implement tdd a t.md")]).done, [{ reason: "streak", n: 20, delegated: false }]);
 });
 
-test("text: at most two lines with the numbers and the next step", () => {
+test("text: one line; finish the current task, delegate only a separate block", () => {
 	const t = text([{ reason: "streak", n: 20 }, { reason: "context", n: 81_234 }]);
-	assert.equal(t.split("\n").length, 2);
-	assert.match(t, /20 own tool calls.*cloz-spawn[\s\S]*81234.*cloz-spawn/);
-	assert.equal(t.split("/corte").length, 2); // only the context line
+	assert.equal(t.split("\n").length, 1);
+	assert.match(t, /20 own tool calls.*81234.*finish it yourself.*separate block.*cloz-spawn.*\/corte/);
+	assert.doesNotMatch(text([{ reason: "streak", n: 20 }]), /\/corte/); // only with the context notice
 });
 
 function setup(env: Record<string, string> = {}) {

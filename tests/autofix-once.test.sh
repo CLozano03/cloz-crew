@@ -12,7 +12,7 @@ STUB_SLEEP=1 "$S/finish.sh" 01-p-review >/dev/null 2>&1 & STUB_SLEEP=1 "$S/finis
 ok "same report at once: one fix, no decision" '[ "$(n)" = 1 ] && ! asked 01-p'
 
 feature k; printf 'STATUS: FAIL\n' > "$CLOZ_DIR/inbox/01-k-review.md"
-STUB_SLEEP=5 timeout -s KILL 2 "$S/finish.sh" 01-k-review >/dev/null 2>&1; out=$("$S/finish.sh" 01-k-review 2>&1)
+STUB_SLEEP=30 timeout -s KILL 10 "$S/finish.sh" 01-k-review >/dev/null 2>&1; out=$("$S/finish.sh" 01-k-review 2>&1)
 ok "killed mid-launch: no second fix, human asked about that fix" '[ "$(n)" = 1 ] && asked 01-k && grep -rq "02-fix-k may already" "$CLOZ_HOME/decisions" && ! echo "$out" | grep -q "^AUTO FIX"'
 
 feature r; STUB_RC=1 review 01-r FAIL

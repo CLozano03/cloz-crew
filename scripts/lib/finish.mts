@@ -235,6 +235,7 @@ function launchReview(id: string, oroot: string, notes?: string): void {
 		}
 		lines.push(`Review that exact commit (git -C ${w.path} diff ${base} ${head}) against the ticket. STATUS: DONE if OK, FAIL with findings otherwise.`);
 	} else lines.push("Review the commit/diff named above against the ticket. STATUS: DONE if OK, FAIL with findings otherwise.");
+	lines.push("If the worker report's CHECKS already show the full test suite or the full bench, do not run it again: run only the tests needed to prove a finding.");
 	put(brief, lines.map((l) => `${l}\n`).join(""));
 	// Unmerged work: an earlier review's report must not speak for this commit (a queued launch would leave it in place).
 	const old = at("inbox", `${id}-review.md`);

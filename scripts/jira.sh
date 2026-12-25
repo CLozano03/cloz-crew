@@ -43,7 +43,7 @@ putkey() { printf '%s\t%s\n' "$1" "$2" >> "$map"; }
 parsekey() { grep -oE "$proj-[0-9]+" | tail -1; }
 
 # Under CLOZ_ONCE (the graph engine) a send already noted is not repeated; a failed one is not noted. A kill between the send and
-# the note still repeats it (measured in tests/finish-graph.test.sh).
+# the note still repeats it (measured in tests/finish-graph-sends.test.sh).
 once() {
   local mark=${CLOZ_ONCE:+$CLOZ_ONCE.$(printf '%s\0' "$@" | cksum | tr ' ' -)}
   [ -n "$mark" ] && [ -e "$mark" ] && return 0

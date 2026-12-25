@@ -27,49 +27,126 @@ Read-only board of inbox and waits; the full dashboard is `cloz-panel` (GUIDE.md
 The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado`, `listo-para-revisar`, `muerto` (one derivation, `scripts/lib/agent-state.sh`, shared with `cloz-status`).
 
 ## Commands
+Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a second name of `cloz-dashboard`. "Exit" lists the codes that mean something; any other non-zero is an unexpected error. The TypeScript commands (`spawn`, `finish`, `queue`, `decide`, `status`, `budget`) need Node 22.18+ (exit 1 otherwise).
+
+### Workers
 | Command | Does |
 |---|---|
-| `cloz-spawn [--force] <profile> <skill> <id> <ticket>` | Gates: budget (exit 3) and spawn quotas (exit 5); if blocked the spawn is **queued (exit 4)**. Else → pane in workers tab → `herdr agent start` (kind/model/tools/skills from the profile) → waits idle → sends `/skill Read <ticket>…` |
-| `cloz-startup-bench <profile> [runs]` | Times a worker's startup (pane → idle, median of 3) for the full profile, `-ne`, and without each `-e` package/extension; writes `docs/startup-bench-<profile>-<date>.md`. By hand, no model call |
-| `cloz-serve <name> <command>` / `list` / `stop <name>` | Server in its own pane (tab `servers` of the project workspace), no focus; same name restarts it there. Records in `$CLOZ_DIR/servers/`, apart from workers |
-| `cloz-spawn --drain` / `--queue` | Launch queued spawns of every project oldest first while the gates allow (stops at the first block; skips entries older than 24 h) / list the queue. An open orchestrator does this for its own project (after a worker ends and every 5 min) |
-| `cloz-quota status\|check` | Spawns last hour / 24 h and workers alive vs `MAX_SPAWN_HOUR`, `MAX_SPAWN_DAY`, `MAX_CONCURRENT` |
-| `cloz-usage-now` | Live plan % (5h, 7d) from Anthropic's undocumented usage endpoint, cached 60 s; budget falls back to clozpi's `usage.json` if it fails |
-| `cloz-await <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT`, default 900 s); every `CLOZ_USAGE_EVERY` s (150) re-checks the budget and, if over, warns and files one urgent decision (never kills a worker); prints it; closes the pane; reports BLOCKED / gone / timeout |
-| `cloz-finish <id>` / `--dead <id>` | Post-report step shared by `cloz-await` and the clozpi `crew-inbox` extension: prints the report once (mtime marker in `done/`), Jira mirror, usage row, closes the pane. `--dead`: worker vanished, prints the NOTIFY payload |
-| `cloz-send [--now\|--after] <name> <msg>` | Agent-to-agent message prefixed `[from <agent>]`: mailbox `$CLOZ_DIR/steer/<name>/` if the pi worker is live, else `herdr agent prompt` (flags ignored there). See docs/STEERING.md |
-| `cloz-ticket-check [file\|dir\|feature]...` (none = current feature) | Exit 0 if every ticket is a `.scratch/<feature>/issues/NN-*.md` with `Blocked by` and a `- [ ]` checkbox, else 6 with reasons. `cloz-spawn` runs it first (exit 6), then refuses a ticket with a blocker that is not DONE (exit 6). Escape: `CLOZ_ANY_TICKET=1` |
-| `cloz-tutorial setup\|run <cmd>\|scenario <name>\|progress\|clean` | Sandbox and progress for the guided tutorial (`/cloz-tutorial`). Own repo and state, never starts agents. Scenarios: `done NN`, `fail NN`, `decision`, `bad-ticket`, `fix-ticket`, `reset` |
-| `cloz-status [FEATURE\|ISSUES_DIR] [--detail\|--json\|--changed]` | 3-line human summary of a feature (`Estado` / `Necesito de ti` / `Siguiente`) from tickets, inbox, queue and decisions. Paste its output; do not write your own. See GUIDE.md `cloz-status` |
-| `cloz-decide new` | Queue a decision: `--from`, `--title`, ≥2 `--opt`, `--why TEXT` and `--example TEXT` (one line each, shown before the question), `--type decision\|approval\|info` (approval needs `--preview FILE`), `--worker`, `--expires HOURS` (default now: none, today: 24, whenever: 72), `--supersedes ID`, optional `--urgency now\|today\|whenever` (default today), `--ctx`, `--rec`, `--default`, `--project`. Prints the id |
-| `cloz-decide pending [--json] [--project P]` | Open decisions as ready `ask_user_question` payloads after a `NOTIFY HUMAN` line (`cloz-await` prints it too). `--json`: one JSON line per batch of at most 4 questions; all STALE ones are grouped in ONE question (`dismiss` → `cloz-decide answer <id> obsolete` for each id, or `keep`) |
-| `cloz-decide list [--all] [--no-sweep] [--project P]` | Runs `sweep` first (unless `--no-sweep`), then open decisions most urgent first (`STALE`: see `sweep`); `--all` adds answered/superseded/unanswered; only decisions of project P (default: this repo, `all` = every one) |
-| `cloz-decide show <id>` / `sweep` | Whole file / resolve expired `whenever` decisions with their default; mark STALE (with `stale_reason`) the expired rest, and those whose worker reported DONE after asking or whose pane record is left but the agent is gone. A STALE one created 3+ days ago is archived as `unanswered` (not an expired one with a default). Never decides `today`/`now` |
-| `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask the local model (jevos) if the decision needs a human (`new` does it too; ≥0.9 → `escalation: act`, ≤0.1 → `ignore`, else untouched; logged in `decisions/log.jsonl`) / set that mark by hand. Never closes |
-| `cloz-decide answer <id> <text>` | Records the answer, moves the file to `decisions/done/` and messages the asking worker |
-| `cloz-budget [--check]` | Weighted usage in the rolling window; `--check` exits 3 at `BLOCK_AT × LIMIT` |
-| `cloz-doctor [--full]` | Health check of the planning flow without a model: deps, links, skills, drift vs `skills/UPSTREAM.sha`, gates with fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL |
-| `cloz-wt <new, merge, drop, gc, list>` | One worktree+branch per worker, merged into `feat/<feature>` by `finish.sh`; `gc` cleans finished ones (see GATES.md) |
-| `cloz-phase approve <step>` | Approves a `/cloz-plan` step (`spec`, `tickets`); refused unless a form was answered |
-| `cloz-start` | Briefing (renames the herdr tab to `orchestrate-<repo>`; changes nothing else): budget, decisions, journal, agents, timers, git hygiene, pending reports |
-| `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Worker's append-only progress log (`$CLOZ_DIR/log/<id>.log`); the last line shows in `cloz-status` and `cloz-panel` |
-| `cloz-heartbeat` | One pass over live workers: no signal (progress log, spawn time, worktree edits/commits) for `CLOZ_SILENT_MIN` (20) → `cloz-send` ping, up to `CLOZ_PING_MAX` (2), then ONE `whenever` decision. New signal resets. Skips reported, gone and waiting workers; never kills. State `$CLOZ_DIR/heartbeat/<id>`. Runs every 5 min inside the orchestrator's `crew-inbox` (pings stay with the worker; only the filed decision wakes the orchestrator) or from the per-project timer `deploy/cloz-heartbeat@.{service,timer}` (orchestrator closed; `cloz-heartbeat on\|off\|status`, always for the main checkout). See GUIDE.md §5 |
-| `cloz-panel [--port N\|--fg\|stop\|status]` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; see GUIDE.md §5 |
-| `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); launched only by the per-project systemd timer (`spawn` stays manual). See docs/DREAMING.md |
-| `cloz-pref "<preference> — <why>"` | Appends a dated preference to `$CLOZ_DIR/prefs.md` |
-| `cloz-export [out.tar]` / `cloz-import` | Move state, own profiles and clozpi settings between machines (no credentials) |
-| `cloz-usage-log snap\|report [N]` | Dataset of what each worker costs (also written by `spawn`/`finish`) |
-| `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Read-only; on SUGGESTED prints a `NOTIFY HUMAN` payload |
-| `cloz-policy-check <id>` | Exit 7 only if the worker's diff adds a credential; files outside the ticket `Scope:` print a `note:` line (run by `cloz-finish`) |
-| `cloz-jira epic\|sync\|move\|comment ...` | Best-effort Jira mirror; never blocks the flow. See GUIDE.md |
-| `cloz-jevos install\|status\|ask` | Local decision model on 127.0.0.1:8017, free, no API key. See docs/DECISION-MODEL.md |
-| `cloz-place <root> <profile>` / `cloz-agent-state` / `cloz-budget-watch` / `cloz-emit` | Internal helpers (pane placement, the six agent states, one budget check, dashboard event log); normally not run by hand |
+| `cloz-spawn [--force] [--workspace <label>] <profile> <skill> <id> <ticket>` | Launches a worker in a herdr pane: ticket gate, blockers DONE (not for `tidy`/`explore`; `tidy` needs no ticket), budget and quota gates, pane, `herdr agent start`, `/skill` prompt. `--force` skips budget and quota; `--drain` / `--queue` are `cloz-queue drain` / `list`. Env: `CLOZ_AGENT_ARGS` (extra CLI args), `CLOZ_WORKSPACE`, `CLOZ_WORKER_MEM` (8G), `CLOZ_READY_TIMEOUT` (30 s), `CLOZ_NO_WT=1` (no worktree), `CLOZ_ALL_SKILLS=1`, `CLOZ_ANY_TICKET=1`. Exit: 0 launched, 1 not in herdr / bad profile or skill / never started, 2 usage, 4 blocked and **queued**, 3 budget or 5 quota only while draining, 6 ticket gate |
+| `cloz-await [--force] <id>...` | Polls `inbox/<id>.md` (`CLOZ_TIMEOUT` 900 s), runs `cloz-finish`, reports BLOCKED / gone / timeout / QUEUED (still exit 0). Re-checks the budget every `CLOZ_USAGE_EVERY` s (150): over it, warns and files one urgent decision, never kills. Refuses (exit 0) where reports are pushed (`CLOZ_PUSH=1`, clozpi) unless `--force` |
+| `cloz-finish <id>` | Handles a written report; see [cloz-finish](#cloz-finish-and-the-graph) |
+| `cloz-send [--now\|--after] <agent\|id> <msg>` | Message prefixed `[from <agent>]`: mailbox `$CLOZ_DIR/steer/<name>/` if the pi worker is live (`.alive` newer than `CLOZ_ALIVE_TTL`, 15 s), else `herdr agent prompt` (flags ignored, with a warning). `--now` interrupts, `--after` waits for the turn to end. Exit 2 usage. See [STEERING.md](STEERING.md) |
+| `cloz-progress <id> EMPIEZO\|SIGO\|ESPERO\|TERMINADA "<line>"` | Appends to `$CLOZ_DIR/log/<id>.log`; the last line shows in `cloz-status` and `cloz-panel`. Exit 2 usage |
+| `cloz-wt new <feature> <id>` / `commit <id>` / `merge <id> [commit]` / `drop <id> [--force]` / `gc` / `list` | One worktree and branch `cloz/<feature>/<id>` per worker, merged into `feat/<feature>` (cut from `CLOZ_BASE_BRANCH`, else develop, origin/HEAD, main/master, current). `drop --force` discards unmerged work. One git step of a merge may take `CLOZ_MERGE_TIMEOUT` (300 s). Exit 1 not done, 2 usage, 8 merge conflict. See [GATES.md](GATES.md) |
+| `cloz-queue list` / `drain [--auto]` / `add <root> <profile> <skill> <id> <ticket> <reason>` | Spawns a gate blocked, oldest first; `drain` launches while the gates allow (`--auto`: only this orchestrator's). Older than 24 h or failing for another reason: stays and files one decision. An open orchestrator drains by itself. Exit 2 usage |
+| `cloz-profiles [list]` / `show <name>` / `new <name> [from]` / `resolve <name>` | Worker profiles (`/profiles` in clozpi); `new` copies `from` (default `implement`). `resolve` is for scripts (exit 2 unknown, 3 invalid). Exit 1 error |
+| `cloz-serve <name> <command>` / `list` / `stop <name>` | Long-lived server in its own pane (tab `servers`); the same name restarts it there. Records in `$CLOZ_DIR/servers/`. Needs herdr. Exit 1 error, 2 usage |
+| `cloz-heartbeat [on\|off\|status]` | No argument: one pass over live workers. No signal for `CLOZ_SILENT_MIN` (20) min → ping, up to `CLOZ_PING_MAX` (2), then one `whenever` decision; never kills. `on`/`off`/`status`: this project's systemd user timer (main checkout). Exit 1 no user systemd, 2 usage. See [GUIDE.md](GUIDE.md#cloz-heartbeat-silent-workers) |
+
+### Gates and budget
+| Command | Does |
+|---|---|
+| `cloz-ticket-check [file\|dir\|feature]...` | No argument: current feature. Every ticket must be `.scratch/<feature>/issues/NN-*.md` with `Blocked by` (existing numbers, no cycle), a checkbox, `spec.md`, an approved `.approved`, and a reason on any `**Review:** no`. `CLOZ_ANY_TICKET=1` skips. Exit 6 with reasons, 2 no feature |
+| `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi). Exit 2 usage, 6 step out of order or no spec |
+| `cloz-policy-check <id>` | Exit 7 if the worker's diff adds a credential (`rules/secrets.rule`) or cannot be checked; files outside the ticket `Scope:` only print a `note:` |
+| `cloz-budget [--check]` | Weighted usage in the window (`~/.config/cloz/budget.conf`) plus plan %. `--check` exits 3 at `BLOCK_AT × LIMIT` (`LIMIT=0`: off), `BLOCK_PCT` (90, 5h) or `BLOCK_PCT_7D` (95) |
+| `cloz-budget-watch` | Internal: one budget check while workers run; over it, one line and one decision |
+| `cloz-quota [status]` / `check` / `record <id> <profile>` | Spawns vs `MAX_SPAWN_HOUR` (8), `MAX_SPAWN_DAY` (60), `MAX_CONCURRENT` (4). `check` exits 5; 2 usage |
+| `cloz-usage-now [max_age_s]` | Live plan % (5h, 7d) as JSON from Anthropic's undocumented endpoint, cached 60 s; exit 1 if unknown (budget then uses clozpi's `usage.json`) |
+| `cloz-usage-log snap` / `start <id> <profile> <skill> <kind>` / `record <id>` / `report [N]` | What each worker costs (`start`/`record` are called by spawn/finish); `report` averages the last N (50) rows of `$CLOZ_HOME/usage.jsonl` |
+
+### Decisions and views
+| Command | Does |
+|---|---|
+| `cloz-decide new` | `--from`, `--title`, ≥2 `--opt`; optional `--type decision\|approval\|info` (approval needs `--preview FILE`), `--urgency now\|today\|whenever` (today), `--expires HOURS` (now: none, today: 24, whenever: 72), `--ctx`, `--why`, `--example`, `--rec`, `--default`, `--worker`, `--project`, `--supersedes ID`. Prints the id. Exit 2 unknown flag |
+| `cloz-decide list [--all] [--no-sweep] [--project P]` | Sweeps, then open decisions of project P (default this repo, `all` = every one) |
+| `cloz-decide pending [--json] [--project P]` | Open decisions as `ask_user_question` payloads; `--json`: batches of at most 4, stale ones grouped in one question |
+| `cloz-decide show <id>` / `answer <id> <text>` | Whole file / record the answer, move to `decisions/done/`, message the worker |
+| `cloz-decide sweep` | Expired `whenever` with a default is answered with it; other expired or orphaned ones become STALE, archived as `unanswered` 3 days after creation. Never decides `now`/`today` |
+| `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask jevos whether it needs a human (≥0.9 act, ≤0.1 ignore) / set the mark. Never closes |
+| `cloz-status [feature\|dir] [--detail\|--json\|--changed]` | 3-line summary of a feature. Exit 2 usage. See [GUIDE.md](GUIDE.md#cloz-status-the-summary-the-human-reads) |
+| `cloz-start` | Briefing after a reboot: env, tickets, budget, queue, decisions, journal, agents, git, timers. Only renames the herdr tab |
+| `cloz-dashboard [--port N] [--fg]` / `stop` / `status` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; `status` exits 1 when not running, 2 usage. See [GUIDE.md](GUIDE.md#cloz-panel--cloz-dashboard-web-dashboard) |
+| `cloz-panel [--port N] [--fg]` / `stop` / `status` | Same as `cloz-dashboard` |
+| `cloz-web` | Read-only board, port `CLOZ_WEB_PORT` (8787); see [cloz-web](#cloz-web) |
+| `cloz-agent-state <state-dir> [id...]` | Internal: the six agent states, one per line |
+| `cloz-emit <type> [key=value...]` | Internal: one line in the dashboard event log (`CLOZ_EVENTS`, default `$CLOZ_HOME/events.jsonl`). Never fails |
+
+### Setup, maintenance and helpers
+| Command | Does |
+|---|---|
+| `cloz-doctor [--full]` | No model: deps, LangGraph, links, skills, upstream drift, gates on fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL (WARN passes) |
+| `cloz-tidy-check [repo]` | One line: does this repo need `tidy`? jevos scores git counts (`THRESHOLD` 0.7); on SUGGESTED prints a `NOTIFY HUMAN` payload. Never spawns, always exit 0 |
+| `cloz-jira epic <feature> [summary]` / `sync <feature> <ticket>...` / `move <id> <state> [comment]` / `comment <id> <text>` / `sprint <id>` / `key <id>` | Best-effort mirror, only with `CLOZ_JIRA_PROJECT` set. Exit 0, 2 usage. See [GUIDE.md](GUIDE.md#jira-mirror) |
+| `cloz-jevos install` / `status` / `ask <state> <question>` | Local decision model on 127.0.0.1:8017 (`JEVOS_URL`); `CLOZ_SKIP_JEVOS=1` skips install. Exit 2 usage. See [DECISION-MODEL.md](DECISION-MODEL.md) |
+| `cloz-dream due` / `collect [days]` / `spawn [days]` / `run` / `approve <patch>` | Memory consolidation (7 days); `due` exits 0 if none in 12 h, `run` is for the timer (`DREAM_FORCE=1` skips the check), `approve` files the patch as a decision (`AGENTS_MAX` 40 lines). Exit 2 usage. See [DREAMING.md](DREAMING.md) |
+| `cloz-pref "<preference> — <why>"` | Appends a dated line to `$CLOZ_DIR/prefs.md`. Exit 2 usage |
+| `cloz-export [out.tar]` / `cloz-import <tar> [old=new...]` | Move state, own profiles and clozpi settings (no credentials). Default name `cloz-export-<date>.tar`; `old=new` maps project paths |
+| `cloz-tutorial setup` / `run <cmd>` / `scenario <name>` / `progress [set N\|miss TAG\|reset]` / `clean` | Sandbox behind `/cloz-tutorial`; never starts agents. Scenarios: `done NN`, `fail NN`, `decision`, `bad-ticket`, `fix-ticket`, `reset`. Env `CLOZ_TUTORIAL_DIR`, `CLOZ_TUTORIAL_PROGRESS`. Exit 1 no sandbox, 2 usage |
+| `cloz-startup-bench <profile> [runs]` | Times a worker's startup (median of 3) per extension; writes `docs/startup-bench-<profile>-<date>.md`. Needs herdr; no model call |
+| `cloz-claude-dirs [settings.json]` | Merges the directories Claude Code may touch without asking (`config/claude-dirs.json` + repos in `$HOME`); run by install |
+| `cloz-place <root> <profile> [workspace]` | Internal: the pane for a new worker (`CLOZ_MAX_PANES_PER_TAB` 4, `CLOZ_TAB`) |
+| `clozpi` | The pi harness; see [pi/README.md](../pi/README.md) |
+
+## cloz-finish and the graph
+The one step after a report, shared by `cloz-await` and clozpi's `crew-inbox`: gates the report, merges it, keeps it for review or judges a review, prints it, mirrors to Jira, records usage, closes the pane. Each report runs through a LangGraph graph per repo + feature + ticket; how it works and how to recover is in [the guide](GUIDE.md#what-happens-to-a-report-cloz-finish). Idempotent per report version.
+
+| Call | Does |
+|---|---|
+| `cloz-finish <id>` | Handle the report of `<id>` |
+| `cloz-finish --orphans` / `--orphan <id>` | Handle unfinished reports and leftovers (every 5 min by the orchestrator) / relaunch the missing review of one |
+| `cloz-finish --dead <id>` | The worker vanished without a report: prints the NOTIFY payload |
+| `cloz-finish --accept <id> <commit> <report-version>` | Merge work the human accepted, if nothing newer exists |
+| `cloz-finish --nolaunch <review-id> <exit>` / `--nofix <fix-id> <why>` | Used by the queue: a review or automatic fix will not run, so file the decision (exit 1: not filed) |
+| `cloz-finish --closed <id> <feature>` | Used by `cloz-wt drop`: mark the ticket's thread closed |
+| `cloz-finish --draw` | Print the graph (mermaid) |
+
+Env: `CLOZ_AUTO_REVIEW=0`, `CLOZ_AUTO_FIX=0`, `CLOZ_FOCUS_GRACE` (10 s unfocused before a pane closes), `CLOZ_MERGE_TIMEOUT` (300 s), `CLOZ_ROTATE_AT`.
+
+State, all in `$CLOZ_DIR`: `langgraph.db` (the threads), `review/` (DONE not merged yet), `done/` (handled report versions), `locks/`, `fixes/`, `lost/`, `sent/`, `oldwork/`, `engine-graph`.
+
+| Error | Meaning / what to do |
+|---|---|
+| `LangGraph is not installed` | Run the `npm ci` command it prints (or `bootstrap.sh`); `cloz-doctor` checks it |
+| `<ticket> cannot go on: ... nothing merged` | The saved thread does not fit the graph: answer the decision (`cloz-decide list`) |
+| `the merge turn of feat/<f> is still locked` | Another merge or a hung git hook holds it; nothing merged, run again |
+| `<id>: no report` / `no reviewed commit for <id>` | Nothing to handle / refusing to merge a branch blind |
+| `stopped, nothing else is merged: ...` | Unexpected error; fix the cause and run `cloz-finish <id>` |
+
+Exit: 0 handled (also when not merged: read the output), 1 error or usage, 128 not in a git repo.
 
 Each worker pane runs in its own systemd scope capped at `CLOZ_WORKER_MEM` (default 8G): a runaway process is killed alone and `crew-inbox` tells the orchestrator. No user systemd = no cap.
 
-`cloz-spawn` also honors `CLOZ_AGENT_ARGS` (extra CLI args for that one worker, e.g. `--permission-mode acceptEdits`).
-
 `lib.sh` is internal (sourced by the scripts), not a command.
+
+## Skills
+| Skill | Who uses it | Purpose |
+|---|---|---|
+| `cloz-orchestrate` | orchestrator | The loop: decisions, tickets, spawn, await, route, close |
+| `cloz-plan` | orchestrator | Idea to spec and valid tickets: grill, `cloz-spec`, `cloz-tickets`, check; text, form, `cloz-phase approve` per step |
+| `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
+| `cloz-tidy` | `tidy` worker | Git cleanup in two phases, approval before changes |
+| `cloz-dream` | dream worker | Memory consolidation: proposes one patch, applies nothing |
+| `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder` | you / flow | Trimmed copies of Matt Pocock's human-only skills (originals hashed in `skills/UPSTREAM.sha`) |
+| `cloz-grill-to-learn` | you + agent | Default design interview: it teaches, you reason through 1-2 key decisions, then it recommends |
+| `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |
+
+The flow also calls skills from outside this repo, expected in `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`.
+
+## Repository layout
+| Path | What |
+|---|---|
+| `scripts/` | The `cloz-*` commands (`lib.sh` is internal). TypeScript logic in `scripts/lib/*.mts`, run by Node without a build; the graph in `scripts/lib/graph/` |
+| `tests/` | Shell tests: `tests/run.sh` (parallel; `--all` adds the slow worker-launch test). clozpi tests: `pi/scripts/test.sh` |
+| `dashboard/` | The web dashboard behind `cloz-panel` |
+| `skills/` | The skills above |
+| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate`; yours in `~/.config/cloz/profiles/` win on same name |
+| `config/` | Allow rules, extra directories, the `jevos` service unit |
+| `deploy/` | systemd units of the heartbeat and dream timers |
+| `rules/` | Patterns of the policy gate |
+| `memory/` | Memory index kept by `cloz-dream` proposals |
+| `docs/` | Guide, reference, research ([index](README.md)) |
+| `pi/` | **clozpi**, the pi harness ([README](../pi/README.md)) |
 
 ## Decision round trip
 ```mermaid

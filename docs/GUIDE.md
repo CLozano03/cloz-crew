@@ -283,7 +283,7 @@ Tested with a mocked herdr (`tests/heartbeat.test.sh`); not yet with a real sile
 
 ### `cloz-status`: the summary the human reads
 
-`cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it stores nothing and only reads existing state (ROADMAP #3 `cloz-board`).
+`cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it stores nothing and only reads existing state ([ROADMAP](ROADMAP.md) #3).
 
 ```
 Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04)

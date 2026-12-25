@@ -61,8 +61,8 @@ export function step(s: State, call: Call, tokens: number | null | undefined, li
 	return { state, notices, done };
 }
 
-/** One line per notice (at most two). */
+/** One line: what was reached, then the advice. Handing over a half-done task costs more than finishing it. */
 export const text = (notices: Notice[]): string =>
-	notices
-		.map((n) => `${n.reason === "streak" ? `${n.n} own tool calls in a row` : `Context is at ${n.n} tokens`}: delegate the next block (cloz-spawn; explore if read-only)${n.reason === "context" ? ", or run /corte if the topic is closed" : ""}.`)
-		.join("\n");
+	`${notices.map((n) => (n.reason === "streak" ? `${n.n} own tool calls in a row` : `Context is at ${n.n} tokens`)).join("; ")}. ` +
+	"Not an order to hand over the current task: if it is nearly done or needs what you already read, finish it yourself. " +
+	`Delegate only a separate block not started yet (cloz-spawn; explore if read-only)${notices.some((n) => n.reason === "context") ? "; /corte if the topic is closed" : ""}.`;

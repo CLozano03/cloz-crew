@@ -80,6 +80,52 @@ Routing by `STATUS` in the worker report:
 
 `cloz-await` also prints `<id>: agent gone, no report`, `<id>: BLOCKED (...)` or `<id>: timeout` (default 900 s, `CLOZ_TIMEOUT`).
 
+### What happens to a report (`cloz-finish`)
+
+`cloz-finish` runs each report through one LangGraph graph per repo + feature + ticket, saved in `$CLOZ_DIR/langgraph.db` (`scripts/lib/graph/flow.mts`; installed by `bootstrap.sh`). The graph waits for a report, gates it, then merges it, keeps it for review or judges a review, and publishes the result. It ends when the ticket's work is merged or discarded. Drawn by `cloz-finish --draw` (`tests/finish-graph-only.test.sh` fails if this copy goes stale):
+
+```mermaid
+%%{init: {'flowchart': {'curve': 'linear'}}}%%
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	wait_report(wait_report)
+	check_report(check_report)
+	merge_direct(merge_direct)
+	keep_work(keep_work)
+	judge_review(judge_review)
+	merge_approved(merge_approved)
+	publish(publish)
+	launch_review(launch_review)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> wait_report;
+	keep_work --> publish;
+	launch_review --> wait_report;
+	merge_approved --> publish;
+	merge_direct --> keep_work;
+	wait_report --> check_report;
+	check_report -.-> wait_report;
+	check_report -.-> judge_review;
+	check_report -.-> merge_direct;
+	check_report -.-> keep_work;
+	judge_review -.-> merge_approved;
+	judge_review -.-> publish;
+	publish -.-> launch_review;
+	publish -.-> wait_report;
+	publish -.-> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2;
+	classDef first fill-opacity:0;
+	classDef last fill:#bfb6fc;
+```
+
+**Recovering a ticket.**
+- A `cloz-finish` that was killed: nothing to do, the orchestrator runs `cloz-finish --orphans` on start and every 5 min. By hand: `cloz-finish <id>` (judged anew, nothing half done is resumed) or `cloz-finish --orphans`.
+- A "Ticket <id> cannot go on" decision: the saved thread does not fit the graph. Nothing is merged. `restore`: undo the graph change, run `cloz-finish <id>`. `hand`: merge it yourself (`cloz-wt merge <id>`, `cloz-wt drop <id>`). `drop`: `cloz-wt drop <id> --force` and launch it again.
+- `OLD ENGINE WORK: <id>` (printed once per state dir, after the change of engine): that work was in review before the graph. Its next report is handled as usual; an `accept` answered earlier is not carried out, so merge by hand (`cloz-wt merge <id>`) or answer again.
+
+**Changing the graph.** Saved threads keep step and state names, listed in `scripts/lib/graph/contract.json`. Add a name there when you add a step or field; never rename or remove one (a paused ticket could not go on). Decisions go in `finish.mts` steps, routing in `flow.mts`; a step may run again after a kill, so whatever it sends goes through `emit.sh`, `jira.sh` or `cloz-decide`, which do not repeat it. Then run `tests/finish-graph-change.test.sh` and paste the new drawing here.
+
+**Going back to the old engine** (if the graph fails in real use): in `~/cloz-crew`, `git revert d0bf96234475` (the commit that made the graph the only engine; revert later commits on the same files first), then delete `$CLOZ_DIR/engine-graph`. Both engines use the same state files, so work in flight stays; the old one ignores `langgraph.db`.
+
 ### Task-ids and herdr agent names
 
 `<task-id>` can be the full ticket basename, e.g. `01-adapter-multi-app`. herdr only accepts agent names `[a-z][a-z0-9_-]{0,31}`, so `cloz-spawn` derives one (`scripts/lib/names.sh`, `agent_name`): lowercase, other characters become `-`, prefix `t` when it does not start with a letter, and names over 32 chars are cut to 27 plus `-` and 4 checksum digits. An already valid name is unchanged (`t01` stays `t01`). Only herdr sees the derived name; inbox, panes, status, decisions and Jira keep the task-id. `cloz-send` and `cloz-decide` accept either (they map ids to names the same way); `$CLOZ_DIR/agents/<id>` records the name used. In herdr itself (`herdr agent read ...`) use the derived name. A worker is declared dead (`cloz-finish --dead`, `cloz-status` DEAD) only if herdr does not know its derived name AND its `panes/<id>` record is older than `CLOZ_DEAD_GRACE` seconds (default 90): spawn writes the record before the agent exists. After updating cloz-crew, restart the orchestrator clozpi so its `crew-inbox` extension is reloaded (the scripts are always current).
@@ -112,7 +158,7 @@ Since the brief gate it also requires `.scratch/<feature>/spec.md` (exit 6 witho
 Why: Matt's human-only skills (the originals of `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`) carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
 
 1. `skills/cloz-plan` has no such flag. It tells the model to read the step skills by path; `skills/cloz-*` hold trimmed copies of the human-only ones.
-2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
+2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line (every number on it is a ticket in the same folder, with no cycles) and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
 
 `cloz-ticket-check <file|dir>...` is the same check on its own (exit 0 or 6); run it right after `cloz-tickets`. One deliberate exception: `CLOZ_ANY_TICKET=1` skips the check and prints a warning. `--force` does NOT skip it (it only skips budget and quota). Test: `tests/ticket-check.test.sh`.
 
@@ -192,7 +238,7 @@ A model outside the pair (your `/model` choice) is left alone, and a running tur
 
 ### Notice to delegate
 
-The pi orchestrator gets a short notice asking it to delegate the next block (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
+The pi orchestrator gets a short notice asking it to delegate a separate block it has not started, and to finish the current task itself if it is nearly done or needs what it already read (`pi/extensions/delegate-notice.ts`). It never blocks and never starts a turn; workers and ordinary sessions never see it.
 
 - 20 own tool calls in a row (read, search, run, edit; cloz commands and question forms do not count). Restarts when a worker is spawned or queued (`--queue`, `--help` and a drain that launches nothing do not count), or you write. `DELEGATE_AFTER` / `CLOZ_DELEGATE_AFTER`.
 - Context at 80000 tokens or more, once until it falls below again. Unknown size never triggers it. `DELEGATE_CONTEXT` / `CLOZ_DELEGATE_CONTEXT`.

@@ -58,6 +58,7 @@ Con 10 tickets y 2 repeticiones solo se ven saltos de unos 30 puntos o diferenci
 | H3 | Sin skills ni `AGENTS.md`, con un modelo mejor, gana | `BENCH_CONF` y `BENCH_MODEL` | Cuesta 20 % más por ticket resuelto sin subir el éxito |
 | H4 | La revisión actual caza los «hecho» falsos | `bench/review.sh base`: revisa los cambios guardados y compara con los tests ocultos | Si caza casi todos, H5 sobra |
 | H5 | Un agente que no ve el código escribe un test por criterio y cloz los ejecuta antes de aceptar un DONE | Sobre los mismos cambios guardados | Caza menos que la revisión, o rechaza trabajo bueno |
+| H6 | Pedir una prueba por criterio baja los «hecho» falsos | Rama `exp/criterios` como `BENCH_CONF`; luego `bench/review.sh criterios` y `bench/review.sh compare base criterios` | Escrito antes de lanzar: la revisión rechaza 5 o más de cada 18 (base: 6 de 18), o el coste sube más de un 30 % |
 
 Pendiente para el banco: apartar tickets de reserva (solo hay 10), y negarse a mezclar configuraciones bajo un mismo nombre.
 
@@ -74,6 +75,13 @@ Pendiente para el banco: apartar tickets de reserva (solo hay 10), y negarse a m
 - **La revisión tampoco es estable:** en `a5e9fcd`, `ae85cc2` y `e6c2da7` rechazó una pasada y aprobó la otra. Son trabajos distintos, así que no prueba por sí solo que sea azar.
 - **Un `/reload` de la sesión mata la tanda.** Lanzarla con `surviveReload`; al relanzar, continúa donde quedó.
 - **H1, sin `AGENTS.md`: descartada.** 5 de 20 frente a 6 de 20 (p=0,92) y coste x1,02 (p=0,70). No ahorra el 10 % que pedíamos. No demuestra que `AGENTS.md` ayude ni que dé igual: solo que quitarlo no compensa. Dos intentos llegaron al límite de 20 minutos.
+- **H6, una prueba por criterio: no pasa su regla.** La revisión rechaza 4 de 14 DONE (5,1 de cada 18; la regla la descartaba con 5 o más; base: 6 de 18). Coste x1,08. Tests ocultos iguales: 6 de 20 en ambos.
+  - Las líneas `CRITERIA:` traen tests con nombre, y dicen cuándo no hay test. En `f446a68` las dos pasadas cubren ya `pi/extensions/`, pero fallan otro test («a review launched by hand is not reviewed»).
+  - Visto después, sin demostrar: en los tres tickets que piden comprobar `4612959` (commit que el banco oculta), el worker dice BLOCKED 6 de 6 veces; en `base`, 2 de 6. Probarlo pide una regla escrita antes.
+  - Fallo del banco: esos tres tickets (`183196d`, `ae85cc2`, `4b1ae86`) siguen pidiendo un commit que no pueden ver.
+- **Banco corregido y nueva base (`base2`): 10 de 20.** No se compara con `base` ni `criterios`: los tickets han cambiado. `bench/run.sh` quita la petición sobre `4612959` y `bench/extra/<commit>.md` añade lo que el test oculto exigía sin que el ticket lo dijera. Coste: 5,43 $ de intentos y 2,86 $ de revisiones.
+  - Siguen fallando siempre 3 tickets (antes 6): `474391b`, `a5e9fcd` y `f446a68`. Tras la tanda se añadió una línea a los dos últimos: hay que repetir sus 4 intentos antes de comparar nada con `base2`.
+  - La revisión rechaza 4 de los 10 DONE que fallan los tests y 2 de los 10 que los pasan (`1700766.1`, `183196d.1`). Esos 2 informes describen fallos probados con un script, que los tests ocultos no cubren (leídos, no reproducidos). Pasar los tests tampoco garantiza que el trabajo esté bien.
 
 ## Apuestas locas
 

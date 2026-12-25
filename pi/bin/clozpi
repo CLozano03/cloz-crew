@@ -40,5 +40,7 @@ if [ "$all" != 1 ]; then
   for n in ponytail ponytail-audit ponytail-review; do flags+=(--skill "$pony/$n"); done
   args=("${flags[@]}" "${args[@]}")
 fi
+# Claude Code style transcript, only for sessions you open: workers run plain pi (--print-env). Third-party code, so pinned.
+args=(-e npm:pi-claude-code-ui@1.0.118 "${args[@]}")
 if [ -x "$runtime" ]; then exec "$runtime" "${args[@]}"; fi
 echo "clozpi: runtime missing ($runtime); run install.sh" >&2; exit 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The graph engine: its contract and what a paused ticket does when the graph changes under it. Run: tests/finish-graph-change.test.sh
+# cloz-finish: its contract and what a paused ticket does when the graph changes under it. Run: tests/finish-graph-change.test.sh
 . "$(dirname "$0")/finish-graph.setup.sh"
 # the graph's names against contract.json
 ok "contract: no step or state field disappeared, was renamed or is missing from it" 'node --preserve-symlinks --input-type=module -e "
@@ -34,7 +34,7 @@ done
 for k in renamed removed question; do
   ok "graph restored ($k): the recommended option works" '[ "$(cat "$T/$k/restored.rc")" = 0 ] && grep -q "^IN REVIEW: 01-w" "$T/$k/restored" && grep -q "restore:" "$T/$k"/home/decisions/*.md'
 done
-ok "thread with no step left: restoring cannot help, so it is not offered" '[ "$(cat "$T/ended/restored.rc")" = 1 ] && ! grep -q "restore:" "$T"/ended/home/decisions/*.md && grep -q "old:" "$T"/ended/home/decisions/*.md'
+ok "thread with no step left: restoring cannot help, so it is not offered" '[ "$(cat "$T/ended/restored.rc")" = 1 ] && ! grep -q "restore:" "$T"/ended/home/decisions/*.md && grep -q "hand:" "$T"/ended/home/decisions/*.md'
 # $1 = fixture dir: a copy of the scripts whose graph lost wait_report; the ticket was paused with the good one
 broken() {
   mkdir "$1/copy"; cp -r "$R/rules" "$R/profiles" "$1/copy/"; (cd "$R" && tar c --exclude=node_modules scripts) | tar x -C "$1/copy"

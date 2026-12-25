@@ -89,4 +89,22 @@ p=$("$S/wt.sh" new f w1b 2>/dev/null); cp .scratch/f/issues/w1.md .scratch/f/iss
 printf '#!/bin/sh\ncat "$4" > %s\n' "$T/brief" > "$T/brief-spawn"; chmod +x "$T/brief-spawn"
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/w1b.md"; CLOZ_SPAWN_CMD=$T/brief-spawn "$S/finish.sh" w1b >/dev/null 2>&1
 ok "review brief carries the scope note, once" '[ "$(grep -c "^note: outside Scope of w1b.md: stray.txt" "$T/brief")" = 1 ]'
+# --- waived/<id> (written by spawn from the ticket's "**Review:** no (reason)"): DONE goes through without a review (never for a fix or work already briefed)
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; git commit -qm init --allow-empty
+I=.scratch/nr/issues; mkdir -p "$I" "$CLOZ_DIR/briefs" "$CLOZ_DIR/fixof" "$CLOZ_DIR/waived"
+tk() { printf '# %s\n\n%s\n' "$1" "$2" > "$I/$1.md"; }
+done_() { : > "$SPAWNS"; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/$1.md"; out=$("$S/finish.sh" "$1" 2>&1); }
+waive() { : > "$CLOZ_DIR/waived/$1"; }
+waive 01-n; done_ 01-n
+ok "waived at launch: DONE launches no review" '[ ! -s "$SPAWNS" ]'
+waive 02; done_ 02
+ok "short id waived at launch launches none" '[ ! -s "$SPAWNS" ]'
+tk 03-n '**Review:** no (x)'; done_ 03-n
+ok "a waiver added to the ticket after launch is reviewed" '[ -s "$SPAWNS" ]'
+waive 04-n; echo 'Commit: x' > "$CLOZ_DIR/briefs/04-n-review.md"; done_ 04-n
+ok "work already briefed for review is reviewed again" '[ -s "$SPAWNS" ]'
+waive 05-n; echo 01-n > "$CLOZ_DIR/fixof/05-n"; done_ 05-n
+ok "a fix of a failed review is reviewed" '[ -s "$SPAWNS" ]'
+waive 06-n; p=$("$S/wt.sh" new nr 06-n); echo w > "$p/w.txt"; done_ 06-n
+ok "Review: no in a worktree is merged on DONE" '[ ! -s "$SPAWNS" ] && git cat-file -e feat/nr:w.txt && [ ! -f "$CLOZ_DIR/wt/06-n.env" ]'
 exit $fail

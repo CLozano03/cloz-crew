@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The graph engine: only approved work is merged, and same-name tickets (graph-engine/04, 05). Run: tests/finish-graph-merge.test.sh
+# cloz-finish: only approved work is merged, and same-name tickets (graph-engine/04, 05). Run: tests/finish-graph-merge.test.sh
 . "$(dirname "$0")/finish-graph.setup.sh"
 # graph-engine/05: ticket 01-w in two repos at once (one CLOZ_HOME), each with features a then b, through review to merge.
 # Two features of one repo never have 01-w live together: its state is keyed by the bare id.
 same() ( # $1 = repo
   R=$PWD; report() { printf 'STATUS: %s\nCHECKS: x\n' "$2" > "$CLOZ_DIR/inbox/$1.md"; }
-  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true CLOZ_TEST_ENGINE=graph
+  unset CLOZ_DIR CLOZ_ORCH_DIR; export CLOZ_HOME=$T/names CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$T/noherdr:$PATH"
   git init -qb develop "$T/$1" && cd "$T/$1" && git commit -qm i --allow-empty || exit 1
   . "$R/scripts/lib.sh"; mkdir -p "$CLOZ_DIR"/{meta,tickets}
@@ -28,7 +28,7 @@ same r1 > "$T/r1.out" 2>&1 & p1=$!; same r2 > "$T/r2.out" 2>&1 & p2=$!
 ok "same ticket name in two repos at once and two features: each merged into its own, one thread each" 'wait $p1; a=$?; wait $p2 && [ $a = 0 ] || { cat "$T"/r?.out; false; }'
 # a copy of the scripts with nothing installed
 cp -r scripts rules profiles "$T/"; rm -rf "$T/scripts/lib/graph/node_modules"; git init -q "$T/repo"
-o=$(cd "$T/repo" && export CLOZ_HOME=$T/home && . "$T/scripts/lib.sh" && echo 'STATUS: FAIL' > "$CLOZ_DIR/inbox/a.md" && CLOZ_TEST_ENGINE=graph "$T/scripts/finish.sh" a 2>&1)
+o=$(cd "$T/repo" && export CLOZ_HOME=$T/home && . "$T/scripts/lib.sh" && echo 'STATUS: FAIL' > "$CLOZ_DIR/inbox/a.md" && "$T/scripts/finish.sh" a 2>&1)
 ok "LangGraph missing: says how to install it" 'grep -q "LangGraph is not installed.*npm ci --ignore-scripts" <<<"$o"'
 # Kill the finish that merges before its operation $2, the worker then reports FAIL: a kill that left it unmerged must keep it so.
 # $1 = tidy (merges at once) | implement (merges when its review approves). Returns 0 when finish was not killed any more.

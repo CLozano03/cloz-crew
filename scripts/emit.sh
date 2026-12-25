@@ -5,7 +5,7 @@
 # so a line stays under PIPE_BUF and `>>` appends are atomic between concurrent scripts.
 f="${CLOZ_EVENTS:-${CLOZ_HOME:-$HOME/.local/state/cloz}/events.jsonl}"
 type=${1:-}; [ -n "$type" ] || exit 0; shift
-# CLOZ_ONCE (the graph engine, per report version): a send already noted under that key is not repeated. A kill between the send
+# CLOZ_ONCE (set by cloz-finish, per report version): a send already noted under that key is not repeated. A kill between the send
 # and the note still repeats it (measured in tests/finish-graph-sends.test.sh).
 once=${CLOZ_ONCE:+$CLOZ_ONCE.$(printf '%s\0' emit "$type" "$@" | cksum | tr ' ' -)}
 [ -n "$once" ] && [ -e "$once" ] && exit 0

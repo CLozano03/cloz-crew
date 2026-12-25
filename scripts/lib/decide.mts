@@ -207,7 +207,7 @@ function create(argv: string[]): string {
 	else throw new Exit("type must be decision|approval|info", 2);
 	const worker = a.worker || from;
 	const opened = (id: string) => spawnSync(join(scripts, "emit.sh"), ["decision.opened", `id=${id}`, `worker=${worker}`, `title=${title}`, `urgency=${urgency}`, `kind=${type}`], { stdio: "inherit" });
-	// Graph engine (CLOZ_ONCE names the state dir and report version; decisions/ is shared by every repo): a step run again after a kill finds its question, open or answered.
+	// CLOZ_ONCE (set by cloz-finish, names the state dir and report version; decisions/ is shared by every repo): a step run again after a kill finds its question, open or answered.
 	const once = process.env.CLOZ_ONCE ? headerValue(`${process.env.CLOZ_ONCE} ${from} ${title}`) : "";
 	const asked = once && [...markdownFiles(D), ...markdownFiles(DONE)].find((f) => header(read(f)).includes(`once: ${once}`));
 	if (asked) { opened(idOf(asked)); return idOf(asked); }

@@ -28,6 +28,7 @@ clozpi
 | Vim modal prompt (NORMAL / INSERT / VISUAL, text objects, search, dot repeat) | npm package [`@jadelclemens/pi-vim`](https://www.npmjs.com/package/@jadelclemens/pi-vim), installed by `install.sh` (not in this repo) |
 | Topbar pinned to row 0: `~path branch ±N`, model and thinking level, context gauge, cost, usage gauge | `extensions/footer.ts`, `lib/header-row.ts`, `lib/pinned-header.ts` |
 | `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel. Shows the last reading at once; `r` refreshes live (same endpoint and cache as `cloz-budget`), and it refreshes by itself on open if the reading is over 5 min old | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
+| `Alt+G`: full-screen, read-only changes of every worktree of the repo (uncommitted, untracked and commits over the base), files left and diff right. `j`/`k` file, `Ctrl+J`/`Ctrl+K` scroll, `o` opens in `$VISUAL`/`$EDITOR`, `Esc` closes | `extensions/changes.ts`, `lib/changes.ts`, `lib/changes-panel.ts` |
 | Asks before destructive commands (a window with what is deleted, the command and the reason; `No` by default) and writes to sensitive paths | `extensions/guard.ts`, `lib/confirm-delete.ts`, `lib/frame.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
 | `rm` of temporary or regenerable targets is not confirmed; override with `CLOZ_RM_SAFE` ([rules](../docs/GUIDE.md#9-prompts-and-guards)) | `lib/safe-rm.ts` |
 | Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`). A question typed into a form gets a reminder to answer it before any new form, and is not an approval (`extensions/guard.ts`, `lib/typed-question.ts`). The form takes about half the terminal (12 rows at least) and its options scroll inside; the working loader is hidden meanwhile, so on 80x20 the last 2 lines above the form stay visible and PageUp reads the rest (`extensions/form-height.ts`) |
@@ -40,7 +41,7 @@ clozpi
 | `cloz-*` messages show as a status band plus one line; `Ctrl+O` shows the full text (the model always gets it all) | `extensions/report-card.ts`, `lib/report-card.ts` |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
 
-Keys we changed: `Ctrl+P` / `Ctrl+N` browse prompt history, `Alt+U` opens usage. Everything else is in `config/keybindings.json`.
+Keys we changed: `Ctrl+P` / `Ctrl+N` browse prompt history, `Alt+U` opens usage, `Alt+G` opens the changes viewer. Everything else is in `config/keybindings.json`.
 
 ## Layout
 

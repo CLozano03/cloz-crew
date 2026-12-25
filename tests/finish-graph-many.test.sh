@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The graph engine: several tickets of one feature at once, one state database (graph-engine/08). Run: tests/finish-graph-many.test.sh
+# cloz-finish: several tickets of one feature at once, one state database (graph-engine/08). Run: tests/finish-graph-many.test.sh
 . "$(dirname "$0")/finish-graph.setup.sh"
 IDS="01-w 02-w 03-w 04-w"
 # four tickets of feature b, their work done and reported. $1 = profile, $2 = tickets that write the same file differently
@@ -66,6 +66,11 @@ hung() ( # a hook that never returns, and a lock somebody else never gives back
   wtm 03-w 8>&-; [ $? = 1 ] && grep -q 'still locked' "$W/out" && [ $SECONDS -lt 30 ]
 )
 ok "a hung git hook or a held lock fails loudly instead of hanging" hung
+# graph-engine/11: the other bounded git steps of a merge say what hung. $1 = hook, $2 = wt.sh command
+slow() ( W=$T/slow-$1; many implement; printf '#!/bin/sh\nsleep 60\n' > .git/hooks/$1; chmod +x .git/hooks/$1; export CLOZ_MERGE_TIMEOUT=1; SECONDS=0
+  wtm 01-w; [ $? = 1 ] && grep -q "$2 .*did not finish" "$W/out" && [ $SECONDS -lt 30 ] )
+ok "a hung worktree add says so" 'slow post-checkout "worktree add"'
+ok "a hung commit of unsaved work says so" 'slow pre-commit "unsaved work"'
 
 # graph-engine/18: the check and the merge are one turn, which drop takes too. $1 = tidy | implement.
 # The turn is taken here, and 01-w is dropped while its merge waits for it.
@@ -75,7 +80,9 @@ dropped() (
   exec 8>>"$CLOZ_DIR/locks/_feat-b" || exit 1; flock 8
   fin $id 8>&- & p=$!; sleep 3; kill -0 $p && ! merged || exit 1
   CLOZ_TURN=b "$R/scripts/wt.sh" drop 01-w --force >>"$W/out.drop" 2>&1 || exit 1
-  exec 8>&-; wait $p; ! merged && [ ! -e "$CLOZ_DIR/review/01-w" ]
+  exec 8>&-; wait $p; ! merged && [ ! -e "$CLOZ_DIR/review/01-w" ] || exit 1
+  # and it says so: a tidy DONE is not reported as merged
+  [ "$1" != tidy ] || { grep -q '^NOT MERGED: 01-w was dropped' "$W/out.01-w" && grep -q '^STATUS: BLOCKED' "$W/out.01-w"; }
 )
 for k in tidy implement; do ok "$k: dropped while its merge waits for the turn: not merged" "mkdir -p $T/dropped-$k/home/state/locks && dropped $k"; done
 waits() ( # a drop does not cut into a merge: it takes its own turn

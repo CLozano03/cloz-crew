@@ -1,6 +1,6 @@
 // The life of a ticket's reports as one LangGraph graph per repo + feature + ticket (`cloz-finish --draw` shows it).
 // The orchestrator launches the worker; the graph starts by waiting for its report. The work of each node is a step of
-// ../finish.mts, shared with the old engine. After a kill nothing saved is run: see handle().
+// ../finish.mts. After a kill nothing saved is run: see handle().
 import { Annotation, Command, END, START, StateGraph, interrupt } from "@langchain/langgraph";
 import contract from "./contract.json" with { type: "json" };
 import { openSaver } from "./saver.mts";

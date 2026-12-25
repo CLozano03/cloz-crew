@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The graph engine: events, Jira sends and usage rows are not repeated (graph-engine/06). Run: tests/finish-graph-sends.test.sh
+# cloz-finish: events, Jira sends and usage rows are not repeated (graph-engine/06). Run: tests/finish-graph-sends.test.sh
 . "$(dirname "$0")/finish-graph.setup.sh"
 # graph-engine/06: events, Jira and usage rows. One finish is killed and run again; every send must end up there once.
 # $1 = direct | approved | rejected | dead: leaves the ticket one finish short of its end, that finish's arguments in $last

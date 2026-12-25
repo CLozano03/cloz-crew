@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The graph engine: recovery by `finish.sh --orphans` and --dead (graph-engine/07, 14). Run: tests/finish-graph-orphans.test.sh
+# cloz-finish: recovery by `finish.sh --orphans` and --dead (graph-engine/07, 14). Run: tests/finish-graph-orphans.test.sh
 . "$(dirname "$0")/finish-graph.setup.sh"
 # graph-engine/07: the orchestrator's periodic recovery is `finish.sh --orphans`. Self-contained, with its own fixture.
 # $1 = dir, $2 = profile: ticket 01-w of feature f, done in its worktree, report not handled yet. Leaves the shell in the repo.
 rfix() {
-  W=$1 R=$PWD; export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state CLOZ_JEVOS_CMD=/bin/true CLOZ_TEST_ENGINE=graph
+  W=$1 R=$PWD; export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state CLOZ_JEVOS_CMD=/bin/true
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$W/bin:$PATH" CLOZ_SPAWN_CMD=$W/bin/spawn
   unset HERDR_PANE_ID; mkdir -p "$W/bin" "$CLOZ_DIR"/{inbox,meta,orchs,panes} "$W/repo/.scratch/f/issues"
   printf '#!/bin/sh\nexit 1\n' > "$W/bin/herdr"; printf '#!/bin/sh\necho "$3" >> "%s/spawns"\necho p > "$CLOZ_DIR/panes/$3"\nmkdir -p "$CLOZ_DIR/orchs"; : > "$CLOZ_DIR/orchs/$3"\n' "$W" > "$W/bin/spawn"; chmod +x "$W"/bin/*
@@ -78,19 +78,20 @@ died() (
   exit 1
 )
 ok "a kill while a dead worker is handled does not lose the notice" 'every died && ! cat "$T/silent" 2>/dev/null'
-# the orchestrator's session asks for it on start, with nothing in review (and not with the old engine)
+# the orchestrator's session asks for it on start, with nothing in review, and does not cut it before wt.sh's own limits
 cat > "$T/session.mjs" <<'EOF'
 const { default: crewInbox } = await import(process.argv[2]);
 const on = {}, calls = [];
 crewInbox({ events: { on: () => () => {}, emit() {} }, registerCommand() {}, on: (e, f) => (on[e] = f), sendMessage() {},
-  exec: async (_, args) => (calls.push(args.join(" ")), { code: 0, stdout: args[1].includes("lib.sh") ? process.argv[3] : "" }) });
+  exec: async (_, args, o) => (calls.push(`${args.join(" ")} ${o?.timeout}`), { code: 0, stdout: args[1].includes("lib.sh") ? process.argv[3] : "" }) });
 await on.session_start({}, { cwd: ".", ui: {} });
 await new Promise((r) => setTimeout(r, 5000)); // one tick
-console.log(calls.some((c) => c.endsWith("finish.sh --orphans")));
+console.log(calls.map((c) => /finish\.sh --orphans (\d+)$/.exec(c)?.[1]).find(Boolean));
 process.exit();
 EOF
-session() { HERDR_ENV=1 CLOZ_WORKER= CLOZ_TEST_ENGINE=$1 node "$T/session.mjs" "$PWD/pi/extensions/crew-inbox.ts" "$T/empty"; }
-ok "a session recovers on start with the graph engine, not with the old one" '[ "$(session graph)" = true ] && [ "$(session "")" = false ]'
+session() { HERDR_ENV=1 CLOZ_WORKER= node "$T/session.mjs" "$PWD/pi/extensions/crew-inbox.ts" "$T/empty"; }
+# a turn wait (600 s) and two git steps (300 s each)
+ok "a session recovers on start, with a time limit above wt.sh's" '[ "$(session)" -ge 1200000 ]'
 # graph-engine/14 review: --orphans commits nothing. A stopped fix of 01-w with unsaved work, nothing merged:
 (rfix "$T/dirty" implement; mkdir -p "$CLOZ_DIR/fixof"; echo 01-w > "$CLOZ_DIR/fixof/02-fix-w"; mkdir -p "$CLOZ_DIR/done"; mv "$CLOZ_DIR/inbox/01-w.md" "$CLOZ_DIR/done/01-w"; : > "$CLOZ_DIR/done/02-fix-w"
  p=$("$R/scripts/wt.sh" new f 02-fix-w | tail -1); echo half > "$p/half.txt"; head=$(git -C "$p" rev-parse HEAD); w=$(git -C "$wpath" rev-parse HEAD)

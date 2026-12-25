@@ -7,8 +7,8 @@
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
  *   - every 5 min while workers run: heartbeat.sh (ping silent workers, then one decision)
  *   - a non-empty cloz queue: `queue.sh drain --auto` after a worker ends and every 5 min (this project only; one line pushed)
- *   - every 5 min while work is in review: `finish.sh --orphans` (a review nobody runs is launched again). With the graph engine,
- *     also on start and every 5 min with nothing in review: it ends what a killed finish left half done
+ *   - on start and every 5 min: `finish.sh --orphans` (a review nobody runs is launched again, and what a killed finish
+ *     left half done is ended)
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
@@ -198,8 +198,9 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			return at > 0 && tokens != null && tokens >= at ? `\nContext is at ${tokens} tokens: suggest /corte to the human.` : "";
 		};
 		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd,
-			// graph engine: --orphans merges every pending report in one call
-			timeout: args[0] === "--orphans" && process.env.CLOZ_TEST_ENGINE === "graph" ? 600_000 : 120_000 });
+			// above wt.sh's own limits, so it is not cut here first: it waits 2 x CLOZ_MERGE_TIMEOUT for the merge turn and gives each
+			// git step one more; --orphans handles every pending report in one call
+			timeout: 6 * 1000 * (Number(process.env.CLOZ_MERGE_TIMEOUT) || 300) });
 
 		const scan = async () => {
 			const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
@@ -246,8 +247,8 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					.finally(() => (draining = undefined));
 			}
 			if (tick++ % LIVENESS_EVERY !== 0) return;
-			// graph engine: a killed finish can leave a report or a worktree with nothing in review
-			if (Date.now() - lastOrphans >= BEAT_EVERY_MS && (process.env.CLOZ_TEST_ENGINE === "graph" || ls(join(dir, "review")).length > 0)) {
+			// a killed finish can leave a report or a worktree with nothing in review
+			if (Date.now() - lastOrphans >= BEAT_EVERY_MS) {
 				lastOrphans = Date.now();
 				const o = await finish("--orphans"); // work in review that no reviewer will ever close
 				if (o.stdout.trim()) await push("cloz-heartbeat", o.stdout.trim());

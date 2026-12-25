@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 skip=()
 [ -x dashboard/.venv/bin/python ] || skip+=("dashboard (no dashboard/.venv)")
-[ -d scripts/lib/graph/node_modules ] || for f in tests/finish-graph*.test.sh; do
-  skip+=("$(basename "$f" .test.sh) (LangGraph not installed; bootstrap.sh installs it)"); done
+# cloz-finish does not run without LangGraph
+[ -d scripts/lib/graph/node_modules ] || { echo "LangGraph is not installed; run: npm ci --ignore-scripts --omit=dev --prefix scripts/lib/graph"; exit 1; }
 if [ "${1:-}" != --all ]; then
   # no base to compare with: run it
   if base=$(git merge-base HEAD "${CLOZ_TEST_BASE:-develop}" 2>/dev/null); then

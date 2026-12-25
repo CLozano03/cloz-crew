@@ -8,7 +8,7 @@ ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 R=$PWD
 # one repo with ticket 01-w in two features, its work done in feature b: $1 = profile. Leaves the shell in the repo.
 fixture() {
-  export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true CLOZ_TEST_ENGINE=graph
+  export HOME=$W CLOZ_HOME=$W/home CLOZ_DIR=$W/home/state CLOZ_ORCH_DIR=$W/home/state CLOZ_JEVOS_CMD=/bin/true CLOZ_SPAWN_CMD=/bin/true
   export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t PATH="$W/bin:$PATH"
   mkdir -p "$W/bin" "$CLOZ_DIR"/{inbox,meta} "$W"/repo/.scratch/{a,b}/issues; printf '#!/bin/sh\nexit 1\n' > "$W/bin/herdr"; chmod +x "$W/bin/herdr"
   cd "$W/repo" && git init -qb develop && echo a > a && git add a && git commit -qm i || exit 1

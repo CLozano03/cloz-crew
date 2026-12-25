@@ -44,10 +44,10 @@ function put(path: string, text: string): void {
 const statusOf = (r: { status: number | null; signal: NodeJS.Signals | null; error?: Error }) =>
 	r.status ?? (r.signal ? 128 + constants.signals[r.signal] : 127);
 
-/** graph engine: the merge turn of a feature (wt.sh turn()), held from the last check to the end of the merge. */
+/** The merge turn of a feature (wt.sh turn()), held from the last check to the end of the merge. */
 let inTurn: { fd: number; feature: string; after: string[][] } | undefined;
 function turn<T>(id: string, work: () => T): T {
-	if (process.env.CLOZ_TEST_ENGINE !== "graph" || !wtEnv(id)) return work();
+	if (!wtEnv(id)) return work();
 	const { feature } = worktree(id), wait = 2 * Number(process.env.CLOZ_MERGE_TIMEOUT || 300);
 	mkdirSync(at("locks"), { recursive: true });
 	let fd: number;
@@ -81,14 +81,14 @@ function jira(...args: string[]): void { // jira.sh is a no-op unless configured
 	if (process.env.CLOZ_JIRA_PROJECT || existsSync(`${home}/.config/cloz/jira.conf`)) quiet(script("jira.sh"), args);
 }
 
-/** The graph engine may run a step again after a kill: emit.sh and jira.sh note what they sent under this key and skip it. */
+/** A step may run again after a kill: emit.sh and jira.sh note what they sent under this key and skip it. */
 function sendOnce(key: string): void {
 	mkdirSync(at("sent"), { recursive: true });
 	process.env.CLOZ_ONCE = at("sent", key);
 }
 /** The same for a step the queue runs again, dated by the file it is about. */
 const onceFor = (key: string, about: string) => {
-	if (process.env.CLOZ_TEST_ENGINE === "graph" && isFile(about)) sendOnce(`${key}${mtime(about)}`);
+	if (isFile(about)) sendOnce(`${key}${mtime(about)}`);
 };
 /** A launched worker must not inherit that key: what it sends is its own. */
 const noOnce = { CLOZ_ONCE: "" };
@@ -160,11 +160,11 @@ const mtime = (path: string) => String(Math.floor(statSync(path).mtimeMs / 1000)
 
 /** A report written and not handled yet: nobody has judged what it says. */
 const pending = (id: string) => isFile(at("inbox", `${id}.md`)) && cat(at("done", id)) !== mtime(at("inbox", `${id}.md`));
-/** Graph engine: the ticket this fix carries has a report not handled yet that is not a passing DONE. A passing one is no
+/** The ticket this fix carries has a report not handled yet that is not a passing DONE. A passing one is no
  * reason to wait: outdated() sees whether it brought work the fix does not carry. */
 const fixedFailing = (id: string) => {
 	const o = fixed(id);
-	if (process.env.CLOZ_TEST_ENGINE !== "graph" || o === null || !pending(o)) return false;
+	if (o === null || !pending(o)) return false;
 	const v = verdict(cat(at("inbox", `${o}.md`)));
 	return v.st !== "DONE" || v.why !== "";
 };
@@ -333,7 +333,7 @@ function accept(id: string, sha: string, reportVersion: string): void {
 		if (!inReview(id) || !isFile(at("wt", `${id}.env`))) return ""; // already merged or dropped
 		const tip = commit(oroot, id), head = headOf(id);
 		if (acceptable(id, sha, reportVersion, oroot, tip.sha)) return mergeReviewed(id, sha, oroot);
-		if (process.env.CLOZ_TEST_ENGINE === "graph") put(refusal(id, sha, reportVersion), ""); // refused, not killed: never tried again
+		put(refusal(id, sha, reportVersion), ""); // refused, not killed: never tried again
 		if (tip.why) say(`NOT MERGED: cannot read the work of ${id}: ${tip.why}`);
 		else say(`NOT MERGED: ${id} has newer work than the report you answered about (by hand: cloz-wt merge ${id}).`);
 		if (!free(id, sha) || !tip.sha || tip.sha === sha) return "";
@@ -350,10 +350,11 @@ const acceptable = (id: string, sha: string, reportVersion: string, oroot: strin
 	free(id, sha) && tip === sha && version(id) === reportVersion && !fixedFailing(id) && !outdated(id, sha, oroot);
 const refusal = (id: string, sha: string, reportVersion: string) => at("refused", `${id}@${sha}@${reportVersion}`);
 
-/** Graph engine, from --orphans: the human answered accept and finish was killed before merging. Silent unless it still applies;
+/** From --orphans: the human answered accept and finish was killed before merging. Silent unless it still applies;
  * a merge that conflicted is not tried again. */
 function reaccept(id: string): void {
 	if (!inReview(id) || !isFile(at("wt", `${id}.env`)) || record(id)[1] === "conflict") return;
+	if (cat(at("oldwork", id)) === headOf(id)) return; // an answer the old engine got: it may have refused it
 	const done = `${clozHome()}/decisions/done`;
 	let names: string[];
 	try { names = readdirSync(done); } catch { return; }
@@ -366,7 +367,7 @@ function reaccept(id: string): void {
 	}
 }
 
-/** Graph engine, from --orphans: a kill after a merge can leave the worktree behind (of a ticket, a fix, or the ticket it fixes).
+/** From --orphans: a kill after a merge can leave the worktree behind (of a ticket, a fix, or the ticket it fixes).
  * Drops one whose worker reported and whose work is all in the feature branch. */
 function sweepMerged(id: string): void {
 	// a fix still in review is not merged yet (the ticket it fixes keeps its record until here)
@@ -404,12 +405,10 @@ function orphan(id: string): void {
 function dead(id: string): void {
 	if (id.endsWith(".ready")) return remove(at("panes", id)); // old spawn.sh ready signal left in panes/: not a worker
 	if (!workerGone(id, D)) return; // still alive or still starting: say nothing, close nothing (callers may be stale)
-	const graph = process.env.CLOZ_TEST_ENGINE === "graph";
-	if (graph && pane(id)) sendOnce(`${id}@dead${mtime(at("panes", id))}`); // the record dates this death
+	if (pane(id)) sendOnce(`${id}@dead${mtime(at("panes", id))}`); // the record dates this death
 	emit("worker.dead", `id=${id}`);
-	// graph engine: the pane record goes last, so a killed --dead is run again
-	if (!graph) closePane(id);
-	const done = () => { if (graph) closePane(id); };
+	// the pane record goes last, so a killed --dead is run again
+	const done = () => closePane(id);
 	const o = reviewed(id, D, root);
 	if (o !== id && inReview(o)) {
 		mark(o, "dead");
@@ -460,8 +459,8 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 		if (isFile(claim)) {
 			const [first, outcome] = readFileSync(claim, "utf8").split("\n");
 			const [old, fid] = first.split(" ");
-			// graph engine: a kill left the claim open, but the launch is under way (its pane, report or queued entry says so)
-			const launched = !outcome && process.env.CLOZ_TEST_ENGINE === "graph" && (pane(fid) || isFile(at("inbox", `${fid}.md`)) || queuedAs(fid).length > 0);
+			// a kill left the claim open, but the launch is under way (its pane, report or queued entry says so)
+			const launched = !outcome && (pane(fid) || isFile(at("inbox", `${fid}.md`)) || queuedAs(fid).length > 0);
 			if (launched) appendFileSync(claim, "launched\n");
 			else if (!outcome) { note.text = `Automatic fix ${fid} may already be launched (launch interrupted): check it before respawning.`; return false; }
 			if (old !== sum) return false;
@@ -500,8 +499,8 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 	} finally { closeSync(lock); }
 }
 
-// A report is handled in the steps below: report() runs them in a row, the graph engine (graph/flow.mts) as its nodes.
-// What one step hands the next is plain data, so the graph can save it.
+// A report is handled in the steps below, the nodes of the graph (graph/flow.mts). What one step hands the next is plain data,
+// so the graph can save it.
 
 /** The report version still to be handled; "" = already handled. */
 function unhandled(id: string): string {
@@ -563,6 +562,9 @@ function gate(id: string) {
 
 const wtEnv = (id: string) => isFile(at("wt", `${id}.env`));
 
+/** Why a passing DONE was not merged when its worktree went away first: there is nothing to hold. */
+const GONE = "dropped (or merged by hand) while waiting to merge; nothing was merged by this report";
+
 /** A passing DONE of a worker that gets no review: merged now. "" = merged, else why not. */
 function mergeDirect(id: string, oroot: string): string {
 	if (!wtEnv(id)) return "";
@@ -590,7 +592,7 @@ function keep(id: string, { st, why, wants, own, oroot }: { st: string; why: str
 	if (own) {
 		if (st === "DONE" && !why) { if (!wtEnv(id)) remove(reviewFile(id)); }
 		else if (inReview(id)) mark(id, "held");
-		else if (st === "DONE") put(reviewFile(id), `${commit(oroot, id).sha || "-"}\nheld\n`);
+		else if (st === "DONE" && why !== GONE) put(reviewFile(id), `${commit(oroot, id).sha || "-"}\nheld\n`);
 	}
 	return { why, review };
 }
@@ -619,7 +621,7 @@ function judge(id: string, { st, why, orig, oroot }: { st: string; why: string; 
 				put(reviewFile(orig), `${now}\n`);
 				review = orig;
 				say(`NOT MERGED: ${orig} moved after the review started; reviewing ${now}.`);
-			} else if (ok && process.env.CLOZ_TEST_ENGINE === "graph" && (pending(orig) || fixedFailing(orig))) {
+			} else if (ok && (pending(orig) || fixedFailing(orig))) {
 				stale = true; // that report's own finish comes, and says whether there is something to review again
 				say(`NOT MERGED: ${orig} has a report not handled yet (its own, or of the ticket it fixes).`);
 			} else if (ok && outdated(orig, briefed, oroot)) {
@@ -668,26 +670,8 @@ function publish(id: string, ver: string, { st, why, orig, own, stale }: { st: s
 	put(at("done", id), `${ver}\n`);
 }
 
-/** A worker's report: print it, gate it, commit or merge it, ask or launch what follows. */
-function report(id: string): void {
-	const ver = unhandled(id);
-	if (!ver) return;
-	const g = gate(id);
-	let { why } = g, review = "", stale = false;
-	if (!why && g.st === "DONE" && wtEnv(id) && !g.wants) why = mergeDirect(id, g.oroot);
-	({ why, review } = keep(id, { ...g, why }));
-	if (!g.own) {
-		const v = judge(id, { ...g, why });
-		({ stale, review } = v);
-		if (v.sha) review = mergeReviewed(g.orig, v.sha, g.oroot) || review;
-	}
-	publish(id, ver, { ...g, why, stale });
-	// Launched last: a re-review reuses this report's id, so its pane must already be closed.
-	if (review) launchReview(review, g.oroot, review === id ? g.notes : undefined);
-}
-
-/** CLOZ_TEST_ENGINE=graph: the same steps, run by the LangGraph graph of the ticket. */
-async function graphReport(id: string): Promise<void> {
+/** A worker's report, run through the LangGraph graph of its ticket. */
+async function report(id: string): Promise<void> {
 	const { handle } = await import("./graph/flow.mts").catch(missing);
 	const ver = unhandled(id);
 	if (ver) sendOnce(`${id}@${ver}`);
@@ -699,6 +683,7 @@ async function graphReport(id: string): Promise<void> {
 		steps: {
 			unhandled, gate, wtEnv, keep, judge, publish,
 			mergeDirect: (i: string, oroot: string) => turn(i, () => {
+				if (!wtEnv(i)) { say(`NOT MERGED: ${i} was ${GONE}.`); return GONE; }
 				if (unhandled(i) === ver) return mergeDirect(i, oroot);
 				say(`NOT MERGED: ${i} reported again while waiting to merge; that report is handled next.`);
 				return "";
@@ -721,9 +706,9 @@ async function graphReport(id: string): Promise<void> {
 			`${lost.why}. Report not handled, nothing merged: ${at("inbox", `${id}.md`)}`,
 			...(lost.restorable
 				? ["--opt", `restore: put the graph's step back, then run cloz-finish ${id}`,
-					"--opt", `old: run CLOZ_TEST_ENGINE= cloz-finish ${id}`, "--rec", "restore"]
-				: ["--opt", `old: run CLOZ_TEST_ENGINE= cloz-finish ${id}, the same for every later report of ${orig}`,
-					"--opt", `hand: handle ${orig} yourself; nothing is merged`, "--rec", "old"])], D);
+					"--opt", `hand: handle ${orig} yourself; nothing is merged`, "--rec", "restore"]
+				: ["--opt", `hand: check the branch, then cloz-wt merge ${orig} and cloz-wt drop ${orig}`,
+					"--opt", `drop: cloz-wt drop ${orig} --force, then launch it again`, "--rec", "hand"])], D);
 		put(asked, id);
 	}
 	throw new Exit(`cloz: ${orig} cannot go on: ${lost.why}. Report not handled, nothing merged (cloz-decide list).`);
@@ -740,7 +725,7 @@ function threadFor(orig: string, oroot: string): string {
 }
 const threadOf = (oroot: string, feature: string, orig: string) => `${oroot}|${feature}|${orig}`;
 const lostMark = (thread: string) => at("lost", createHash("sha256").update(thread).digest("hex"));
-/** Graph engine, from --orphans: a kill between a merge and the save that records it leaves the thread of a merged ticket open. */
+/** From --orphans: a kill between a merge and the save that records it leaves the thread of a merged ticket open. */
 async function closeLeft(orig: string): Promise<void> {
 	if (!merged(orig) || pane(orig) || pending(orig) || pending(`${orig}-review`)) return;
 	const { closeDone } = await import("./graph/flow.mts").catch(missing);
@@ -757,7 +742,7 @@ async function closeThread(id: string, feature: string): Promise<void> {
 const graphDir = join(import.meta.dirname, "graph");
 function missing(e: NodeJS.ErrnoException): never {
 	if (e.code !== "ERR_MODULE_NOT_FOUND") throw e;
-	throw new Exit(`cloz: LangGraph is not installed (CLOZ_TEST_ENGINE=graph); run: npm ci --ignore-scripts --omit=dev --prefix ${graphDir}`);
+	throw new Exit(`cloz: LangGraph is not installed ; run bootstrap.sh, or: npm ci --ignore-scripts --omit=dev --prefix ${graphDir}`);
 }
 
 /** One finish per task at a time (a worker and its review share review/<id>). The descriptor is close-on-exec, so what stays
@@ -773,7 +758,7 @@ function locked<T>(id: string, work: () => T): T {
 	try {
 		const result = work();
 		if (!(result instanceof Promise)) return result;
-		later = true; // the graph engine: hold it until the work ends
+		later = true; // report(): hold it until the work ends
 		return result.finally(() => closeSync(fd)) as T;
 	} finally { if (!later) closeSync(fd); }
 }
@@ -783,6 +768,20 @@ const arg = (v: string | undefined): string => {
 	return v;
 };
 
+/** Once per state dir, on the first run of this engine there: work the old engine left in review is named, never taken over
+ * in silence. oldwork/<id> holds its commit, so --orphans does not carry out an accept answered before the change. */
+function announceOldWork(): void {
+	const mark = at("engine-graph");
+	if (existsSync(mark)) return;
+	let ids: string[] = [];
+	try { ids = localeSort(readdirSync(at("review")).filter((n) => !n.startsWith("."))); } catch { /* none */ }
+	if (!existsSync(at("langgraph.db"))) for (const id of ids) {
+		put(at("oldwork", id), `${headOf(id)}\n`);
+		say(`OLD ENGINE WORK: ${id} is in review, not merged, from before the graph engine. Check it (cloz-status): the graph handles its next report; an accept answered earlier is not carried out, merge by hand or answer again.`);
+	}
+	put(mark, "");
+}
+
 async function command([cmd, ...argv]: string[]): Promise<void> {
 	if (cmd === "--draw") return say(await (await import("./graph/flow.mts").catch(missing)).draw());
 	try { ({ root, dir: D } = stateDir(true)); } catch (e) { throw new Exit((e as Error).message, 128); }
@@ -790,27 +789,25 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 	const { CLOZ_HOME: h, CLOZ_ORCH_DIR: orch } = process.env;
 	if (h && orch && !orch.startsWith(`${h}/`)) delete process.env.CLOZ_ORCH_DIR;
 	if (process.env.CLOZ_DIR !== undefined) process.env.CLOZ_DIR = D;
+	if (cmd !== "--closed") announceOldWork(); // wt.sh drop reads none of our output
 	switch (cmd) {
 		case "--closed": return closeThread(arg(argv[0]), arg(argv[1])); // no lock: finish may hold it while wt.sh drop runs
 		case "--orphans": { // crew-inbox, every 5 min
 			const list = (dir: string) => { try { return localeSort(readdirSync(at(dir)).filter((n) => !n.startsWith("."))); } catch { return []; } };
-			const graph = process.env.CLOZ_TEST_ENGINE === "graph";
 			const each = async (id: string, work: () => void | Promise<void>) => {
-				const theirs = cat(at("orchs", id)) || (graph ? claimedBy(id) : ""), mine = process.env.HERDR_PANE_ID;
+				const theirs = cat(at("orchs", id)) || claimedBy(id), mine = process.env.HERDR_PANE_ID;
 				if (theirs && mine && theirs !== mine) return; // another orchestrator's: its crew-inbox does it
 				try { await locked(id, work); } catch (e) { fail(e); process.exitCode = 0; }
 				finally { inGraph = ""; delete process.env.CLOZ_ONCE; } // set per report: neither may speak for the next
 			};
-			if (graph) {
-				// reports nobody finished handling: judged anew, as their first finish would
-				for (const name of list("inbox")) {
-					const id = name.replace(/\.md$/, "");
-					if (name !== id && spawned(id) && pending(id)) await each(id, () => graphReport(id));
-				}
-				for (const id of list("wt").filter((n) => n.endsWith(".env")).map((n) => n.slice(0, -4))) await each(id, () => sweepMerged(id));
-				if (isFile(at("langgraph.db"))) for (const id of new Set(list("done").map((n) => reviewed(n, D, root)))) await each(id, () => closeLeft(id));
+			// reports nobody finished handling: judged anew, as their first finish would
+			for (const name of list("inbox")) {
+				const id = name.replace(/\.md$/, "");
+				if (name !== id && spawned(id) && pending(id)) await each(id, () => report(id));
 			}
-			for (const id of list("review")) if (inReview(id)) await each(id, () => { if (graph) reaccept(id); orphan(id); });
+			for (const id of list("wt").filter((n) => n.endsWith(".env")).map((n) => n.slice(0, -4))) await each(id, () => sweepMerged(id));
+			if (isFile(at("langgraph.db"))) for (const id of new Set(list("done").map((n) => reviewed(n, D, root)))) await each(id, () => closeLeft(id));
+			for (const id of list("review")) if (inReview(id)) await each(id, () => { reaccept(id); orphan(id); });
 			return;
 		}
 		case "--orphan": { const id = arg(argv[0]); return locked(id, () => orphan(id)); }
@@ -832,7 +829,7 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 			});
 		}
 		case "--dead": { const id = arg(argv[0]); return locked(id, () => dead(id)); }
-		default: { const id = arg(cmd); return locked(id, () => (process.env.CLOZ_TEST_ENGINE === "graph" ? graphReport(id) : report(id))); }
+		default: { const id = arg(cmd); return locked(id, () => report(id)); }
 	}
 }
 

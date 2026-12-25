@@ -1,4 +1,4 @@
-// Preloaded (NODE_OPTIONS=--import) into cloz-finish (graph-cuts.mts): counts everything it does to the outside world (file writes, commands,
+// Preloaded (NODE_OPTIONS=--import) into cloz-finish (finish-graph-*.test.sh): counts everything it does to the outside world (file writes, commands,
 // database saves) and kills it with SIGKILL just before number CRASH_AT. Without CRASH_AT it only writes the count to CRASH_COUNT.
 import cp from "node:child_process";
 import fs from "node:fs";

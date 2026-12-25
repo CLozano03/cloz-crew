@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The graph engine: accept and the automatic fix survive kills (graph-engine/03, 04, 14, 15). Run: tests/finish-graph-accept.test.sh
+# cloz-finish: accept and the automatic fix survive kills (graph-engine/03, 04, 14, 15). Run: tests/finish-graph-accept.test.sh
 . "$(dirname "$0")/finish-graph.setup.sh"
 # graph-engine/03: the human answered accept and finish --accept is killed before its operation $1: --orphans ends the merge
 accepted() (

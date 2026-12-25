@@ -2,19 +2,19 @@
 
 Un job aparte lee muchas sesiones juntas, busca lo que se repite y propone cambios a la memoria del proyecto. Un humano aprueba cada cambio.
 
-- Origen: charla de Lamis Mukta, *Learning while you sleep* (resumen en [`explore/dreaming-memoria-agentes.md`](explore/dreaming-memoria-agentes.md)). Ante discrepancia gana el video.
+- Origen: charla de Lamis Mukta, *Learning while you sleep* ([video](https://www.youtube.com/watch?v=tTcxVv8HHNw), AI Native DevCon, 2026). Ante discrepancia gana el video. Ideas base: empezar simple; memoria en ficheros Markdown con índice; dreaming mira muchas transcripciones (también llamadas a tools) con presupuesto propio y propone con evidencia; un humano acepta; versionado, concurrencia, permisos y poda.
 - Código: `scripts/dream.sh` (comando `cloz-dream`). Skill del worker: `skills/cloz-dream/SKILL.md`. Test: `tests/dream.test.sh`.
 
 ## Estado
 
 | Pieza | Estado |
 |---|---|
-| `due`, `collect`, `spawn`, `approve` | Implementado (commits `28258f7`, `7d5db46`) |
+| `due`, `collect`, `spawn`, `approve`, `apply`, `memory` | Implementado (commits `28258f7`, `7d5db46`) |
 | Aviso `DREAM DUE` en `cloz-start` | Implementado (`scripts/start.sh`); apunta a la instalación del timer |
-| Ejecución real de un dream | Funciona desde el timer: `log.tsv` de cloz-crew con parches `pending` (23 a 25-dic) |
-| `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; timers instalados para cloz-crew y platform-packages |
+| Ejecución real de un dream | Funciona desde el timer: `log.tsv` de este repo con parches `pending` (23 a 25-dic) |
+| `run` headless + units systemd (A1) | Implementado: `dream.sh run`, `deploy/cloz-dream@.{service,timer}`; timers instalados en dos repos |
 | Digest con correcciones humanas (B1) | Implementado (heurística de palabras clave) |
-| Memoria con índice `memory/` (B2) | Implementado: `memory/INDEX.md`, línea en `AGENTS.md`, skill y brief actualizados |
+| Memoria con índice `memory/` (B2) | Implementado: `INDEX.md` fuera del repo, línea en `AGENTS.md`, skill y brief actualizados |
 | Registro `log.tsv` + lock + stamp tras spawn (C1, C3) | Implementado; tests en `tests/dream.test.sh` |
 | Ejecución de `run` con un worker pi | Probada en uso; los tests usan un `pi` falso (`PI_CMD`) |
 
@@ -37,7 +37,7 @@ flowchart TD
     R --> DEC[(buzón de decisiones)]
     S[cloz-start] -->|due: ¿12 h sin dream/last?| AV[aviso DREAM DUE: instalar el timer]
     O[orquestador] -->|presenta pendientes| DEC
-    DEC -->|humano aplica| G[git apply]
+    DEC -->|humano aplica| G[cloz-dream apply]
     DEC -->|humano rechaza| X[descartado]
 ```
 
@@ -63,12 +63,12 @@ flowchart TD
     C --> DG[digest.md]
     DG -->|sin sesiones nuevas o mismo digest| U[log.tsv: unchanged]
     DG --> H[worker headless pi -p + skill cloz-dream]
-    M[(memory/INDEX.md + memory/*.md)] --> H
+    M[(memoria: INDEX.md + *.md)] --> H
     H --> P[proposal.patch]
     P --> V{git apply --check}
     V -->|falla| LOG[log.tsv: rejected]
     V -->|ok| A[approve: buzón de decisiones]
-    A -->|aplicar| G[git apply]
+    A -->|aplicar| G[cloz-dream apply]
     A -->|rechazar| X[descartado]
     G --> M
     R --> ST[touch last, solo si el worker terminó]
@@ -86,42 +86,42 @@ flowchart TD
 ### B2. Memoria con índice
 
 ```text
-memory/
+agent-memory/      en el directorio de estado del repo; cloz-dream memory imprime la ruta
   INDEX.md        una línea por entrada: título, ruta, cuándo leerla
   <tema>.md       hechos y preferencias, con la sesión de origen
 ```
 
-- La memoria vive en el repo, versionada en git: rollback gratis.
-- El agente la busca con `grep`; `AGENTS.md` lleva una línea que apunta a `memory/INDEX.md`.
-- El dream propone altas, ediciones y bajas dentro del mismo `proposal.patch`. `git apply` admite ficheros nuevos, así que no hay un segundo canal de escritura.
-- Las reglas estáticas siguen en `AGENTS.md`, skills y rules. `memory/` es para lo que no es una regla: contexto del proyecto, preferencias, decisiones pasadas.
+- La memoria vive fuera del repo (el repo es público), una por repo y la misma desde cualquier worktree. `cloz-export` / `cloz-import` la conservan. Sin git no hay rollback automático: quedan los parches en `dream/patches/`.
+- El agente la busca con `grep`; `AGENTS.md` lleva una línea que apunta a `INDEX.md`.
+- El dream propone altas, ediciones y bajas dentro del mismo `proposal.patch`. En el parche, la memoria son rutas `agent-memory/<fichero>`; `cloz-dream apply` comprueba repo y memoria antes de escribir en ninguno. Un parche antiguo que toque `memory/` se rechaza entero.
+- Las reglas estáticas siguen en `AGENTS.md`, skills y rules. La memoria es para lo que no es una regla: contexto del proyecto, preferencias, decisiones pasadas.
 
 ### C1 y C3. Guardarraíles
 
 | Riesgo del video | Medida |
 |---|---|
-| Procedencia y rollback | `dream/log.tsv` (fecha, estado, detalle); los parches quedan en `dream/patches/`. El rollback es `git revert` |
+| Procedencia y rollback | `dream/log.tsv` (fecha, estado, detalle); los parches quedan en `dream/patches/`. El rollback en el repo es `git revert` |
 | Concurrencia | `flock` sobre `dream/lock`; `approve` revalida con `git apply --check` |
 | Obsolescencia | La skill ya pide podar líneas que la evidencia muestra obsoletas |
 | Permisos | El worker usa las herramientas del perfil `explore` (incluyen `write` y `bash`); que no edite el repo lo piden la skill y el brief, no está impuesto en código |
 | `AGENTS.md` crece | `approve` rechaza un parche que lo haga pasar de 40 líneas (`AGENTS_MAX`) |
 | Stamp prematuro | `touch last` pasa a después de que el worker termine |
 
-## Diseño de `memory/` (acordado, sin implementar)
+## Diseño de la memoria (acordado, sin implementar)
 
 Decisiones tomadas con el humano (grilling, 2026-12-19):
 
 | Tema | Decisión |
 |---|---|
-| Alcance | `memory/` por repo y `~/.agents/memory/` global (preferencias del usuario). El dream global corre con otro timer y `DREAM_SCOPE=global`, lee el digest de todos los repos y solo promueve patrones vistos en ≥2 repos |
+| Alcance | una memoria por repo y `~/.agents/memory/` global (preferencias del usuario). El dream global corre con otro timer y `DREAM_SCOPE=global`, lee el digest de todos los repos y solo promueve patrones vistos en ≥2 repos |
 | Carga | Solo la línea de `AGENTS.md`; el agente abre `INDEX.md` bajo demanda. Sin hook: coste de contexto fijo ≈ una línea |
 | Aprobación | El humano aprueba cada parche por el buzón de decisiones (sin autoaplicar) |
 | Poda | Cada dream propone borrar entradas con `expires` vencido o contradichas por evidencia nueva |
-| Inyección | `approve` lintea el parche: rechaza rutas fuera de `memory/`, `AGENTS.md`, `skills/`, `rules/` y patrones de instrucción sospechosos (`ignore previous`, `curl`, `ssh`, `base64`). El preview cita la evidencia |
+| Inyección | `approve` lintea el parche: rechaza rutas fuera de `agent-memory/`, `AGENTS.md`, `skills/`, `rules/` y patrones de instrucción sospechosos (`ignore previous`, `curl`, `ssh`, `base64`). El preview cita la evidencia |
 | Hash | `run` guarda el sha de cada fichero que el parche toca; `approve` y el apply lo comparan y, si cambió, se regenera. Complementa `git apply --check` |
 | Medición | `collect` guarda en `log.tsv` el recuento por patrón; tras aplicar una regla se compara si el mismo patrón reaparece |
 
-Entrada `memory/<tema>.md`:
+Entrada `agent-memory/<tema>.md`:
 
 ```markdown
 ---
@@ -139,7 +139,7 @@ Texto corto. Una idea por fichero.
 
 `INDEX.md`: `- [título](fichero.md): cuándo leerla`, una línea por entrada, ordenada por tema. `approve` comprueba que cada fichero tiene su línea y viceversa.
 
-Qué existe ya (verificado): `memory/INDEX.md` vacío, línea en `AGENTS.md`, `skills/cloz-dream/SKILL.md` admite `memory/<tema>.md`, `flock` y `log.tsv` en `scripts/dream.sh`. Falta: frontmatter y su validación, lint en `approve`, hash base, poda por `expires`, scope global, medición.
+Qué existe ya (verificado): memoria fuera del repo, línea en `AGENTS.md`, `skills/cloz-dream/SKILL.md` admite `agent-memory/<tema>.md`, `flock` y `log.tsv` en `scripts/dream.sh`. Falta: frontmatter y su validación, lint en `approve`, hash base, poda por `expires`, scope global, medición.
 
 ## Instalar el timer
 
@@ -161,6 +161,8 @@ cloz-dream collect [días]      # solo el digest
 cloz-dream spawn [días]        # worker en un pane de herdr (interactivo)
 cloz-dream run [días]          # headless: lo que ejecuta el timer
 cloz-dream approve <patch>     # manda el parche al buzón de decisiones
+cloz-dream apply <patch>       # tras aprobar: escribe repo y memoria
+cloz-dream memory              # ruta de la memoria
 ```
 
 Los ficheros viven fuera del repo, en `$CLOZ_DIR/dream/` (`~/.local/state/cloz/<repo>-<hash>/dream/`): `digest.md`, `brief.md`, `proposal.patch`, `patches/`, `last`, `last.hash`, `batch.txt`, `seen.txt`, `lock`, `log.tsv`, `run.out`.

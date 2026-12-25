@@ -25,7 +25,7 @@ Falta contrastarlos con fuentes que midan.
 | Bucles con salida clara: éxito, presupuesto, atasco | **Parcial.** Hay un solo arreglo automático por ticket (`scripts/lib/finish.mts:344-376`) y aviso de presupuesto (`scripts/budget-watch.sh`). No encontré detección de atasco |
 | Devolver solo lo que falló | **Sí.** El arreglo sale del informe de la revisión |
 | Recuperar comprobando la realidad, no repitiendo | **Parcial.** Se detectan workers muertos, y la decisión ofrece relanzar (`scripts/lib/finish.mts:312-327`). Si antes se comprueba lo ya hecho: sin comprobar |
-| Separar contexto, memoria, estado e historial | **Estructura sí, memoria no.** Hay estado y eventos (`scripts/emit.sh`), pero `memory/INDEX.md` está vacío |
+| Separar contexto, memoria, estado e historial | **Estructura sí, memoria no.** Hay estado y eventos (`scripts/emit.sh`), pero el índice de memoria está vacío |
 | Mejorar con fallos reales y medir el cambio | **Casi nada.** Hay eventos y un backtest de riesgo (`scripts/risk.py:75`), pero nada compara el flujo antes y después de un cambio |
 
 ## Mejoras pequeñas

@@ -5,7 +5,7 @@
 - Ask the human with `ask_user_question`, never in prose. If they cannot see the form, repeat it as plain text.
 - Long explanations go in a normal chat message before the form, with a short summary in `preview`. Never give only a `.md` path: the human does not read raw markdown.
 - Before proposing a change to the flow, read `docs/research/sota/README.md` and the matching topic. Include one bold option that replaces or deletes a core piece, with a cheap test. Guards against only small, safe tweaks.
-- Before non-trivial work, read `memory/INDEX.md` and open only the matching entries.
+- Before non-trivial work, read `INDEX.md` in the dir `cloz-dream memory` prints and open only the matching entries.
 - Enforce limits in code (script, test, guard), not in prose. Keep unavoidable prose rules short and say what they guard against.
 - Runs over about a minute: before starting, say in one line what runs and its ETA; if it would print nothing until the end, add progress output first. Guards against silent waits, where the human has to ask what is happening or why it is slow.
 - Run the shell tests with `tests/run.sh`, once, at the end; never loop over `tests/*.test.sh`. While working, run only the tests of the command you change.

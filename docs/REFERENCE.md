@@ -89,12 +89,12 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | `cloz-doctor [--full]` | No model: deps, LangGraph, links, skills, upstream drift, gates on fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL (WARN passes) |
 | `cloz-tidy-check [repo]` | One line: does this repo need `tidy`? Yes at 3+ merged or gone branches, or 10+ uncommitted files; on SUGGESTED prints a `NOTIFY HUMAN` payload. Never spawns, always exit 0 |
 | `cloz-jira epic <feature> [summary]` / `sync <feature> <ticket>...` / `move <id> <state> [comment]` / `comment <id> <text>` / `sprint <id>` / `key <id>` | Best-effort mirror, only with `CLOZ_JIRA_PROJECT` set. Exit 0, 2 usage. See [GUIDE.md](GUIDE.md#jira-mirror) |
-| `cloz-dream due` / `collect [days]` / `spawn [days]` / `run` / `approve <patch>` | Memory consolidation (7 days); `due` exits 0 if none in 12 h, `run` is for the timer (`DREAM_FORCE=1` skips the check), `approve` files the patch as a decision (`AGENTS_MAX` 40 lines). Exit 2 usage. See [DREAMING.md](DREAMING.md) |
+| `cloz-dream due` / `collect [days]` / `spawn [days]` / `run` / `approve <patch>` / `apply <patch>` / `memory` | Memory consolidation (7 days); `due` exits 0 if none in 12 h, `run` is for the timer (`DREAM_FORCE=1` skips the check), `approve` files the patch as a decision (`AGENTS_MAX` 40 lines). Exit 2 usage. See [DREAMING.md](DREAMING.md) |
 | `cloz-pref "<preference> — <why>"` | Appends a dated line to `$CLOZ_DIR/prefs.md`. Exit 2 usage |
 | `cloz-export [out.tar]` / `cloz-import <tar> [old-repo-path=new-repo-path ...]` | Move state, own profiles and clozpi settings between machines (no credentials). Default name `cloz-export-<date>.tar`. Run `install.sh` on the new machine first |
 | `cloz-tutorial setup` / `run <cmd>` / `scenario <name>` / `progress [set N\|miss TAG\|reset]` / `clean` | Sandbox behind `/skill:cloz-tutorial`; never starts agents. Scenarios: `done NN`, `fail NN`, `decision`, `bad-ticket`, `fix-ticket`, `reset`. Env `CLOZ_TUTORIAL_DIR`, `CLOZ_TUTORIAL_PROGRESS`. Exit 1 no sandbox, 2 usage |
 | `cloz-startup-bench <profile> [runs]` | Times a worker's startup (median of 3) per extension; writes `docs/startup-bench-<profile>-<date>.md`. Needs herdr; no model call |
-| `cloz-claude-dirs [settings.json]` | Merges the directories Claude Code may touch without asking (`config/claude-dirs.json` + repos in `$HOME`); run by install |
+| `cloz-claude-dirs [settings.json]` | Merges the directories Claude Code may touch without asking (`config/claude-dirs.json` + your `~/.config/cloz/claude-dirs.json` + repos in `$HOME`); run by install |
 | `cloz-place <root> <profile> [workspace]` | Internal: the pane for a new worker (`CLOZ_MAX_PANES_PER_TAB` 4, `CLOZ_TAB`) |
 | `clozpi` | The pi harness; see [pi/README.md](../pi/README.md) |
 
@@ -156,7 +156,6 @@ The flow and the shipped profiles also call skills from outside this repo, in `~
 | `rules/` | Patterns of the policy gate |
 | `bench/` | Benchmarks |
 | `Dockerfile` | The image of [DOCKER.md](DOCKER.md) |
-| `memory/` | Memory index kept by `cloz-dream` proposals |
 | `docs/` | Guide, reference, research ([index](README.md)) |
 | `pi/` | **clozpi**, the pi harness ([README](../pi/README.md)) |
 

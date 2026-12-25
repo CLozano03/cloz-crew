@@ -24,10 +24,10 @@ Only secrets block. The report text and the session commands are not scanned.
 
 ## Stopped before they run (pi guard, `pi/extensions/guard.ts`)
 
-**Shipped worker profiles do not load it:** they set `EXTENSIONS=0` (`pi -ne`), so only the mailbox and bash truncation run in a worker. To load it, list `guard.ts` in the profile's `EXTENSIONS`. Claude-kind workers never load it.
+**Every pi worker loads it,** whatever its profile's `EXTENSIONS` says (`scripts/profiles.sh`). Claude-kind workers never load it.
 
-- Interactive clozpi (and a worker that loads it): destructive commands (recursive delete, `drop table`, hard reset, forced clean, force and `+refspec` push, `branch -D`, checkouts and restores that discard files) need a human's confirmation; with no UI, refused.
-- Workers that load it, refused: the profile's `DENY=`, `git stash` except `list`/`show`, `CLOZ_ANY_TICKET=1` with `cloz-spawn`, `write`/`edit` of flow state (`inbox/`, `decisions/`, `done/`, `.cloz/`) in the repo, and code writes when the profile has no `edit` tool.
+- Interactive clozpi and pi workers: destructive commands (recursive delete, `drop table`, hard reset, forced clean, force and `+refspec` push, `branch -D`, checkouts and restores that discard files) need a human's confirmation, as do writes to sensitive paths (`.env`, keys, `.ssh`); workers and sessions with no UI are refused at once, with no dialog.
+- Workers, refused: the profile's `DENY=`, `git stash` except `list`/`show`, `CLOZ_ANY_TICKET=1` with `cloz-spawn`, `write`/`edit` of flow state (`inbox/`, `decisions/`, `done/`, `.cloz/`) in the repo, and code writes when the profile has no `edit` tool.
 
 It matches patterns and is not a sandbox: commands inside a script or heredoc, and shell redirections, pass.
 

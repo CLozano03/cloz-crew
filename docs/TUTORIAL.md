@@ -191,7 +191,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
 | clozpi te pide confirmar un `rm` | No se confirman los `rm` de cosas temporales (`/tmp`, `/var/tmp`, `/dev/shm`) o regenerables (`node_modules`, `dist`, `build`, cachés salvo `~/.cache`, informes de test); un `rm` suelto tampoco dentro de cwd | Define `CLOZ_RM_SAFE` (reemplaza la lista por defecto) antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
 | Claude Code pregunta por un "external directory" | El directorio no está permitido | Añádelo a `config/claude-dirs.json` y ejecuta `cloz-claude-dirs` (los repos git de `~` ya entran) |
-| clozpi bloquea un `sleep` largo | `guard` no deja dormir 30 s o más en primer plano | Usa `bg_run`; avisa al terminar |
+| clozpi bloquea un `sleep` largo | `guard` no deja dormir 30 s o más en primer plano | Usa `bg_run`; avisa al terminar. Un worker sin `bg_run` ejecuta el comando directamente o espera en pasos de `sleep 20` |
 | `not inside herdr` | clozpi no está dentro de herdr | Arranca herdr primero (`HERDR_ENV` debe ser `1`) |
 | `command not found: cloz-...` | Falta instalar | `~/cloz-crew/install.sh` |
 

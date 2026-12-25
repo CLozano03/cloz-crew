@@ -23,4 +23,12 @@ out=$(HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" 2>&1); ck "install completes with
 ck "warns about systemd" "$(grep -c 'no user systemd' <<<"$out")" 1
 ck "links commands" "$([ -L "$T/h1/.local/bin/cloz-decide" ] && echo y)" y
 a=$(snap "$T/h1"); HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "second run changes nothing" "$(snap "$T/h1")" "$a"
+# failing package install: non-zero exit and a message naming it
+mkbin "$T/badnpm"; printf '#!/bin/sh\necho "npm ERR! ERESOLVE" >&2\nexit 1\n' > "$T/badnpm/npm"
+mkdir -p "$T/h2/.pi/agent" "$T/h2/.cloz-pi/runtime/node_modules/.bin"; cp "$T/h1/.cloz-pi/runtime/node_modules/.bin/pi" "$T/h2/.cloz-pi/runtime/node_modules/.bin/pi"
+out=$(HOME=$T/h2 PATH=$T/badnpm "$R/bootstrap.sh" 2>&1); rc=$?
+ck "failed install exits non-zero" "$((rc!=0))" 1
+ck "failed install says so" "$(grep -c 'bootstrap: package install failed' <<<"$out")" 1
+# pi-vim install must not need a legacy-peer-deps env workaround
+ck "pi-vim install passes --legacy-peer-deps itself" "$(grep -c 'legacy-peer-deps.*pi-vim' "$R/bootstrap.sh")" 1
 exit $fail

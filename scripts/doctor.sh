@@ -32,7 +32,7 @@ for n in grilling domain-modeling tdd code-review research prototype; do f=~/.ag
   [ -f "$f" ] || { fail "$n missing in ~/.agents/skills"; continue; }
   grep -q '^disable-model-invocation: true' "$f" && fail "$n became human-only: copy it into skills/ as cloz-$n" || ok "$n callable"; done
 for c in "$here"/profiles/*.conf; do for n in $(sed -n 's/^SKILLS="\(.*\)"/\1/p' "$c"); do
-  [ -f ~/.agents/skills/$n/SKILL.md ] || compgen -G "$HOME/.pi/agent/git/*/*/*/skills/$n/SKILL.md" >/dev/null || fail "$(basename "$c"): skill $n not found"; done; done
+  [ -f ~/.agents/skills/$n/SKILL.md ] || [ -f ~/.pi/agent/npm/node_modules/@dietrichgebert/ponytail/skills/$n/SKILL.md ] || compgen -G "$HOME/.pi/agent/git/*/*/*/skills/$n/SKILL.md" >/dev/null || fail "$(basename "$c"): skill $n not found"; done; done
 
 echo "# upstream drift (human-only originals we copied; informational)"
 while read -r h n; do [ -n "$n" ] || continue; f=~/.agents/skills/$n/SKILL.md

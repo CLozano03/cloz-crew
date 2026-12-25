@@ -1,0 +1,17 @@
+# Third-party skills the profiles and clozpi load. bootstrap.sh downloads the ones missing in ~/.agents/skills, at this exact commit.
+# <github repo> <commit> <path in that repo>
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/productivity/grilling
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/grill-with-docs
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/to-spec
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/to-tickets
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/ask-matt
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/domain-modeling
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/codebase-design
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/productivity/writing-for-agents
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/research
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/tdd
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/code-review
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/diagnosing-bugs
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/resolving-merge-conflicts
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/prototype
+Gentleman-Programming/gentle-ai 64b0ebc0cffedb143bf738b00136740a5766a8bf internal/assets/skills/work-unit-commits

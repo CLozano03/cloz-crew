@@ -1,2 +1,10 @@
 .git
-node_modules
+.atl
+.pi
+.scratch
+rgpb-sistema
+**/node_modules
+**/__pycache__
+dashboard/.venv
+dashboard/frontend/dist
+*.tar

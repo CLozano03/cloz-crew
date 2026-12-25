@@ -7,5 +7,5 @@ Read each step's `SKILL.md` by path (`~/.agents/skills/<name>/SKILL.md`; callabl
 
 1. `cloz-grill-to-learn` (runs `grilling` + `domain-modeling`; the human reasons through 1-2 key decisions): until the human confirms shared understanding.
 2. `cloz-spec` → `.scratch/<feature>/spec.md`; print it; `cloz-phase approve spec`.
-3. `cloz-tickets`: print the numbered breakdown (`**Title**` / `Blocked by` / `What it delivers`); iterate; `cloz-phase approve tickets`; then write the files.
+3. `cloz-tickets`: print the numbered breakdown (`**Title**` / `Blocked by` / `What it delivers`); iterate; `cloz-phase approve tickets`; then write the files. Add `**Review:** no (reason)` to a ticket unless others build on it or it merges, deletes, or touches permissions or data.
 4. `cloz-ticket-check .scratch/<feature>/issues` must exit 0 (`docs/GATES.md`); then `cloz-jira sync <feature> .scratch/<feature>/issues/*.md` (no-op without Jira; if it prints "no sprint", tell the human); `cloz-status`: ask which READY tickets to spawn.

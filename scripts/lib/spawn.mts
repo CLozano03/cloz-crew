@@ -217,6 +217,10 @@ async function main(argv: string[]): Promise<void> {
 	// Remember the pane (await closes it even when the agent is gone) and never leave a dead pane if the spawn fails.
 	record(`${dir}/tickets/${id}`, tk); // proves whose a short id is (lib/agent-state.sh owns)
 	mkdirSync(`${dir}/done`, { recursive: true });
+	// The ticket may waive its review (same pattern in ticket-check.sh; never a fix). Read now: the worker can edit the ticket later.
+	const text = cat(tk);
+	if (/^\*\*Review:\*\* no \(.*[^\s)].*\)\s*$/m.test(text) && !/^Fix-of:/m.test(text)) record(`${dir}/waived/${id}`, tk);
+	else rmSync(`${dir}/waived/${id}`, { force: true });
 	record(`${dir}/roots/${id}`, root);
 	record(`${dir}/panes/${id}`, pane);
 	record(`${dir}/agents/${id}`, agent);

@@ -33,6 +33,15 @@ clean() { grep -q '^pane close p1' "$STUB_LOG" && ! grep -q '^agent start' "$STU
 spawn 0 r1
 ok "ready pane: spawns, signal removed"       '[ $rc = 0 ] && grep -q "^agent start" "$STUB_LOG" && [ -z "$(signals)" ]'
 ok "spawn records the ticket (tickets/<id>)"     'grep -q "/.scratch/f/issues/01-a.md$" "$CLOZ_DIR/tickets/r1"'
+# review waiver: fixed at launch from the ticket, so the worker cannot add it afterwards
+waiver() { printf '# 01: a\n\n**Blocked by:** None\n\n- [ ] ok\n%s\n' "$1" > .scratch/f/issues/01-a.md; spawn 0 w1; }
+waiver '**Review:** no (docs only)'
+ok "Review: no with a reason: spawn records the waiver" '[ -f "$CLOZ_DIR/waived/w1" ]'
+waiver ''
+ok "respawn without the line drops the waiver" '[ $rc = 0 ] && [ ! -e "$CLOZ_DIR/waived/w1" ]'
+waiver $'**Review:** no (x)\nFix-of: y'
+ok "a fix ticket is never waived"              '[ $rc = 0 ] && [ ! -e "$CLOZ_DIR/waived/w1" ]'
+waiver ''
 ok "signal is asked for outside panes/"       'grep -q "touch $CLOZ_DIR/ready/" "$STUB_LOG"'
 spawn 7 r2
 ok "slow shell (7 s) still spawns"            '[ $rc = 0 ] && grep -q "^agent start" "$STUB_LOG" && [ -z "$(signals)" ]'

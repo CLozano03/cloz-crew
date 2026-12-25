@@ -126,7 +126,7 @@ sequenceDiagram
 | `cloz-budget [--check]` | Weighted token usage in the rolling window |
 | `cloz-quota check\|record\|status` | Spawn limits: per hour, per day, concurrent |
 | `cloz-ticket-check [file\|dir\|feature]` | Gate: tickets must come from `cloz-tickets` and `spec.md` must exist (`cloz-spawn` exit 6). Report and policy gates in `cloz-finish`: [docs/GATES.md](docs/GATES.md) |
-| `cloz-doctor [--full]` | Health check of the planning flow: deps, links, skills, upstream drift, gates, guard tests |
+| `cloz-doctor [--full]` | Health check of the planning flow: deps, LangGraph, links, skills, upstream drift, gates, guard tests |
 | `cloz-phase approve <step>` | Records approval of a `/cloz-plan` step (refused unless a form was answered) |
 | `cloz-tutorial ...` | Sandbox and progress behind `/cloz-tutorial` (guided tour) |
 | `cloz-status [feature\|dir]` | 3-line human summary of a feature, built from existing state |

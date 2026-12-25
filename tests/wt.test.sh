@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for wt.sh: worktree per worker, merge into feat/<feature>, conflicts, cleanup. Isolated CLOZ_HOME, temp repo.
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; fail=0

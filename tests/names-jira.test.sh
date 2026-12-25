@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests: herdr agent names from task-ids, Jira alias + sprint trace (stub jira CLI), default feature. No herdr, no network.
 # Run: tests/names-jira.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME" "$T/bin"; unset HERDR_ENV CLOZ_FEATURE CLOZ_ANY_TICKET; fail=0

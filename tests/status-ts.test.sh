@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # cloz-status on Node: broken state files do not break the output, clear error on an old Node. Run: tests/status-ts.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unset CLOZ_DIR CLOZ_ORCH_DIR HERDR_ENV; export CLOZ_HOME=$T/home; fail=0

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for the risk rules in scripts/risk.py. Run: tests/risk.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 cd "$(dirname "$(readlink -f "$0")")/../scripts" && python3 - <<'PY'
 from risk import classify as c
 assert c([("docs/GUIDE.md", 10)]) == []

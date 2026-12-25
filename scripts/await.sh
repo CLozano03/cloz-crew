@@ -30,7 +30,7 @@ for id in "$@"; do
   f="$CLOZ_DIR/inbox/$id.md"; t=0
   if [ ! -s "$f" ] && queued "$id"; then # never wait on a worker that has not started
     echo "$id: QUEUED (spawn blocked by budget/quota; not running)"
-    notify_human "Worker $id is QUEUED" "cloz-await does not wait on queued workers." \
+    CLOZ_PUSH_URL= CLOZ_PUSH_DESKTOP= notify_human "Worker $id is QUEUED" "cloz-await does not wait on queued workers." \
       "wait: do other work, it launches from the queue by itself" "raise: raise the quota/budget key in ~/.config/cloz/budget.conf; the queue drains within 5 minutes" "direct: do the ticket directly"
     continue
   fi

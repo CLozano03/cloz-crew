@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End to end (herdr mocked): worker BLOCKED -> decision filed -> await surfaces the form payload -> answer reaches the worker's mailbox -> DONE report.
 # Isolated CLOZ_HOME. Run: tests/blocked-path.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unset CLOZ_PUSH CLOZ_ORCH_DIR CLOZ_DIR

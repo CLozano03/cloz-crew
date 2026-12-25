@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Living docs stay honest: every cloz-* they name exists, the reference has a row for every command, local links and anchors work.
 # History (docs/decisions, research) is not checked. Run: bash tests/docs.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 repo=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 cat > "$T/check.mjs" <<'JS'
 import { execFileSync } from "node:child_process";

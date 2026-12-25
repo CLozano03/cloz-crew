@@ -65,6 +65,20 @@ test("committed then edited, renamed or deleted in the worktree is one net entry
 	assert.deepEqual(listed((await loadChanges(worker))![1]!), ["R moved.txt"]);
 });
 
+test("net state against the base: a staged re-add is M, a revert is not listed", async () => {
+	const { worker } = repo();
+	git(worker, "rm", "-q", "mod.txt", "gone.txt");
+	write(worker, "same.txt", "edited\n");
+	commit(worker, "rm and edit");
+	write(worker, "mod.txt", "a2\n"); // re-added with new content
+	write(worker, "same.txt", "same.txt\nsecond\nthird\n"); // reverted, unstaged
+	git(worker, "add", "mod.txt");
+	write(worker, "gone.txt", "gone.txt\nsecond\nthird\n"); // re-added as it was, then dropped again
+	git(worker, "add", "gone.txt");
+	rmSync(join(worker, "gone.txt"));
+	assert.deepEqual(listed((await loadChanges(worker))![1]!), ["A committed.txt", "D gone.txt", "M mod.txt"]);
+});
+
 test("binary and oversized diffs show a note", async () => {
 	const { main } = repo();
 	write(main, "bin", Buffer.from([0, 1, 2]));
@@ -93,7 +107,9 @@ test("read-only: index and status untouched, no external diff or textconv runs",
 		return [readFileSync(index).toString("base64"), statSync(index).mtimeMs, git(root, "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain")];
 	});
 	const before = state();
-	for (const tree of (await loadChanges(main))!) for (const file of tree.files) await loadDiff(tree, file);
+	const trees = (await loadChanges(main))!;
+	assert.ok(!trees[0]!.files.some((f) => f.path === "same.txt"), "stat-only is not a change");
+	for (const tree of trees) for (const file of tree.files) await loadDiff(tree, file);
 	assert.deepEqual(state(), before);
 	assert.equal(existsSync(marker), false);
 });

@@ -43,31 +43,31 @@ async function baseOf(root: string): Promise<string> {
 	return "HEAD";
 }
 
-/** Commits over the base, then the uncommitted state on top: one net entry per current path. */
-function merge(committed: string, porcelain: string): FileChange[] {
+/** Base against worktree, plus the untracked names: one net entry per current path. */
+async function changesOf(root: string, base: string): Promise<FileChange[]> {
+	const [raw, untracked] = await Promise.all([
+		git(root, ["diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--raw", "--no-abbrev", "-M", "-z", base, "--"]),
+		git(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
+	]);
 	const files = new Map<string, FileChange>();
-	const c = committed.split("\0");
-	for (let i = 0; i + 1 < c.length;) {
-		const code = c[i++]![0]!;
-		if (code === "R") { const from = c[i++]!, path = c[i++]!; files.set(path, { status: "R", path, from }); }
-		else { const path = c[i++]!; files.set(path, { status: code === "A" || code === "D" ? code : "M", path }); }
+	// Stat-only differences are listed as M: without refreshing the index, only the content tells.
+	const unsure: { path: string; blob: string }[] = [];
+	const t = raw.split("\0");
+	for (let i = 0; i + 1 < t.length;) {
+		const [oldMode, newMode, oldBlob, newBlob, status] = t[i++]!.slice(1).split(" ") as [string, string, string, string, string];
+		const code = status[0];
+		if (code === "R") { const from = t[i++]!, path = t[i++]!; files.set(path, { status: "R", path, from }); continue; }
+		const path = t[i++]!;
+		files.set(path, { status: code === "A" || code === "D" ? code : "M", path });
+		if (code === "M" && oldMode === newMode && oldMode.startsWith("100") && /^0+$/.test(newBlob)) unsure.push({ path, blob: oldBlob });
 	}
-	const s = porcelain.split("\0");
-	for (let i = 0; i < s.length; i++) {
-		const xy = s[i]!.slice(0, 2), path = s[i]!.slice(3);
-		if (!path) continue;
-		const from = /[RC]/.test(xy) ? s[++i] : undefined;
-		if (path.endsWith("/")) continue; // a nested repository, not a file
-		const old = files.get(from ?? path);
-		if (xy === "??") files.set(path, { status: "U", path });
-		else if (xy.includes("D")) {
-			if (old?.status === "A" || xy === "AD") files.delete(path);
-			else files.set(path, { status: "D", path, from: old?.from });
-		} else if (from && xy.includes("R")) {
-			files.delete(from);
-			files.set(path, old?.status === "A" ? { status: "A", path } : { status: "R", path, from: old?.from ?? from });
-		} else files.set(path, old ?? { status: /[AC]/.test(xy) ? "A" : "M", path });
+	for (let i = 0; i < unsure.length; i += 500) {
+		const chunk = unsure.slice(i, i + 500);
+		const blobs = (await git(root, ["hash-object", "--", ...chunk.map((f) => f.path)])).split("\n");
+		chunk.forEach((f, n) => { if (blobs[n] === f.blob) files.delete(f.path); });
 	}
+	// A trailing slash is a nested repository, not a file.
+	for (const path of untracked.split("\0")) if (path && !path.endsWith("/")) files.set(path, { status: "U", path });
 	return [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -78,11 +78,7 @@ async function loadWorktree(root: string, branch: string): Promise<Worktree> {
 		// A broken .git would make git answer for an enclosing repository.
 		if (realpathSync((await git(root, ["rev-parse", "--show-toplevel"])).replace(/\n$/, "")) !== realpathSync(root)) throw new Error();
 		tree.base = await baseOf(root);
-		const [committed, porcelain] = await Promise.all([
-			tree.base === EMPTY_TREE ? "" : git(root, ["diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty", "--name-status", "-M", "-z", tree.base, "HEAD", "--"]),
-			git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--renames", "--ignore-submodules=dirty"]),
-		]);
-		tree.files = merge(committed, porcelain);
+		tree.files = await changesOf(root, tree.base);
 	} catch (error) {
 		tree.note = (error as { killed?: boolean }).killed ? "git timed out" : "git failed (broken worktree?)";
 	}

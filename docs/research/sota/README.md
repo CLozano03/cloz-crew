@@ -8,7 +8,7 @@ Solo para mejorar el flujo de cloz-crew: no se copia a otros proyectos, a su `AG
 
 | Tema | Cubre | Estado |
 |---|---|---|
-| [Harness, bucles y verificación](harness-bucles-verificacion.md) | Contratos, verificación, recuperación, mejora medida | Dos fuentes, ambas opinión; comprobación en sombra propuesta (2026-12-24) |
+| [Harness, bucles y verificación](harness-bucles-verificacion.md) | Contratos, verificación, recuperación, mejora medida | Dos fuentes, ambas opinión; comprobación en sombra medida y descartada (2026-12-25) |
 | [Evaluación de agentes](evaluacion-agentes.md) | Cómo saber si un cambio de prompt, modelo o flujo mejora algo | Papers leídos; bucle en marcha (2026-12-24) |
 | Memoria | Qué guardar, caducidad, consolidación. Base: [DREAMING](../../DREAMING.md) | Sin investigar |
 | Orquestación multiagente | Cuándo paralelizar, traspasos, colas | Sin investigar |

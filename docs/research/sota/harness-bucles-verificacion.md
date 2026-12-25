@@ -30,12 +30,12 @@ Falta contrastarlos con fuentes que midan.
 
 ## Mejoras pequeñas
 
-1. **Que cloz ejecute la comprobación del ticket.** Diseño abajo, en «Comprobación en sombra».
+1. **Que cloz ejecute la comprobación del ticket.** **Descartado** tras medirlo, en «Comprobación en sombra».
 2. **Motivo de parada en el informe.** Separar «atascado», «sin presupuesto» y «falta una decisión», que hoy caben todos en `BLOCKED`.
 
 ## Comprobación en sombra
 
-Propuesta, sin empezar. El humano eligió: le cuesta más un rechazo injusto que un «hecho» falso, y la comprobación la escribe el planificador.
+**Medida sin tocar el motor: no caza lo que se le escapa al revisor (resultado abajo).** El humano eligió: le cuesta más un rechazo injusto que un «hecho» falso, y la comprobación la escribe el planificador.
 
 **De dónde sale.** `feat/worker-health` ya exige una línea `Verify:` en el ticket y ejecuta el comando al recibir un DONE. Está escrito sobre el `finish.sh` antiguo: hay que portarlo a `finish.mts`. Al primer fallo marca BLOCKED y avisa al humano; aquí se propone lo contrario.
 
@@ -55,6 +55,22 @@ Propuesta, sin empezar. El humano eligió: le cuesta más un rechazo injusto que
 
 **Límite conocido:** no caza un criterio que el comando no mira, como el sitio que faltaba en `f446a68` ([evaluación](evaluacion-agentes.md)).
 
+**Resultado (medido, 2026-12-25).** Opus escribió la comprobación viendo solo el ticket, su spec y el código anterior. Se ejecutó contra trabajos ya terminados, en la caja aislada de `bench/run.sh`.
+
+| Prueba | Resultado |
+|---|---|
+| 14 tickets, código anterior y trabajo entregado | Las 14 fallan antes y pasan después |
+| 16 trabajos del banco que pasan los tests ocultos y el revisor aprobó | 0 rechazados |
+| 20 que fallan los tests ocultos y el revisor aprobó | **0 cazados** |
+| 14 que fallan los tests ocultos y el revisor rechazó | 1 cazado |
+| 2 rechazados por el revisor en tickets reales | 0 cazados |
+
+- **Coste:** 7,20 $ las 14, unos 0,51 $ cada una. La mediana de un ticket fusionado, con revisión y arreglos, es 0,56 $.
+- **Por qué no caza:** worker y planificador leen el mismo ticket; lo que uno pasa por alto suele faltar también en la comprobación. En `f446a68` el planificador dejó escrito que no cubría `crew-inbox.ts`, justo donde fallaban dos trabajos.
+- **Cautelas:** los 20 son solo 6 tickets, y varios tests ocultos piden más que el ticket ([evaluación](evaluacion-agentes.md)): no son 20 «hecho» falsos. Todos son tickets de cloz. En `graph-engine/08` la comprobación se ejecutó a medias, sin LangGraph.
+- **No medido:** si sirve contra un worker que no hace el trabajo, porque ninguno de estos lo dejó sin hacer.
+- Datos y scripts, fuera del repo: `~/.local/state/cloz/bench/verify-sombra/`.
+
 ## Fallos de revisión con formato
 
 Propuesta, sin empezar. El revisor escribe una línea por fallo, que Cloz puede leer:
@@ -67,7 +83,7 @@ F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
 - **Para qué:** el humano eligió que, si el primer arreglo automático falla, haya otro solo si el defecto se comprueba con un comando y no es el mismo de antes. Si no, se le pregunta. Hoy no se puede decidir: los fallos son texto libre, y nunca se lanza el arreglo de un arreglo (`scripts/lib/finish.mts:348`).
 - **`REPRO: none` es válido:** significa que Cloz no puede comprobarlo solo, no que el fallo valga menos.
 - **No se pide número de criterio.** En `auto-review-scope/02`, el fallo principal (un worker podía editar su ticket y evitar la revisión) no incumplía claramente ninguna casilla y se encontró leyendo código. Exigirlo empujaría a callarlo o a inventar un criterio.
-- **Orden:** después de la comprobación en sombra. Más intentos con un juez que falla dan más ocasiones de aprobar algo malo.
+- **Orden:** iba después de la comprobación en sombra, ya descartada; sin ella, decidir de nuevo si merece la pena. Más intentos con un juez que falla dan más ocasiones de aprobar algo malo.
 - **Sin resolver:** cómo saber que un fallo es «el mismo» si el revisor lo describe de otra forma. Idea: que la segunda revisión marque cada etiqueta anterior como `fixed` o `still open`.
 - **Avisos del worker:** en ese mismo ticket avisó del riesgo en `NOTES` y aun así dijo DONE. Ahora una línea `RISK:` anula el `**Review:** no` y llega destacada al revisor (`risks` en `scripts/lib/finish.mts`). Depende de que el worker la escriba.
 
@@ -93,7 +109,7 @@ F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
 
 ## Descartado
 
-Nada todavía.
+- **Comprobación del ticket ejecutada por cloz** (2026-12-25, decisión del humano): 0 cazados de 20 que se le escaparon al revisor, y casi dobla el coste del ticket. Datos en «Comprobación en sombra». Se reabre si aparecen workers que dicen DONE sin haber hecho el trabajo.
 
 ## Sin comprobar
 

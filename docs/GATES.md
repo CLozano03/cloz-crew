@@ -16,7 +16,7 @@ Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7
 
 A small task (the orchestrator classifies it, `skills/cloz-orchestrate/SKILL.md`) skips spec, breakdown and ticket approval:
 
-- **Inline:** between `cloz-small start` and `cloz-small done` the orchestrator edits code itself. Refused: a path `scripts/risk.py` calls risky, or more than 150 changed lines since the start. Sensitive-path and destructive-command checks still apply. Workers cannot use it. With none open, a code edit asks for confirmation as before.
+- **Inline:** between `cloz-small start` and `cloz-small done` the orchestrator edits code itself. Refused: a path `scripts/risk.py` calls risky, a gitignored file (it cannot be counted), or more than 150 changed lines since the start. Sensitive-path and destructive-command checks still apply. Workers cannot use it. With none open, a code edit asks for confirmation as before.
 - **One worker:** `.scratch/small-<slug>/issues/` with one ticket needs no `spec.md` or `.approved` (number, `Blocked by` and checkbox still required). A second ticket, unless it is the fix `cloz-finish` filed, brings the normal rules back for all. A high-risk diff is reviewed despite `**Review:** no`; also when the risk check cannot run.
 
 Both leave an event (`small.start`/`small.done`; `worker.started` with `path=small`).

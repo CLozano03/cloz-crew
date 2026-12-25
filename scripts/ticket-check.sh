@@ -35,22 +35,26 @@ walk() { # dir number file
   seen[$2]=2; return $r; }
 check_edges() { # file
   local -A seen=(); local n=${1##*/}; walk "${1%/*}" "${n%%[!0-9]*}" "$1"; }
-small() { # issues dir: a small-<slug> feature with exactly one ticket that is not a fix cloz-finish filed (fixes/ claims)
+others() { # issues dir, ticket name: how many other tickets it holds, not counting fixes cloz-finish filed (fixes/ claims)
   local d=$1 f state n=0 name
-  [[ $d == */.scratch/small-*/issues ]] || return 1
-  state=$(cd "$d" && . "$(dirname "$(readlink -f "$S0")")/lib.sh" && echo "$CLOZ_DIR") || return 1
   for f in "$d"/[0-9][0-9]*.md; do
     name=${f##*/}
-    grep -q "^Fix-of: .*/${d#"${d%/.scratch/*}/"}/" "$f" && grep -qs -- " ${name%.md}\$" "$state"/fixes/* && continue
+    [ -e "$f" ] && [ "$name" != "$2" ] || continue
+    grep -q "^Fix-of: .*/${d#"${d%/.scratch/*}/"}/" "$f" \
+      && state=$(cd "$d" && . "$(dirname "$S0")/lib.sh" && echo "$CLOZ_DIR") \
+      && grep -qs -- " ${name%.md}\$" "$state"/fixes/* && continue
     n=$((n+1))
   done
-  [ $n = 1 ]; }
+  echo $n; }
+small() { [[ $1 == */.scratch/small-*/issues ]] && [ "$(others "$1" "$2")" = "$3" ]; } # a small-<slug> feature with $3 tickets besides $2
+# --first <issues-dir> <ticket-name>: the same question for pi/extensions/guard.ts, before the ticket is written
+[ "${1:-}" != --first ] || { small "$2" "$3" 0; exit; }
 check() { # file
   local f=$1 abs; abs=$(readlink -f "$f" 2>/dev/null || echo "$f")
   [ -f "$f" ] || { echo "$f: not a file"; return 1; }
   case $abs in */.scratch/*/issues/[0-9][0-9]*.md) ;; *) echo "$f: not under .scratch/<feature>/issues/NN-*.md; create it with /to-tickets"; return 1;; esac
   local r=0
-  if ! small "${abs%/*}"; then
+  if ! small "${abs%/*}" "" 1; then
   [ -f "$(dirname "$(dirname "$abs")")/spec.md" ] || { echo "$f: no spec.md next to issues/ (write the spec first)"; r=1; }
   local ap; ap=$(dirname "$(dirname "$abs")")/.approved
   { grep -qx spec "$ap" && grep -qx tickets "$ap"; } 2>/dev/null || { echo "$f: spec/tickets not approved (cloz-phase approve spec|tickets, after the human approves)"; r=1; }

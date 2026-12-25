@@ -6,8 +6,9 @@ import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
 import { type FormDetails, readForm } from "../lib/typed-question.ts";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Workers are only launched by `cloz-spawn <profile> ...` (profile + deterministic placement): raw herdr launch verbs are refused.
@@ -49,7 +50,14 @@ export function orchestratorMayWrite(path: string, cwd: string): boolean {
 const SMALL = fileURLToPath(new URL("../../scripts/small.sh", import.meta.url));
 export function smallPath(path: string, cwd: string, content: string): string | undefined {
 	const r = spawnSync(SMALL, ["check", resolve(cwd, path)], { cwd, input: content, encoding: "utf8" });
-	return r.status === 0 ? "" : r.status === 1 ? r.stdout.trim() : undefined;
+	return r.status === 0 ? "" : r.status === 1 ? r.stdout.trim() || `Small path: the check failed, so the write is refused. ${r.stderr.trim()}` : undefined;
+}
+
+/** The file pi's write/edit will really touch (its expandPath): odd spaces, a leading "@", "~" and file:// URLs. */
+export function toolPath(path: string): string {
+	const p = path.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ").replace(/^@/, "");
+	if (p === "~" || p.startsWith("~/")) return join(homedir(), p.slice(2));
+	return p.startsWith("file://") ? fileURLToPath(p) : p;
 }
 
 type Edit = { oldText?: string; newText?: string };
@@ -69,14 +77,12 @@ function after(path: string, cwd: string, input: { content?: unknown; edits?: Ed
 // (.scratch/<f>/issues/NN-*.md) are written only once .scratch/<f>/.approved has "tickets". Escape: CLOZ_ANY_TICKET=1.
 // The one ticket of .scratch/small-<slug>/ needs none (ticket-check.sh checks the same); fix tickets beside it do not count.
 export const PHASE_APPROVE = /(^|[;&|(]\s*|\s)cloz-phase\s+approve\b/;
+const TICKET_CHECK = fileURLToPath(new URL("../../scripts/ticket-check.sh", import.meta.url));
 export function ticketsApproved(path: string, cwd: string): boolean {
 	const m = resolve(cwd, path).match(/^(.*\/\.scratch\/[^/]+)\/issues\/[^/]+\.md$/);
 	if (!m) return true;
-	if (/\/\.scratch\/small-[^/]+$/.test(m[1])) {
-		let others: string[] = [];
-		try { others = readdirSync(`${m[1]}/issues`).filter((n) => /^\d\d.*\.md$/.test(n) && n !== basename(path)); } catch { /* first ticket */ }
-		if (others.every((n) => /^Fix-of:/m.test(readFileSync(`${m[1]}/issues/${n}`, "utf8")))) return true;
-	}
+	// the rule for a small-<slug> feature (which tickets are filed fixes) lives in ticket-check.sh only
+	if (spawnSync(TICKET_CHECK, ["--first", `${m[1]}/issues`, basename(path)]).status === 0) return true;
 	try { return readFileSync(`${m[1]}/.approved`, "utf8").split("\n").includes("tickets"); } catch { return false; }
 }
 
@@ -123,7 +129,7 @@ export default function guard(pi: ExtensionAPI): void {
 			const found = recognizeDestructiveCommands(input.command);
 			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
 		} else if (event.toolName === "write" || event.toolName === "edit") {
-			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
+			const path = toolPath(typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "");
 			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
 			if (!worker && orchestrator && process.env.CLOZ_ANY_TICKET !== "1" && path && !ticketsApproved(path, ctx.cwd)) return { block: true, reason: "Tickets are written only after the human approves the breakdown: end your turn with it as the final message, after the reply ask (ask_user_question), then `cloz-phase approve tickets` (spec first: `cloz-phase approve spec`)." };
 			if (worker && path && flowStateInRepo(path, ctx.cwd)) return { block: true, reason: "Flow state (inbox, decisions, done) belongs in the state dir, never in the repo: use the path in your prompt." };

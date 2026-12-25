@@ -31,6 +31,8 @@ for p in scripts/guard.ts install.sh db/schema.sql src/queue.py .git/config; do
 mkdir -p d; ln -s ../install.sh d/x
 ok "symlink to a risky path is refused" '[ "$(rc ck d/x y)" = 1 ]'
 ok "a worker cannot use it" '[ "$(printf x | CLOZ_WORKER=1 rc "$S/small.sh" check "$PWD/b.py")" = 1 ]'
+echo 'ig/' >> .git/info/exclude
+ok "a gitignored file is refused: it would not add up" 'o=$(ck ig/a x); [ $? = 1 ] && [[ $o == *ignored* && $o == *cloz-plan* ]]'
 out=$(sm done)
 ok "done prints only what changed since the start" '[[ $out == *b.py* && $out != *a.txt* && $out != *wip.txt* ]] && [ ! -e .git/cloz-small ]'
 ok "both ends leave an event" 'grep -q "\"type\":\"small.start\"" "$CLOZ_HOME/events.jsonl" && grep -q "\"type\":\"small.done\"" "$CLOZ_HOME/events.jsonl"'

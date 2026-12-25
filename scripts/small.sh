@@ -38,6 +38,8 @@ case $cmd in
     risk=$(python3 "$S/risk.py" --paths "$rel" "$as" 2>&1)
     [ "$risk" = low ] || refuse "risky path $rel (${risk:-risk check failed})"
     start=$(head -1 "$state"); now=$(snap_tree); ix=$(mktemp -u)
+    # an ignored file is in no snapshot, so its writes would never add up
+    git cat-file -e "$now:$rel" 2>/dev/null || ! git check-ignore -q --no-index -- "$root/$rel" || refuse "$rel is gitignored, so its changes cannot be counted"
     # the tree as it would be after this write
     new=$(export GIT_INDEX_FILE=$ix; blob=$(git hash-object -w --stdin) && git read-tree "$now" && git update-index --add --cacheinfo "100644,$blob,$rel" && git write-tree)
     rm -f "$ix"

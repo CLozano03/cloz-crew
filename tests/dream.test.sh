@@ -36,4 +36,26 @@ rm -f "$D/last"; out=$(HERDR_ENV= "$S/start.sh" 2>&1 | sed -n '/^== Dream/,/^== 
 ck "start says dream due" "$(grep -c 'DREAM DUE' <<<"$out")" 1
 ck "start points to timer install" "$(grep -c 'docs/DREAMING.md.*Instalar el timer' <<<"$out")" 1
 ck "start has no spawn command" "$(grep -c 'spawn' <<<"$out")" 0
+# memory lives outside the repo, the same dir from the main checkout and from a worker worktree
+M=$("$S/dream.sh" memory); git worktree add -q "$T/wt" 2>/dev/null
+ck "memory under CLOZ_HOME, not in the repo" "$(case $M in "$CLOZ_HOME"/r-*/agent-memory) echo y;; esac)" y
+ck "worktree reads the same memory" "$(cd "$T/wt" && "$S/dream.sh" memory)" "$M"
+# apply: repo and memory together, or nothing
+cat > "$T/m.patch" <<'P'
+--- a/f
++++ b/f
+@@ -1 +1 @@
+-hi
++hello
+--- /dev/null
++++ b/agent-memory/fact.md
+@@ -0,0 +1 @@
++a fact
+P
+sed 's/^-hi$/-nope/' "$T/m.patch" > "$T/half.patch"
+"$S/dream.sh" apply "$T/half.patch" >/dev/null 2>&1; ck "failing repo hunk: memory untouched" "$?,$(ls "$M")" 1,INDEX.md
+"$S/dream.sh" apply "$T/m.patch" >/dev/null 2>&1; ck "apply writes both" "$(cat f),$(cat "$M/fact.md")" "hello,a fact"
+git checkout -q f
+printf -- '--- a/f\n+++ b/f\n@@ -1 +1 @@\n-hi\n+yo\n--- /dev/null\n+++ b/memory/old.md\n@@ -0,0 +1 @@\n+x\n' > "$T/old.patch"
+for c in approve apply; do o=$("$S/dream.sh" $c "$T/old.patch" 2>&1); ck "old format: $c fails clearly, nothing applied" "$?,$(grep -c 'old proposal format' <<<"$o"),$(cat f),$(ls memory 2>/dev/null)" 1,1,hi,; done
 exit $fail

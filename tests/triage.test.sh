@@ -10,11 +10,11 @@ ok "triage profile resolves" '"$S/profiles.sh" resolve triage >/dev/null'
 ok "triage cannot write/edit" '! grep -E "^TOOLS=.*(write|edit)" "$R/profiles/triage.conf"'
 cd "$T" && git init -q mine && cd mine
 a=$("$S/decide.sh" new --from w --title "mine-q" --opt "A: x" --opt "B: y")
-b=$("$S/decide.sh" new --from w --title "other-q" --project zitadel-poc --opt "A: x" --opt "B: y")
+b=$("$S/decide.sh" new --from w --title "other-q" --project acme-poc --opt "A: x" --opt "B: y")
 ok "new defaults project to repo name" 'grep -q "^project: mine$" "$CLOZ_HOME/decisions/$a.md"'
 ok "pending hides other projects" 'o=$("$S/decide.sh" pending); echo "$o" | grep -q mine-q && ! echo "$o" | grep -q other-q'
 ok "list hides other projects" 'o=$("$S/decide.sh" list); echo "$o" | grep -q mine-q && ! echo "$o" | grep -q other-q'
-ok "pending --project X shows X only" 'o=$("$S/decide.sh" pending --project zitadel-poc); echo "$o" | grep -q other-q && ! echo "$o" | grep -q mine-q'
+ok "pending --project X shows X only" 'o=$("$S/decide.sh" pending --project acme-poc); echo "$o" | grep -q other-q && ! echo "$o" | grep -q mine-q'
 ok "pending --json hides other projects" '! "$S/decide.sh" pending --json | grep -q other-q'
 ok "--project all shows both" 'o=$("$S/decide.sh" list --project all); echo "$o" | grep -q mine-q && echo "$o" | grep -q other-q'
 # triage never closes/approves: reading + listing leaves decisions open

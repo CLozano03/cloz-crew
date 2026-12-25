@@ -28,7 +28,7 @@ Leídos enteros. [M] = medido · [O] = opinión o deducción mía. A = arXiv 260
 - Que no haya ninguna instrucción útil: la potencia no da para efectos de 2 puntos.
 
 **cloz hoy.** 10 líneas en `AGENTS.md:1-11`, varias para el orquestador (`AGENTS.md:5-7`; el worker no tiene `ask_user_question`, `profiles/implement.conf:4`). El banco usa el AGENTS.md del commit antiguo (`bench/run.sh:16-19`, 10 líneas en los 10 tickets) y no lee `CONTEXT` del perfil (`bench/run.sh:43,49-52`): hoy no puede comparar con y sin.
-En `$CLOZ_HOME/bench/base/*/session.jsonl`, 9 de 9 sesiones leídas hacen `cat memory/INDEX.md` en su primer comando (`AGENTS.md:8`) y el índice está vacío (`memory/INDEX.md:1-3`). Ninguna leyó `docs/research/sota` [M, n=9, pasada en curso].
+En `$CLOZ_HOME/bench/base/*/session.jsonl`, 9 de 9 sesiones leídas hacen `cat` del índice de memoria en su primer comando (`AGENTS.md:8`) y el índice está vacío (`memory/INDEX.md:1-3`). Ninguna leyó `docs/research/sota` [M, n=9, pasada en curso].
 
 **Cambios**
 | # | Cambio | Prueba en el banco | Medida | Lo mata |

@@ -30,7 +30,5 @@
 |---|---|
 | [Roadmap](ROADMAP.md) | What is planned next |
 | [Decisions](decisions/) | Design decisions (Spanish) |
-| [Incidents](incidents/) | What broke and why (Spanish) |
 | [Research](research/) | Comparisons and measurements |
 | [State of the art](research/sota/README.md) (Spanish) | Best known practice per topic, and bold changes to try |
-| [Exploration](explore/) | Early notes (Spanish) |

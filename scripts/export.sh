@@ -9,7 +9,9 @@ cp_(){ [ -d "$1" ] && tar -C "$1" --exclude='jira-config.yml' --exclude='auth*' 
 cp_ "$H" "$st/cloz_home"; cp_ "$P" "$st/profiles"
 [ -f "$PI/settings.json" ] && cp "$PI/settings.json" "$st/clozpi/"
 repo=$(git rev-parse --show-toplevel 2>/dev/null || true)
-jq -n --arg d "$(date -u +%FT%TZ)" --arg a "$here" --arg b "$repo" '{version:1,date:$d,repos:([$a,$b]|map(select(.!=""))|unique)}' > "$st/manifest.json"
+# memory is keyed by the main checkout: list it too, so import can rename it when exporting from a worktree
+main=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true); main=${main%/.git}
+jq -n --arg d "$(date -u +%FT%TZ)" --arg a "$here" --arg b "$repo" --arg c "$main" '{version:1,date:$d,repos:([$a,$b,$c]|map(select(.!=""))|unique)}' > "$st/manifest.json"
 tar -C "$st" -cf "$out" .
 echo "exported: $out"
 echo "Reconfigure on the new machine (not exported):"

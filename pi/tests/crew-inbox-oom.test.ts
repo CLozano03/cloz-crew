@@ -22,7 +22,7 @@ test("an OOM kill in a worker's scope is told to the orchestrator once", async (
 			on: (e: string, f: Function) => (on[e] = f),
 			registerCommand: () => {},
 			events: { on: () => () => {} },
-			exec: async (_cmd: string, args: string[]) => ({ code: 0, stdout: args[1]?.includes("CLOZ_DIR") ? dir : '"agent_status":"working"' }),
+			exec: async (_cmd: string, args: string[]) => ({ code: 0, stdout: args[1]?.includes("CLOZ_DIR") ? dir : args[1] === "--orphans" ? "" : '"agent_status":"working"' }),
 			sendMessage: (m: { content: string }) => sent.push(m.content),
 		} as never);
 		await on.session_start({}, { cwd: dir, getContextUsage: () => undefined });

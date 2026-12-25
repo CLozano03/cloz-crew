@@ -111,4 +111,14 @@ waive 07-n; p=$("$S/wt.sh" new nr 07-n); echo r > "$p/r.txt"; done_ 07-n 'RISK: 
 ok "a RISK line overrides the waiver: reviewed, not merged, told to the reviewer" '[ -s "$SPAWNS" ] && ! git cat-file -e feat/nr:r.txt 2>/dev/null && grep -q "check it first: RISK: a worker can" "$CLOZ_DIR/briefs/07-n-review.md"'
 waive 08-n; done_ 08-n 'RISK: none'
 ok "RISK: none keeps the waiver" '[ ! -s "$SPAWNS" ]'
+# --- a small ticket with a high-risk diff is reviewed despite its waiver; a risk check that cannot run too
+mkdir -p .scratch/small-s/issues
+small() {
+  mkdir -p "$CLOZ_DIR/tickets"; printf '%s\n' "$PWD/.scratch/small-s/issues/$1.md" > "$CLOZ_DIR/tickets/$1"; waive "$1"; p=$("$S/wt.sh" new small-s "$1"); }
+small 10-s; echo d > "$p/notes.md"; done_ 10-s
+ok "small ticket, low-risk diff: the waiver holds" '[ ! -s "$SPAWNS" ]'
+small 11-s; echo x > "$p/install.sh"; done_ 11-s
+ok "small ticket, high-risk diff: reviewed despite Review: no" '[ -s "$SPAWNS" ] && ! git cat-file -e feat/small-s:install.sh 2>/dev/null'
+mkdir -p "$CLOZ_DIR/tickets"; printf '%s\n' "$PWD/.scratch/small-s/issues/12-s.md" > "$CLOZ_DIR/tickets/12-s"; waive 12-s; done_ 12-s # no worktree, no snapshot
+ok "small ticket, risk check cannot run: reviewed" '[ -s "$SPAWNS" ]'
 exit $fail

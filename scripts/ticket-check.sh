@@ -26,7 +26,7 @@ check() { # file
   { grep -qx spec "$ap" && grep -qx tickets "$ap"; } 2>/dev/null || { echo "$f: spec/tickets not approved (cloz-phase approve spec|tickets, after the human approves)"; r=1; }
   grep -qi 'blocked by' "$f" || { echo "$f: no 'Blocked by' line (declare edges, or 'None (can start immediately)')"; r=1; }
   grep -qE '^[[:space:]]*- \[[ xX]\]' "$f" || { echo "$f: no acceptance criteria checkbox ('- [ ] ...')"; r=1; }
-  # same pattern as finish.mts: a waived review needs its reason
+  # same pattern as lib/spawn.mts: a waived review needs its reason
   grep -E '^\*\*Review:\*\* no\b' "$f" | grep -qvE '^\*\*Review:\*\* no \(.*[^[:space:])].*\)[[:space:]]*$' && { echo "$f: '**Review:** no' needs a reason: '**Review:** no (why)'"; r=1; }
   return $r; }
 for a in "$@"; do

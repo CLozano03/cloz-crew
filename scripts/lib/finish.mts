@@ -437,10 +437,8 @@ function report(id: string): void {
 	const oroot = rootOf(orig);
 	const wtEnv = () => isFile(at("wt", `${id}.env`));
 	let review = "";
-	// The ticket may waive its own review (same pattern in ticket-check.sh); never a fix, nor work a review was briefed on.
-	const ticket = cat(ticketOf(id, oroot));
-	const waived = /^\*\*Review:\*\* no \(.*[^\s)].*\)\s*$/m.test(ticket) && !/^Fix-of:/m.test(ticket)
-		&& !fixed(id) && !isFile(at("briefs", `${id}-review.md`));
+	// waived/<id> is spawn's record of the ticket's waiver; never for a fix, nor work a review was briefed on.
+	const waived = isFile(at("waived", id)) && !fixed(id) && !isFile(at("briefs", `${id}-review.md`));
 	const wantsReview = (process.env.CLOZ_AUTO_REVIEW !== "0" && autoReview && own && !waived)
 		|| isFile(reviewFile(fixed(id) ?? "")) || discarded(id, oroot) // a fix carries unapproved work: never merged unreviewed
 		// Work a review was briefed on and did not approve: relaunching the ticket with auto review off does not merge it unreviewed.

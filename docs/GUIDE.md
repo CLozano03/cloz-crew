@@ -257,7 +257,7 @@ Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.con
 | `cloz-queue list\|drain` | Spawns waiting for a gate (same as `cloz-spawn --queue` / `--drain`) | n/a |
 
 - Weights: haiku 1, sonnet 3, opus 15; token kinds input 1, cache write 1.25, cache read 0.1, output 5.
-- `LIMIT=0` means uncalibrated: the units gate never blocks.
+- `LIMIT=0` turns the units gate off (the line says `LIMIT off`): the real plan % is the gate.
 - While waiting, `cloz-await` re-checks every `CLOZ_USAGE_EVERY` s (150). If a limit is hit mid-run it warns and files one `now` decision (wait / stop-low / force). It never kills a worker.
 - Override one spawn with `cloz-spawn --force ...`.
 - The plan % is account-wide; the weighted units are exact but only see this machine.

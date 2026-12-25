@@ -108,7 +108,7 @@ function main([since, minutes, piDir, ...args]: string[]): void {
 		if (limit === 0) throw new Exit("budget: LIMIT must be 0 (off) or a non-zero number", 2);
 		line += ` · ${fixed("%.0f", String((100 * used) / limit))}% of LIMIT=${env.LIMIT}`;
 		if (used >= num("BLOCK_AT") * limit) block.push(`units >= ${env.BLOCK_AT} of LIMIT`);
-	} else line += " · LIMIT uncalibrated";
+	} else line += " · LIMIT off";
 	const worst = five.find((v) => Number(v) >= blockPct);
 	if (worst !== undefined) block.push(`plan 5h ${worst}% >= ${env.BLOCK_PCT}%`);
 	if (seven && Number(seven) >= blockPct7) block.push(`plan 7d ${seven}% >= ${env.BLOCK_PCT_7D}%`);

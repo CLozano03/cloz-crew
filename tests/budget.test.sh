@@ -18,7 +18,7 @@ cached() { printf '{"at":%s,"windows":[{"label":"5-hour","percent":%s},{"label":
 nousage() { rm -f "$CLOZ_HOME/usage-live.json" "$HOME/.pi/agent/usage.json"; }
 
 conf; nousage
-run; ok "no usage: line and plan unknown" '[ $rc = 0 ] && [ "$out" = "used=0 units/5h (claude=0 pi=0) · plan unknown · LIMIT uncalibrated" ]'
+run; ok "no usage: line and plan unknown" '[ $rc = 0 ] && [ "$out" = "used=0 units/5h (claude=0 pi=0) · plan unknown · LIMIT off" ]'
 # haiku (100+100+100+100 kinds: 100+125+10+500=735)*1, sonnet 100 in*3=300, opus 100 out*5*15=7500
 { cl a claude-haiku "$now" 100 100 100 100; cl b claude-sonnet "$now" 100 0 0 0; } > "$C/s.jsonl"
 pim c claude-opus "$now" 0 0 0 100 > "$P/s.jsonl"

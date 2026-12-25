@@ -30,10 +30,11 @@ function tokens(path: string): Json {
 export function record(id: string, clozDir: string): void {
 	let meta: Json;
 	try { meta = JSON.parse(readFileSync(join(clozDir, "meta", `${id}.json`), "utf8")); } catch { return; }
-	const log = process.env.CLOZ_USAGE_LOG || join(process.env.HOME ?? homedir(), ".local/state/cloz/usage.jsonl");
+	const log = process.env.CLOZ_USAGE_LOG || join(process.env.CLOZ_HOME || join(process.env.HOME ?? homedir(), ".local/state/cloz"), "usage.jsonl");
 	let rows = "";
 	try { rows = readFileSync(log, "utf8"); } catch { /* first row */ }
-	if (rows.split("\n").some((l) => { const at = l.indexOf(`"id":"${id}"`); return at >= 0 && l.indexOf('"end"', at) >= 0; })) return; // already recorded
+	// already recorded: the same run, not just the same id (projects share the log, and a ticket may be relaunched)
+	if (rows.split("\n").some((l) => { try { const r = JSON.parse(l); return r.id === id && r.started === meta.started; } catch { return false; } })) return;
 	let tok: Json = { calls: null, input: null, output: null, cache_read: null, cache_write: null, cost_usd: null, model: null };
 	if (meta.kind === "pi") {
 		const before = process.env.CLOZ_DIR;

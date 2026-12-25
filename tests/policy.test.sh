@@ -78,4 +78,7 @@ mkdir -p "$CLOZ_DIR/meta" "$CLOZ_DIR/tickets"
 run_of $OLD 1; run_of $NEW 2; ok "relaunch: usage is the new run's" '[ "$(used)" = 2 ]'
 rm "$PI_CODING_AGENT_DIR/sessions/p/$NEW.jsonl"; echo t > "$CLOZ_DIR/tickets/01-t"
 ok "relaunch without a new session: the old usage is not recorded" '[ "$(used)" = null ]'
+rec() { echo "{\"id\":\"$1\",\"kind\":\"x\",\"started\":$2,\"start\":{}}" > "$CLOZ_DIR/meta/$1.json"; (unset CLOZ_USAGE_LOG; "$S/usage-log.sh" record "$1"); }
+rm -f "$CLOZ_HOME/usage.jsonl"; rec 02-t 1; rec 02-t 1; rec 02-t 2
+ok "usage log is in CLOZ_HOME: one row per run, a second run of the same id counts" '[ "$(jq -c .started "$CLOZ_HOME/usage.jsonl" | xargs)" = "1 2" ]'
 exit $fail

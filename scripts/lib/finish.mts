@@ -233,6 +233,9 @@ function queued(id: string): string[] {
 	});
 }
 
+/** The worker's own warnings about its work ("RISK: none" is not one). */
+const risks = (report: string) => report.split("\n").filter((l) => /^RISK:\s*(?!none\W*$)\S/i.test(l));
+
 /** One review worker per report version of a DONE that passed both gates (or per new commit of work in review). */
 function launchReview(id: string, oroot: string, notes?: string): void {
 	// One review at a time: its brief records what it reviews, so it is not rewritten under it. Its verdict starts the next one.
@@ -244,6 +247,7 @@ function launchReview(id: string, oroot: string, notes?: string): void {
 		`Ticket (spec is its sibling spec.md): ${ticketFiles(oroot, id)[0] ?? `not found for ${id}; ask via the report`}`,
 		`Worker report: ${rep}`,
 		...cat(rep).split("\n").filter((l) => /^(COMMIT|EVIDENCE):/.test(l)).slice(0, 3),
+		...risks(cat(rep)).map((l) => `The worker warns, check it first: ${l}`),
 		...notes.split("\n").filter((l) => l.startsWith("note: ")), // changed files outside Scope
 	];
 	if (inReview(id)) {
@@ -554,8 +558,8 @@ function gate(id: string) {
 	const orig = reviewed(id, D, root);
 	const own = orig === id;
 	const oroot = rootOf(orig);
-	// waived/<id> is spawn's record of the ticket's waiver; never for a fix, nor work a review was briefed on.
-	const waived = isFile(at("waived", id)) && !fixed(id) && !isFile(at("briefs", `${id}-review.md`));
+	// waived/<id> is spawn's record of the ticket's waiver; never for a fix, work a review was briefed on, or a report that warns of a risk.
+	const waived = isFile(at("waived", id)) && !risks(bytes.toString()).length && !fixed(id) && !isFile(at("briefs", `${id}-review.md`));
 	const wantsReview = (process.env.CLOZ_AUTO_REVIEW !== "0" && autoReview && own && !waived)
 		|| isFile(reviewFile(fixed(id) ?? "")) || discarded(id, oroot) // a fix carries unapproved work: never merged unreviewed
 		// Work a review was briefed on and did not approve: relaunching the ticket with auto review off does not merge it unreviewed.

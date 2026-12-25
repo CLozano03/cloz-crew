@@ -93,7 +93,7 @@ ok "review brief carries the scope note, once" '[ "$(grep -c "^note: outside Sco
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; git commit -qm init --allow-empty
 I=.scratch/nr/issues; mkdir -p "$I" "$CLOZ_DIR/briefs" "$CLOZ_DIR/fixof" "$CLOZ_DIR/waived"
 tk() { printf '# %s\n\n%s\n' "$1" "$2" > "$I/$1.md"; }
-done_() { : > "$SPAWNS"; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/$1.md"; out=$("$S/finish.sh" "$1" 2>&1); }
+done_() { : > "$SPAWNS"; printf 'STATUS: DONE\nCHECKS: ok\n%s\n' "${2:-}" > "$CLOZ_DIR/inbox/$1.md"; out=$("$S/finish.sh" "$1" 2>&1); }
 waive() { : > "$CLOZ_DIR/waived/$1"; }
 waive 01-n; done_ 01-n
 ok "waived at launch: DONE launches no review" '[ ! -s "$SPAWNS" ]'
@@ -107,4 +107,8 @@ waive 05-n; echo 01-n > "$CLOZ_DIR/fixof/05-n"; done_ 05-n
 ok "a fix of a failed review is reviewed" '[ -s "$SPAWNS" ]'
 waive 06-n; p=$("$S/wt.sh" new nr 06-n); echo w > "$p/w.txt"; done_ 06-n
 ok "Review: no in a worktree is merged on DONE" '[ ! -s "$SPAWNS" ] && git cat-file -e feat/nr:w.txt && [ ! -f "$CLOZ_DIR/wt/06-n.env" ]'
+waive 07-n; p=$("$S/wt.sh" new nr 07-n); echo r > "$p/r.txt"; done_ 07-n 'RISK: a worker can skip its review'
+ok "a RISK line overrides the waiver: reviewed, not merged, told to the reviewer" '[ -s "$SPAWNS" ] && ! git cat-file -e feat/nr:r.txt 2>/dev/null && grep -q "check it first: RISK: a worker can" "$CLOZ_DIR/briefs/07-n-review.md"'
+waive 08-n; done_ 08-n 'RISK: none'
+ok "RISK: none keeps the waiver" '[ ! -s "$SPAWNS" ]'
 exit $fail

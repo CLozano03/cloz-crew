@@ -84,7 +84,7 @@ Without `crew-inbox`, `cloz-await` also prints `<id>: agent gone, no report`, `<
 The life of a ticket:
 
 1. **Report.** The worker writes `inbox/<id>.md` and stops. A report without a valid `STATUS:`, a DONE without evidence or a diff that adds a credential is BLOCKED by policy: you are asked.
-2. **Review.** A passing DONE stays on its branch, `IN REVIEW`, until a `review` worker reports DONE; then it is merged into `feat/<feature>`. Without a review (profile with `AUTO_REVIEW=0`, `CLOZ_AUTO_REVIEW=0`, or a ticket with `**Review:** no (reason)`) it is merged at once.
+2. **Review.** A passing DONE stays on its branch, `IN REVIEW`, until a `review` worker reports DONE; then it is merged into `feat/<feature>`. Without a review (profile with `AUTO_REVIEW=0`, `CLOZ_AUTO_REVIEW=0`, or a ticket with `**Review:** no (reason)`, unless the report has a `RISK:` line) it is merged at once.
 3. **Fix.** A review FAIL launches one fix ticket (`NN-fix-*.md`) on the ticket's branch, with the original profile and skill; approving it merges both. `CLOZ_AUTO_FIX=0` disables it.
 4. **Question.** Review BLOCKED or dead, a second failure, a merge conflict or a fix that cannot be launched: nothing is merged and you are asked. Answering `accept` to a review decision merges the work it was about.
 
@@ -150,7 +150,7 @@ With `CLOZ_JIRA_PROJECT` set, spawn moves the issue to In Progress, a DONE repor
 
 | Code | Meaning | What to do |
 |---|---|---|
-| 0 | Worker launched, prints `<id> <pane>` | `cloz-await <id>` |
+| 0 | Worker launched, prints `<id> <pane>` | End the turn: the report is pushed (without `crew-inbox`: `cloz-await <id>`) |
 | 3 | Budget gate (only seen while draining, see below) | Wait for the window to reset |
 | 4 | Gate blocked: spawn **queued**, prints `QUEUED ...` | An open orchestrator launches it; by hand: `cloz-spawn --drain` |
 | 5 | Spawn quota (only seen while draining) | Wait, or raise `MAX_*` |
@@ -269,7 +269,7 @@ MAX_SPAWN_HOUR=8 MAX_SPAWN_DAY=60 MAX_CONCURRENT=4
 
 - `W_*` weigh each model and `K_*` each token kind.
 - `LIMIT=0` turns the units gate off (the line says `LIMIT off`): the real plan % is the gate.
-- While workers run, `crew-inbox` (or `cloz-await`, every `CLOZ_USAGE_EVERY` s) re-checks every 150 s. If a limit is hit mid-run it warns and files one `now` decision (wait / stop-low / force). It never kills a worker.
+- While workers run, `crew-inbox` re-checks every 150 s (`cloz-await`: every `CLOZ_USAGE_EVERY` s, default 150). If a limit is hit mid-run it warns and files one `now` decision (wait / stop-low / force). It never kills a worker.
 - Override one spawn with `cloz-spawn --force ...`.
 - The plan % is account-wide; the weighted units are exact but only see this machine.
 
@@ -349,7 +349,7 @@ One skill and one ticket per worker. Reports 15 lines or fewer. Send paths, neve
 
 **`rm` without confirmation (`CLOZ_RM_SAFE`).** clozpi's `guard` extension asks before destructive shell commands, except removals whose targets are all temporary or regenerable: under `/tmp`, `/var/tmp` or `/dev/shm` (never the directory itself), or under a directory named `node_modules`, `dist`, `build`, `.vite`, `.cache`, `coverage`, `__pycache__`, `test-results` or `playwright-report` (never `.cache` directly under your home: it holds downloaded models). A single plain `rm` also allows targets inside the current directory (never the directory itself). In a compound command (`&&`, `;`, `|`, several lines) the current directory does not count; a variable counts only if the same command assigns it from `mktemp` or a literal temporary path (never a variable already in the environment; `$D/x` only if the assignment surely runs). A relative target after a `cd` needs a literal `cd` path. It also asks when a compound command creates links or moves files, sources a file and targets a variable, or has a quoted or commented heredoc. It still asks for `..`, `~`, globs outside a temporary root, `eval`, `sh -c`, `xargs`, `find -delete`, git or database matches, and anything it does not understand (including the word `rm` in quotes or comments). Symlinks are resolved, so a link pointing outside is not safe. Set `CLOZ_RM_SAFE` (`:`-separated; absolute entry = root, otherwise a directory name) in the shell that starts clozpi, e.g. `export CLOZ_RM_SAFE=/tmp:node_modules:dist`. Setting it replaces the default list. Code: `pi/lib/safe-rm.ts`.
 
-**Foreground `sleep` is blocked.** `guard` refuses `sleep` of 30 s or more (it freezes the turn, so steering cannot land). Use `bg_run`, which notifies on completion.
+**Foreground `sleep` is blocked** in the orchestrator and interactive sessions (the shipped worker profiles do not load `guard` or `bg_run`). `guard` refuses `sleep` of 30 s or more (it freezes the turn, so steering cannot land). Use `bg_run`, which notifies on completion.
 
 **Claude Code "external directory" prompt (`cloz-claude-dirs`).** That prompt comes from Claude Code, not pi: it appears when a claude worker touches a directory outside its cwd. `cloz-claude-dirs [settings.json]` (default `~/.claude/settings.json`) merges into `.permissions.additionalDirectories` the paths in `config/claude-dirs.json` (`~` expands) plus every git repo directly under `$HOME`; anything else still prompts. It is idempotent and `install.sh` runs it, so to allow another directory edit `config/claude-dirs.json` and rerun `cloz-claude-dirs` (or `install.sh`); a new repo in `~` needs a rerun too.
 

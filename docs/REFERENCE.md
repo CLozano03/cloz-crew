@@ -10,7 +10,7 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
 A ticket line `**Review:** no (reason)` does the same for that ticket (read at launch, so an edit made later does not count; never for a fix, work a review was already briefed on, or a report with a `RISK:` line, which the review is told to check first); without a reason `ticket-check` rejects it.
 
-Auto-fix (only for work with no worktree; unmerged work in review always gets a decision, see GATES.md): when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill. The human gets the decision instead if the fix's review fails, the review is BLOCKED, the original ticket is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
+Auto-fix (for unmerged work the fix starts from the ticket's branch, see GATES.md): when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill. The human gets the decision instead if the fix's review fails, the review is BLOCKED, the original ticket is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
 
 Report format (worker writes, 15 lines or fewer):
 ```
@@ -85,7 +85,7 @@ sequenceDiagram
   O->>H: ONE ask_user_question form (all open decisions)
   H-->>O: answers
   O->>D: answer id "choice + reason"
-  O->>W: cloz-send id "path of decisions/done/id.md"
+  O->>W: answer in the ticket, cloz-spawn same id
 ```
 
 ## Worker status (what the orchestrator does)
@@ -96,8 +96,8 @@ stateDiagram-v2
   Working --> Done: inbox STATUS DONE
   Working --> Failed: inbox STATUS FAIL
   Working --> Blocked: inbox STATUS BLOCKED / herdr blocked
-  Blocked --> Working: cloz-send answer path
-  Failed --> Working: cloz-send fix hint
+  Blocked --> Spawned: answer in ticket, cloz-spawn same id
+  Failed --> Spawned: hint in ticket, cloz-spawn same id
   Done --> [*]: pane closed by cloz-finish
 ```
 

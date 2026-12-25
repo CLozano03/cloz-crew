@@ -10,7 +10,7 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
 A ticket line `**Review:** no (reason)` does the same for that ticket (read at launch, so an edit made later does not count; never for a fix, work a review was already briefed on, or a report with a `RISK:` line, which the review is told to check first); without a reason `ticket-check` rejects it.
 
-Auto-fix (only for work with no worktree; unmerged work in review always gets a decision, see GATES.md): when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill. The human gets the decision instead if the fix's review fails, the review is BLOCKED, the original ticket is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
+Auto-fix: when an auto-review reports FAIL, `finish.sh` writes a fix ticket (`NN-fix-*.md`, same feature) and launches it once with the original worker's profile and skill; for unmerged work in review the fix's worktree is cut from that work (see GATES.md). The human gets the decision instead if the fix's review fails, the review is BLOCKED (or blocked by policy), the work is held after a non-passing report, the original ticket or its profile/skill is not found, or the launch is refused (queued is not refused) or was interrupted (the fix may be running: check first). `CLOZ_AUTO_FIX=0` turns it off.
 
 Report format (worker writes, 15 lines or fewer):
 ```
@@ -58,11 +58,11 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 ### Decisions and views
 | Command | Does |
 |---|---|
-| `cloz-decide new` | `--from`, `--title`, ≥2 `--opt`; optional `--type decision\|approval\|info` (approval needs `--preview FILE`), `--urgency now\|today\|whenever` (today), `--expires HOURS` (now: none, today: 24, whenever: 72), `--ctx`, `--why`, `--example`, `--rec`, `--default`, `--worker`, `--project`, `--supersedes ID`. Prints the id. Exit 2 unknown flag |
-| `cloz-decide list [--all] [--no-sweep] [--project P]` | Sweeps, then open decisions of project P (default this repo, `all` = every one) |
+| `cloz-decide new` | `--from`, `--title`; `--type decision` (default; ≥2 `--opt`), `approval` (needs `--preview FILE`; with fewer than 2 `--opt` they are approve/reject) or `info` (no `--opt` needed: `ack`). Optional `--urgency now\|today\|whenever` (today), `--expires HOURS` (now: none, today: 24, whenever: 72), `--ctx`, `--why`, `--example`, `--rec`, `--default`, `--worker`, `--project`, `--supersedes ID`. Prints the id. Exit 2 unknown flag, missing `--from`/`--title`, bad `--urgency`/`--type`, too few `--opt`, approval without `--preview` |
+| `cloz-decide list [--all] [--no-sweep] [--project P]` | Sweeps, then open decisions of project P (default this repo, `all` = every one); `--all` adds the closed ones (answered, superseded, unanswered) |
 | `cloz-decide pending [--json] [--project P]` | Open decisions as `ask_user_question` payloads; `--json`: batches of at most 4, stale ones grouped in one question |
-| `cloz-decide show <id>` / `answer <id> <text>` | Whole file / record the answer, move to `decisions/done/`, message the worker |
-| `cloz-decide sweep` | Expired `whenever` with a default is answered with it; other expired or orphaned ones become STALE, archived as `unanswered` 3 days after creation. Never decides `now`/`today` |
+| `cloz-decide show <id>` / `answer <id> <text>` | Whole file / record the answer, move to `decisions/done/`, message the worker if it is still running |
+| `cloz-decide sweep` | Expired `whenever` with a default is answered with it; other expired or orphaned ones become STALE. A STALE one without a default is archived as `unanswered` 3 days after creation; with a default it stays open. Never decides `now`/`today` |
 | `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask jevos whether it needs a human (≥0.9 act, ≤0.1 ignore) / set the mark. Never closes |
 | `cloz-status [feature\|dir] [--detail\|--json\|--changed]` | 3-line summary of a feature. Exit 2 usage. See [GUIDE.md](GUIDE.md#cloz-status-the-summary-the-human-reads) |
 | `cloz-start` | Briefing after a reboot: env, tickets, budget, queue, decisions, journal, agents, git, timers. Only renames the herdr tab |
@@ -162,7 +162,8 @@ sequenceDiagram
   O->>H: ONE ask_user_question form (all open decisions)
   H-->>O: answers
   O->>D: answer id "choice + reason"
-  O->>W: cloz-send id "path of decisions/done/id.md"
+  Note over W: pane closed once the BLOCKED report is handled
+  O->>W: cloz-spawn again, ticket names decisions/done/id.md
 ```
 
 ## Worker status (what the orchestrator does)
@@ -170,12 +171,18 @@ sequenceDiagram
 stateDiagram-v2
   [*] --> Spawned: cloz-spawn
   Spawned --> Working: prompt sent
+  Working --> Waiting: herdr blocked (dialog)
+  Waiting --> Working: answered
   Working --> Done: inbox STATUS DONE
   Working --> Failed: inbox STATUS FAIL
-  Working --> Blocked: inbox STATUS BLOCKED / herdr blocked
-  Blocked --> Working: cloz-send answer path
-  Failed --> Working: cloz-send fix hint
+  Working --> Blocked: inbox STATUS BLOCKED
   Done --> [*]: pane closed by cloz-finish
+  Failed --> [*]: pane closed by cloz-finish
+  Blocked --> [*]: pane closed by cloz-finish
+  note right of Failed
+    No cloz-send after a report:
+    retry with a new cloz-spawn
+  end note
 ```
 
 ## Who talks to whom

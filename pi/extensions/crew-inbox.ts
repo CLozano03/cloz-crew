@@ -178,6 +178,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let lastBeat = Date.now();
 		let lastDrain = 0;
 		let lastOrphans = 0;
+		let orphansFailed = "";
 		let ended = false; // a worker ended since the last drain
 		let held = ""; // a drain that ended while paused: its line waits
 		const queue = join(process.env.CLOZ_HOME || join(homedir(), ".local", "state", "cloz"), "queue");
@@ -251,7 +252,11 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			if (Date.now() - lastOrphans >= BEAT_EVERY_MS) {
 				lastOrphans = Date.now();
 				const o = await finish("--orphans"); // work in review that no reviewer will ever close
-				if (o.stdout.trim()) await push("cloz-heartbeat", o.stdout.trim());
+				const failed = o.code === 0 ? "" : `finish.sh --orphans failed (exit ${o.code}${o.killed ? ", timeout" : ""}): ${o.stderr.trim().slice(0, 300)}`;
+				// a lasting failure is said once, not every 5 min
+				const news = [o.stdout.trim(), failed === orphansFailed ? "" : failed].filter(Boolean).join("\n");
+				orphansFailed = failed;
+				if (news) await push("cloz-heartbeat", news);
 			}
 			for (const id of ls(join(dir, "panes"))) {
 				if (foreign(dir, id)) continue;

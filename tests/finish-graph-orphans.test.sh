@@ -92,14 +92,44 @@ EOF
 session() { HERDR_ENV=1 CLOZ_WORKER= node "$T/session.mjs" "$PWD/pi/extensions/crew-inbox.ts" "$T/empty"; }
 # a turn wait (600 s) and two git steps (300 s each)
 ok "a session recovers on start, with a time limit above wt.sh's" '[ "$(session)" -ge 1200000 ]'
+# 01-w's report is there and already handled
+handled() { mkdir -p "$CLOZ_DIR/done"; date -r "$CLOZ_DIR/inbox/01-w.md" +%s > "$CLOZ_DIR/done/01-w"; }
+# graph-engine/20: a worker that ended $1 with no commits of its own, its branch synced with feat/f, is not merged
+unfinished() (
+  rfix "$T/unf-$1" tidy; rm "$wpath/w.txt"; rrep 01-w "$1"; [ "$1" != DONE ] || echo 'STATUS: DONE' > "$CLOZ_DIR/inbox/01-w.md"
+  git checkout -q feat/f; echo other > other; git add other; git commit -qm other; git checkout -q develop; git -C "$wpath" merge -q feat/f
+  orphans; orphans; ! grep -q '^MERGED' "$W/recovered" && [ -f "$CLOZ_DIR/wt/01-w.env" ] && [ -d "$wpath" ]
+)
+ok "BLOCKED with no commits, synced: not announced as merged, worktree kept" 'unfinished BLOCKED'
+ok "so is FAIL" 'unfinished FAIL'
+ok "so is a DONE without evidence" 'unfinished DONE'
 # graph-engine/14 review: --orphans commits nothing. A stopped fix of 01-w with unsaved work, nothing merged:
-(rfix "$T/dirty" implement; mkdir -p "$CLOZ_DIR/fixof"; echo 01-w > "$CLOZ_DIR/fixof/02-fix-w"; mkdir -p "$CLOZ_DIR/done"; mv "$CLOZ_DIR/inbox/01-w.md" "$CLOZ_DIR/done/01-w"; : > "$CLOZ_DIR/done/02-fix-w"
+(rfix "$T/dirty" implement; mkdir -p "$CLOZ_DIR/fixof"; echo 01-w > "$CLOZ_DIR/fixof/02-fix-w"; handled; : > "$CLOZ_DIR/done/02-fix-w"
  p=$("$R/scripts/wt.sh" new f 02-fix-w | tail -1); echo half > "$p/half.txt"; head=$(git -C "$p" rev-parse HEAD); w=$(git -C "$wpath" rev-parse HEAD)
  orphans; [ "$(git -C "$p" rev-parse HEAD)" = "$head" ] && [ "$(git -C "$wpath" rev-parse HEAD)" = "$w" ] && [ -f "$p/half.txt" ] && [ -f "$wpath/w.txt" ]); rc=$?
 ok "--orphans leaves unsaved work of a stopped fix and ticket uncommitted" '[ $rc = 0 ]'
 # ... and the ticket a fix fixes is swept under its own lock, not the fix's
-(rfix "$T/lock" implement; mkdir -p "$CLOZ_DIR"/{fixof,locks}; echo 01-w > "$CLOZ_DIR/fixof/02-fix-w"; mkdir -p "$CLOZ_DIR/done"; mv "$CLOZ_DIR/inbox/01-w.md" "$CLOZ_DIR/done/01-w"
+(rfix "$T/lock" implement; mkdir -p "$CLOZ_DIR"/{fixof,locks}; echo 01-w > "$CLOZ_DIR/fixof/02-fix-w"; handled
  git -C "$wpath" add w.txt; git -C "$wpath" commit -qm w; git checkout -q feat/f; git merge -q --no-ff -m m cloz/f/01-w; git checkout -q develop
  flock "$CLOZ_DIR/locks/01-w" sleep 3 & sleep 0.5; orphans & sleep 2; [ -f "$CLOZ_DIR/wt/01-w.env" ] || exit 1; wait; [ ! -f "$CLOZ_DIR/wt/01-w.env" ]); rc=$?
 ok "the ticket a fix fixes is swept under its own lock" '[ $rc = 0 ]'
+# graph-engine/20: without LangGraph --orphans fails, crew-inbox says so, and the old engine notice waits
+(rfix "$T/nolg" tidy; mkdir -p "$CLOZ_DIR/review"; echo abc > "$CLOZ_DIR/review/09-old"
+ cp -r "$R/scripts" "$W/scripts"; rm -rf "$W/scripts/lib/graph/node_modules"
+ ! "$W/scripts/finish.sh" --orphans > "$W/out" 2>&1 && grep -q 'LangGraph is not installed' "$W/out" || exit 1
+ "$W/scripts/finish.sh" 01-w >> "$W/out" 2>&1; ! grep -q 'OLD ENGINE' "$W/out" && orphans && grep -q '^OLD ENGINE WORK: 09-old ' "$W/recovered"); rc=$?
+ok "without LangGraph --orphans fails and the old engine notice is not used up" '[ $rc = 0 ]'
+cat > "$T/shown.mjs" <<'EOF'
+const { default: crewInbox } = await import(process.argv[2]);
+const on = {}, sent = [];
+crewInbox({ events: { on: () => () => {}, emit() {} }, registerCommand() {}, on: (e, f) => (on[e] = f), sendMessage: (m) => sent.push(m.content),
+  exec: async (_, args) => args.includes("--orphans") ? { code: 1, stdout: "", stderr: "cloz: LangGraph is not installed" }
+    : { code: 0, stdout: args[1].includes("lib.sh") ? process.argv[3] : "" } });
+await on.session_start({}, { cwd: ".", ui: {} });
+await new Promise((r) => setTimeout(r, 5000)); // one tick
+console.log(sent.join("\n"));
+process.exit();
+EOF
+shown() { HERDR_ENV=1 CLOZ_WORKER= node "$T/shown.mjs" "$PWD/pi/extensions/crew-inbox.ts" "$T/empty"; }
+ok "crew-inbox shows a failed --orphans" 'shown | grep -q "LangGraph is not installed"'
 exit $fail

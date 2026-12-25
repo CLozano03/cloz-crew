@@ -368,11 +368,14 @@ function reaccept(id: string): void {
 }
 
 /** From --orphans: a kill after a merge can leave the worktree behind (of a ticket, a fix, or the ticket it fixes).
- * Drops one whose worker reported and whose work is all in the feature branch. */
+ * Drops one whose worker reported a passing DONE and whose work is all in the feature branch. */
 function sweepMerged(id: string): void {
 	// a fix still in review is not merged yet (the ticket it fixes keeps its record until here)
 	if (!wtEnv(id) || !isFile(at("done", id)) || pane(id) || held(id) || (fixed(id) !== null && inReview(id))) return;
 	if (pending(id)) return; // its own finish comes
+	// a BLOCKED or FAIL worker with no commits of its own looks merged once its branch is synced with the feature's
+	const last = verdict(cat(at("inbox", `${id}.md`)));
+	if (last.st !== "DONE" || last.why) return;
 	// read only: unsaved work of a stopped worker is never committed here, and a dirty worktree is never dropped
 	const oroot = rootOf(id), w = worktree(id), tip = run("git", ["-C", w.path, "rev-parse", "HEAD"]), dirty = run("git", ["-C", w.path, "status", "--porcelain"]);
 	if (tip.status !== 0 || dirty.status !== 0 || dirty.out || tip.out === w.base || !ancestor(oroot, tip.out, `feat/${w.feature}`)) return;
@@ -770,9 +773,10 @@ const arg = (v: string | undefined): string => {
 
 /** Once per state dir, on the first run of this engine there: work the old engine left in review is named, never taken over
  * in silence. oldwork/<id> holds its commit, so --orphans does not carry out an accept answered before the change. */
-function announceOldWork(): void {
+async function announceOldWork(): Promise<void> {
 	const mark = at("engine-graph");
-	if (existsSync(mark)) return;
+	// without LangGraph the command fails and its caller shows only the error: the notice waits
+	if (existsSync(mark) || !await import("./graph/flow.mts").catch(() => null)) return;
 	let ids: string[] = [];
 	try { ids = localeSort(readdirSync(at("review")).filter((n) => !n.startsWith("."))); } catch { /* none */ }
 	if (!existsSync(at("langgraph.db"))) for (const id of ids) {
@@ -789,10 +793,11 @@ async function command([cmd, ...argv]: string[]): Promise<void> {
 	const { CLOZ_HOME: h, CLOZ_ORCH_DIR: orch } = process.env;
 	if (h && orch && !orch.startsWith(`${h}/`)) delete process.env.CLOZ_ORCH_DIR;
 	if (process.env.CLOZ_DIR !== undefined) process.env.CLOZ_DIR = D;
-	if (cmd !== "--closed") announceOldWork(); // wt.sh drop reads none of our output
+	if (cmd !== "--closed") await announceOldWork(); // wt.sh drop reads none of our output
 	switch (cmd) {
 		case "--closed": return closeThread(arg(argv[0]), arg(argv[1])); // no lock: finish may hold it while wt.sh drop runs
 		case "--orphans": { // crew-inbox, every 5 min
+			await import("./graph/flow.mts").catch(missing); // said once and loud, not ticket by ticket with exit 0
 			const list = (dir: string) => { try { return localeSort(readdirSync(at(dir)).filter((n) => !n.startsWith("."))); } catch { return []; } };
 			const each = async (id: string, work: () => void | Promise<void>) => {
 				const theirs = cat(at("orchs", id)) || claimedBy(id), mine = process.env.HERDR_PANE_ID;

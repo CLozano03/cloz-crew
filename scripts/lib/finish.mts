@@ -335,11 +335,16 @@ const meta = (id: string): { profile: string; skill: string } => {
 	} catch { return { profile: "", skill: "" }; }
 };
 
+/** The ticket of <id>: the one spawn.sh recorded, else the repo's issues/<id>.md; "" when there is none. */
+function ticketOf(id: string, repo: string): string {
+	const tk = cat(at("tickets", id));
+	return tk.endsWith(`/issues/${id}.md`) && isFile(tk) ? tk : ticketFiles(repo, id)[0] ?? "";
+}
+
 /** A failed auto-review gets ONE automatic fix per original ticket (CLOZ_AUTO_FIX=0 disables). False = ask the human. */
 function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 	if (process.env.CLOZ_AUTO_FIX === "0") return false;
-	let tk = cat(at("tickets", orig));
-	if (!tk.endsWith(`/issues/${orig}.md`) || !isFile(tk)) tk = ticketFiles(root, orig)[0] ?? "";
+	const tk = ticketOf(orig, root);
 	if (!tk || /^Fix-of:/m.test(cat(tk))) return false; // a fix of a fix is never launched
 	const { profile, skill } = meta(orig);
 	if (!profile || !skill) return false;
@@ -432,7 +437,11 @@ function report(id: string): void {
 	const oroot = rootOf(orig);
 	const wtEnv = () => isFile(at("wt", `${id}.env`));
 	let review = "";
-	const wantsReview = (process.env.CLOZ_AUTO_REVIEW !== "0" && autoReview && own)
+	// The ticket may waive its own review (same pattern in ticket-check.sh); never a fix, nor work a review was briefed on.
+	const ticket = cat(ticketOf(id, oroot));
+	const waived = /^\*\*Review:\*\* no \(.*[^\s)].*\)\s*$/m.test(ticket) && !/^Fix-of:/m.test(ticket)
+		&& !fixed(id) && !isFile(at("briefs", `${id}-review.md`));
+	const wantsReview = (process.env.CLOZ_AUTO_REVIEW !== "0" && autoReview && own && !waived)
 		|| isFile(reviewFile(fixed(id) ?? "")) || discarded(id, oroot) // a fix carries unapproved work: never merged unreviewed
 		// Work a review was briefed on and did not approve: relaunching the ticket with auto review off does not merge it unreviewed.
 		|| (own && inReview(id) && isFile(at("briefs", `${id}-review.md`)));

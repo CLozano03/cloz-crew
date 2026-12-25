@@ -21,6 +21,7 @@ Falta contrastarlos con fuentes que midan.
 | Contrato con criterios comprobables | **Parcial.** El ticket exige casillas de aceptación, pero se comprueba la forma, no el contenido (`scripts/ticket-check.sh:4`) |
 | La verificación no depende de quien ejecuta | **Parcial.** Otro agente revisa el diff, pero la evidencia de un DONE es texto que escribe el propio worker (`scripts/lib/finish.mts:413`) |
 | La aprobación vale solo para la versión revisada | **Sí.** Se fusiona solo si el commit es el revisado (`scripts/lib/finish.mts:278-288`) |
+| Dependencias entre tareas | **Sí.** `cloz-spawn` rechaza un ticket con una dependencia sin terminar (`blockersDone` en `scripts/lib/spawn.mts`) |
 | Bucles con salida clara: éxito, presupuesto, atasco | **Parcial.** Hay un solo arreglo automático por ticket (`scripts/lib/finish.mts:344-376`) y aviso de presupuesto (`scripts/budget-watch.sh`). No encontré detección de atasco |
 | Devolver solo lo que falló | **Sí.** El arreglo sale del informe de la revisión |
 | Recuperar comprobando la realidad, no repitiendo | **Parcial.** Se detectan workers muertos, y la decisión ofrece relanzar (`scripts/lib/finish.mts:312-327`). Si antes se comprueba lo ya hecho: sin comprobar |
@@ -53,6 +54,22 @@ Propuesta, sin empezar. El humano eligió: le cuesta más un rechazo injusto que
 **La mata:** más de 1 de cada 20 vetos habría sido injusto, o la mayoría de tickets acaba en `Verify: none`. Umbrales propuestos, sin base estadística: 20 tickets dan una señal, no una prueba.
 
 **Límite conocido:** no caza un criterio que el comando no mira, como el sitio que faltaba en `f446a68` ([evaluación](evaluacion-agentes.md)).
+
+## Fallos de revisión con formato
+
+Propuesta, sin empezar. El revisor escribe una línea por fallo, que Cloz puede leer:
+
+```
+F1 | must  | finish.mts:440 | un worker puede saltarse su revisión | REPRO: none
+F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
+```
+
+- **Para qué:** el humano eligió que, si el primer arreglo automático falla, haya otro solo si el defecto se comprueba con un comando y no es el mismo de antes. Si no, se le pregunta. Hoy no se puede decidir: los fallos son texto libre, y nunca se lanza el arreglo de un arreglo (`scripts/lib/finish.mts:348`).
+- **`REPRO: none` es válido:** significa que Cloz no puede comprobarlo solo, no que el fallo valga menos.
+- **No se pide número de criterio.** En `auto-review-scope/02`, el fallo principal (un worker podía editar su ticket y evitar la revisión) no incumplía claramente ninguna casilla y se encontró leyendo código. Exigirlo empujaría a callarlo o a inventar un criterio.
+- **Orden:** después de la comprobación en sombra. Más intentos con un juez que falla dan más ocasiones de aprobar algo malo.
+- **Sin resolver:** cómo saber que un fallo es «el mismo» si el revisor lo describe de otra forma. Idea: que la segunda revisión marque cada etiqueta anterior como `fixed` o `still open`.
+- **Avisos del worker:** en ese mismo ticket avisó del riesgo en `NOTES` y aun así dijo DONE. Ahora una línea `RISK:` anula el `**Review:** no` y llega destacada al revisor (`risks` en `scripts/lib/finish.mts`). Depende de que el worker la escriba.
 
 ## Apuestas locas
 

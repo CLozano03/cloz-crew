@@ -4,6 +4,7 @@ import { confirmDialog, describeDeletion, explain } from "../lib/confirm-delete.
 import { sameFile } from "../lib/corte.ts";
 import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
+import { type FormDetails, readForm } from "../lib/typed-question.ts";
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
 
@@ -67,7 +68,10 @@ export default function guard(pi: ExtensionAPI): void {
 		if (!worker && ORCH_MARK.test(JSON.stringify(ctx.sessionManager.getEntries()))) orchestrator = true;
 	});
 	pi.on("tool_result", (event) => {
-		if (event.toolName === "ask_user_question" && !event.isError) answered = true;
+		if (event.toolName !== "ask_user_question" || event.isError) return undefined;
+		const form = readForm(event.details as FormDetails | undefined);
+		answered = form.answered; // the latest form decides: a typed question also withdraws an unused answer
+		return form.reminder ? { content: [...event.content, { type: "text" as const, text: form.reminder }] } : undefined;
 	});
 	pi.on("tool_call", async (event, ctx) => {
 		const input = event.input as { command?: unknown; path?: unknown; file_path?: unknown };

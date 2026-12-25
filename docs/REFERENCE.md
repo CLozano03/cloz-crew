@@ -58,7 +58,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | Command | Does |
 |---|---|
 | `cloz-ticket-check [file\|dir\|feature]...` | No argument: current feature. Every ticket must be `.scratch/<feature>/issues/NN-*.md` with `Blocked by` (existing numbers, no cycle), a checkbox, `spec.md`, an approved `.approved`, and a reason on any `**Review:** no`. `CLOZ_ANY_TICKET=1` skips. Exit 6 with reasons, 2 no feature |
-| `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/skill:cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi). Exit 2 usage, 6 step out of order or no spec |
+| `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/skill:cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi; a typed question is not an answer). Exit 2 usage, 6 step out of order or no spec |
 | `cloz-policy-check <id>` | Exit 7 if the worker's diff adds a credential (`rules/secrets.rule`) or cannot be checked; files outside the ticket `Scope:` only print a `note:` |
 | `cloz-budget [--check]` | Weighted usage in the window (`~/.config/cloz/budget.conf`) plus plan %. `--check` exits 3 at `BLOCK_AT × LIMIT` (`LIMIT=0`: off), `BLOCK_PCT` (90, 5h) or `BLOCK_PCT_7D` (95) |
 | `cloz-budget-watch` | Internal: one budget check while workers run; over it, one line and one decision |

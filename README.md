@@ -173,7 +173,7 @@ Profiles live in `profiles/*.conf`; yours in `~/.config/cloz/profiles/` win on s
 - The `verify` role is **not tested end to end**. The BLOCKED → form → answer → mailbox path is covered with a mocked herdr (`tests/blocked-path.test.sh`); real herdr and a live pi worker are not.
 - The flow relies on skills outside this repo: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype` (callable originals in `~/.agents/skills`).
 - `cloz-usage-now` reads Anthropic's undocumented usage endpoint; the gate falls back when it fails. `LIMIT` is calibrated from few data points; `cloz-usage-log report` collects more.
-- `cloz-heartbeat` (pings silent workers) and the stale-decision sweep are tested with a mocked herdr only. Heartbeat runs while the orchestrator is open or from the optional per-project systemd timer (`deploy/cloz-heartbeat@.*`); with both off, silent workers go unnoticed.
+- `cloz-heartbeat` (pings silent workers) and the stale-decision sweep are tested with a mocked herdr only. Heartbeat runs while the orchestrator is open or from the optional per-project systemd timer (`cloz-heartbeat on`); with both off, silent workers go unnoticed.
 - `herdr agent start` reports `agent_not_ready` while an agent boots; `cloz-spawn` tolerates it and waits for idle.
 
 Next: read [docs/GUIDE.md](docs/GUIDE.md).

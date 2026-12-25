@@ -1,10 +1,27 @@
 #!/usr/bin/env bash
-# heartbeat.sh -> one pass over live workers: ping the silent ones, then file ONE decision. Never kills or closes anything.
+# heartbeat.sh [on|off|status] -> no action: one pass over live workers: ping the silent ones, then file ONE decision. Never kills or closes anything.
 # Silent = no signal for CLOZ_SILENT_MIN (default 20): newest of progress log, spawn time, worktree edits/commits. Skips workers that
 # already reported, are gone (crew-inbox handles those) or wait on a human/agent. Per worker: up to CLOZ_PING_MAX (2) pings, one per
 # silent window, then one `whenever` decision. A new signal resets it. State: $CLOZ_DIR/heartbeat/<id> = "pings last_ts". Silent when fine.
+# on|off|status: this project's systemd user timer (pass with the orchestrator closed). Always the main checkout, also from a worktree.
 set -uo pipefail
 here=$(dirname "$(readlink -f "$0")")
+if [ $# -gt 0 ]; then
+  case $1 in on|off|status) ;; *) echo "usage: cloz-heartbeat [on|off|status]" >&2; exit 2;; esac
+  systemctl --user show-environment >/dev/null 2>&1 || { echo "heartbeat: no user systemd here; no timer (the orchestrator still runs the heartbeat while open)" >&2; exit 1; }
+  main=$(git worktree list --porcelain) || exit 1; main=${main%%$'\n'*}; main=${main#worktree }
+  unit="cloz-heartbeat@$(systemd-escape -p "$main").timer"; units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+  case $1 in
+    on) mkdir -p "$units" && cp "$here"/../deploy/cloz-heartbeat@.{service,timer} "$units/" && systemctl --user daemon-reload \
+          && systemctl --user enable --now "$unit" || exit 1
+        echo "heartbeat timer: on ($main)";;
+    off) [ ! -f "$units/cloz-heartbeat@.timer" ] || systemctl --user disable --now "$unit" || exit 1
+         echo "heartbeat timer: off ($main)";;
+    status) if systemctl --user is-enabled --quiet "$unit" && systemctl --user is-active --quiet "$unit"; then echo "heartbeat timer: on ($main)"
+            else echo "heartbeat timer: off (turn on: cloz-heartbeat on)"; fi;;
+  esac
+  exit 0
+fi
 . "$here/lib.sh"
 win=$(( ${CLOZ_SILENT_MIN:-20} * 60 )); max=${CLOZ_PING_MAX:-2}; now=$(date +%s); H=$CLOZ_DIR/heartbeat; mkdir -p "$H"
 dec=$("$here/decide.sh" list --no-sweep --project all 2>/dev/null || echo none)

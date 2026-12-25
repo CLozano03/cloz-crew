@@ -250,7 +250,7 @@ Set the limits in `~/.config/cloz/budget.conf` (the env var wins); 0 turns one o
 
 ## 5. Budget, quotas, queue, live usage
 
-Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.config/cloz/budget.conf` (shell syntax). **Nothing creates it, and without it every spawn is queued.** A starting point (set the quotas and `LIMIT` to taste):
+Every `cloz-spawn` checks these gates (exit codes in section 3). Config: `~/.config/cloz/budget.conf` (shell syntax). `install.sh` creates it from `config/budget.conf` when it is missing and never changes an existing one; without it every spawn is queued. The defaults (edit the quotas and `LIMIT` to taste):
 
 ```bash
 WINDOW_HOURS=5 LIMIT=0 BLOCK_AT=0.9

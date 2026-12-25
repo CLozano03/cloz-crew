@@ -31,5 +31,3 @@
 | [Research](research/) | Comparisons and measurements |
 | [State of the art](research/sota/README.md) (Spanish) | Best known practice per topic, and bold changes to try |
 | [Exploration](explore/) | Early notes (Spanish) |
-| [Docs review](REVIEW.md) (Spanish) | A past check of the docs against the code |
-| [Memory design handoff](handoff-memory-design.md) (Spanish) | Working notes for `memory/` |

@@ -79,7 +79,6 @@ sequenceDiagram
 - **Automatic review, one automatic fix.** A finished ticket gets a review worker and is merged into its feature branch only when the review approves it. If the review fails, you decide (work without its own worktree gets one automatic fix first). Turn off with `CLOZ_AUTO_REVIEW=0` / `CLOZ_AUTO_FIX=0`.
 - **clozpi.** The pi harness workers run on: Vim prompt (via @jadelclemens/pi-vim), topbar, usage panel, destructive-command guard.
 - **Local decision model.** `jevos` (`cloz-jevos`) answers yes/no probabilities on CPU at `127.0.0.1:8017`. No provider, no API key.
-- **Borrowed ideas.** [Research notes](docs/research/rgpb-vs-cloz.md) compare Cloz Crew with the rgpb system.
 
 ## Which doc do I read?
 
@@ -94,7 +93,6 @@ sequenceDiagram
 | See what is copied from gentle-pi and how to update it | [pi/VENDORED.md](pi/VENDORED.md) |
 | Understand the local decision model | [docs/DECISION-MODEL.md](docs/DECISION-MODEL.md) |
 | See what is planned next | [docs/ROADMAP.md](docs/ROADMAP.md) |
-| Read the comparison with rgpb (Spanish) | [docs/research/rgpb-vs-cloz.md](docs/research/rgpb-vs-cloz.md) |
 
 ## Skills
 

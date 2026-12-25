@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """risk.py <base> <head> -> "high: reasons" or "low" for that diff in the current repo.
-risk.py --backtest: replay the rules over past reviews in $CLOZ_HOME. Read-only; nothing in the flow calls this yet."""
+risk.py --paths <path>...: the same from the path rules only.
+risk.py --backtest: replay the rules over past reviews in $CLOZ_HOME. Read-only.
+Used by cloz-small and by cloz-finish on small tickets."""
 import glob, os, re, subprocess, sys
 
 LARGE = 400  # changed lines
@@ -14,13 +16,14 @@ TEST = r"(^|/)(tests?|__tests__)/|\.(test|spec)\.|_test\.|(^|/)test_"
 DOC = r"\.(md|mdx|rst|adoc|txt|png|jpg|svg)$"
 AGENT_DOC = r"(^|/)(AGENTS|CLAUDE|SKILL)\.md$|^skills/"  # prose that changes agent behaviour
 
+def path_risks(paths):
+    """reasons that the paths alone give (cloz-small asks before anything is written)."""
+    return [name for name, rx in RULES.items() if any(re.search(rx, p, re.I) and not re.search(TEST, p) for p in paths)]
+
 def classify(stats):
     """stats: [(path, changed_lines)] -> list of reasons; empty = low."""
-    why = []
     paths = [p for p, _ in stats]
-    for name, rx in RULES.items():
-        if any(re.search(rx, p, re.I) and not re.search(TEST, p) for p in paths):
-            why.append(name)
+    why = path_risks(paths)
     if sum(n for _, n in stats) > LARGE:
         why.append("large")
     code = [p for p in paths if not re.search(TEST, p) and (not re.search(DOC, p) or re.search(AGENT_DOC, p))]
@@ -86,6 +89,9 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a == ["--backtest"]:
         backtest()
+    elif a[:1] == ["--paths"]:
+        why = path_risks(a[1:])
+        print("high: " + ", ".join(why) if why else "low")
     elif len(a) == 2:
         why = classify(numstat(".", *a))
         print("high: " + ", ".join(why) if why else "low")

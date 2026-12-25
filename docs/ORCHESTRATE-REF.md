@@ -3,6 +3,9 @@
 ## Jira (only if `CLOZ_JIRA_PROJECT` set)
 `cloz-jira sync <feature> <ticket-file>...` creates epic + one Task per ticket. Use the ticket basename (no `.md`) as `<task-id>`. If sync prints "no sprint", tell the human. Spawn → In Progress, DONE → In Review, FAIL/BLOCKED → comment. Workers never touch Jira.
 
+## Small path
+You never implement, except between `cloz-small start` and `cloz-small done` (inline route). "Do it directly" outside that still needs the guard's confirm. Limits: `docs/GATES.md`, "Small path".
+
 ## Spawn details
 - `<task-id>` = ticket basename (or `NN`/`tNN`). Several features: `CLOZ_FEATURE=<name>`. Shared workspace: `--workspace <label>`.
 - Exit 4 = QUEUED: ask wait / raise quota / do directly. Exit 6 = invalid or unapproved ticket, missing spec, or a blocker that is not DONE.

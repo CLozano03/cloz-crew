@@ -5,8 +5,11 @@ import { sameFile } from "../lib/corte.ts";
 import { isSafeRemoval } from "../lib/safe-rm.ts";
 import { isSensitiveRepositoryPath } from "../lib/vendor/gentle-pi/sensitive-paths.ts";
 import { type FormDetails, readForm } from "../lib/typed-question.ts";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Workers are only launched by `cloz-spawn <profile> ...` (profile + deterministic placement): raw herdr launch verbs are refused.
 export const HERDR_LAUNCH = /\bherdr\s+(agent\s+start|pane\s+(split|run)|tab\s+create|workspace\s+create)\b/;
@@ -42,12 +45,44 @@ export function orchestratorMayWrite(path: string, cwd: string): boolean {
 	return rel.split("/")[0] === ".scratch" || rel.endsWith(".md");
 }
 
+// Small path (scripts/small.sh): while open, the script decides each orchestrator code write. undefined = none open
+// (ask as usual), "" = allowed, else why not.
+const SMALL = fileURLToPath(new URL("../../scripts/small.sh", import.meta.url));
+export function smallPath(path: string, cwd: string, content: string): string | undefined {
+	const r = spawnSync(SMALL, ["check", resolve(cwd, path)], { cwd, input: content, encoding: "utf8" });
+	return r.status === 0 ? "" : r.status === 1 ? r.stdout.trim() || `Small path: the check failed, so the write is refused. ${r.stderr.trim()}` : undefined;
+}
+
+/** The file pi's write/edit will really touch (its expandPath): odd spaces, a leading "@", "~" and file:// URLs. */
+export function toolPath(path: string): string {
+	const p = path.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ").replace(/^@/, "");
+	if (p === "~" || p.startsWith("~/")) return join(homedir(), p.slice(2));
+	return p.startsWith("file://") ? fileURLToPath(p) : p;
+}
+
+type Edit = { oldText?: string; newText?: string };
+/** The file as this write or edit would leave it. */
+function after(path: string, cwd: string, input: { content?: unknown; edits?: Edit[] } & Edit): string {
+	if (typeof input.content === "string") return input.content;
+	let text = "";
+	try { text = readFileSync(resolve(cwd, path), "utf8"); } catch { /* new file */ }
+	for (const { oldText, newText = "" } of input.edits ?? [input]) {
+		// not found as written (the tool matches loosely): count the new text on top
+		text = oldText && text.includes(oldText) ? text.replace(oldText, () => newText) : `${text}\n${newText}`;
+	}
+	return text;
+}
+
 // Planning gates (cloz-phase): `cloz-phase approve` only after the human answered an ask_user_question form, and tickets
 // (.scratch/<f>/issues/NN-*.md) are written only once .scratch/<f>/.approved has "tickets". Escape: CLOZ_ANY_TICKET=1.
+// The one ticket of .scratch/small-<slug>/ needs none (ticket-check.sh checks the same); fix tickets beside it do not count.
 export const PHASE_APPROVE = /(^|[;&|(]\s*|\s)cloz-phase\s+approve\b/;
+const TICKET_CHECK = fileURLToPath(new URL("../../scripts/ticket-check.sh", import.meta.url));
 export function ticketsApproved(path: string, cwd: string): boolean {
 	const m = resolve(cwd, path).match(/^(.*\/\.scratch\/[^/]+)\/issues\/[^/]+\.md$/);
 	if (!m) return true;
+	// the rule for a small-<slug> feature (which tickets are filed fixes) lives in ticket-check.sh only
+	if (spawnSync(TICKET_CHECK, ["--first", `${m[1]}/issues`, basename(path)]).status === 0) return true;
 	try { return readFileSync(`${m[1]}/.approved`, "utf8").split("\n").includes("tickets"); } catch { return false; }
 }
 
@@ -94,13 +129,15 @@ export default function guard(pi: ExtensionAPI): void {
 			const found = recognizeDestructiveCommands(input.command);
 			if (found.length > 0 && !isSafeRemoval(input.command, ctx.cwd)) what = `Destructive command (${[...new Set(found.map((m) => m.kind))].join(", ")}):\n${input.command}`;
 		} else if (event.toolName === "write" || event.toolName === "edit") {
-			const path = typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "";
+			const path = toolPath(typeof input.path === "string" ? input.path : typeof input.file_path === "string" ? input.file_path : "");
 			if (readonly && path && !orchestratorMayWrite(path, ctx.cwd)) return { block: true, reason: "Read-only role: you may only write reports/notes (.scratch/, *.md) or files outside the repo. Report the change you want in your inbox file instead." };
 			if (!worker && orchestrator && process.env.CLOZ_ANY_TICKET !== "1" && path && !ticketsApproved(path, ctx.cwd)) return { block: true, reason: "Tickets are written only after the human approves the breakdown: end your turn with it as the final message, after the reply ask (ask_user_question), then `cloz-phase approve tickets` (spec first: `cloz-phase approve spec`)." };
 			if (worker && path && flowStateInRepo(path, ctx.cwd)) return { block: true, reason: "Flow state (inbox, decisions, done) belongs in the state dir, never in the repo: use the path in your prompt." };
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.
 			else if (path && orchestrator && !worker && !orchestratorMayWrite(path, ctx.cwd)) {
+				const small = smallPath(path, ctx.cwd, after(path, ctx.cwd, event.input as Parameters<typeof after>[2]));
+				if (small !== undefined) return small ? { block: true, reason: small } : undefined;
 				const reason = "You are the orchestrator: you never implement. Write a ticket (/skill:cloz-plan) and `cloz-spawn` a worker; \"edit this branch directly\" means a worker on this branch.";
 				if (!ctx.hasUI) return { block: true, reason };
 				return (await ctx.ui.confirm("Orchestrator wants to edit code itself", `${path}\n\nAllow? (No = spawn a worker instead)`)) ? undefined : { block: true, reason };

@@ -485,7 +485,7 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 		writeFileSync(fix, [`# ${fid.split("-")[0]}: Fix the review findings of ${orig}`, "", `Fix-of: ${tk}`, `Review report: ${rep}`,
 			...cat(tk).split("\n").filter((l) => l.startsWith("Scope:")), "**Blocked by:** None (can start immediately)", "",
 			"- [ ] Every finding in the review report is fixed, and the original ticket's criteria still hold."].map((l) => `${l}\n`).join(""));
-		if (quiet(script("ticket-check.sh"), [fix], { CLOZ_ANY_TICKET: "0" }) !== 0) { remove(fix, claim); return false; }
+		if (quiet(script("ticket-check.sh"), [fix], { CLOZ_ANY_TICKET: "0", CLOZ_ORCH_DIR: D }) !== 0) { remove(fix, claim); return false; }
 		const oroot = rootOf(orig); // cross-project: spawn in the original's repo, state stays here
 		const hadWt = isFile(at("wt", `${fid}.env`));
 		// unmerged work: the fix's worktree is cut from its branch (wt.sh new reads fixof/, also when queued)
@@ -528,6 +528,16 @@ function verdict(text: string): { st: string; why: string } {
 	return { st, why };
 }
 
+/** The ticket of a small feature whose diff risk.py does not call low: reviewed whatever its waiver says. */
+function smallRisky(id: string, oroot: string): boolean {
+	if (!/\/\.scratch\/small-[^/]+\/issues\//.test(cat(at("tickets", id)))) return false;
+	// no worktree and no spawn snapshot, or git fails: not "low", so reviewed
+	const { path, base } = wtEnv(id) ? worktree(id) : { path: oroot, base: cat(at(`base-${id}`)) };
+	const r = spawnSync("bash", ["-c", 'cd -- "$1" && . "$2" && python3 "$3" "$4" "$(snap_tree)"', "cloz-finish", path, script("lib.sh"), script("risk.py"), base],
+		{ encoding: "utf8", env: { ...process.env, CLOZ_ORCH_DIR: D }, stdio: ["ignore", "pipe", "ignore"] });
+	return r.status !== 0 || r.stdout.trim() !== "low";
+}
+
 /** Print it, then gate it. `wants` = its work is not merged without a review. */
 function gate(id: string) {
 	const f = at("inbox", `${id}.md`);
@@ -560,7 +570,7 @@ function gate(id: string) {
 	const oroot = rootOf(orig);
 	// waived/<id> is spawn's record of the ticket's waiver; never for a fix, work a review was briefed on, or a report that warns of a risk.
 	const waived = isFile(at("waived", id)) && !risks(bytes.toString()).length && !fixed(id) && !isFile(at("briefs", `${id}-review.md`));
-	const wantsReview = (process.env.CLOZ_AUTO_REVIEW !== "0" && autoReview && own && !waived)
+	const wantsReview = (process.env.CLOZ_AUTO_REVIEW !== "0" && own && ((autoReview && !waived) || smallRisky(id, oroot)))
 		|| isFile(reviewFile(fixed(id) ?? "")) || discarded(id, oroot) // a fix carries unapproved work: never merged unreviewed
 		// Work a review was briefed on and did not approve: relaunching the ticket with auto review off does not merge it unreviewed.
 		|| (own && inReview(id) && isFile(at("briefs", `${id}-review.md`)));

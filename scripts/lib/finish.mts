@@ -196,6 +196,7 @@ function nolaunch(id: string, why: string): boolean {
 /** One ready-to-use ask_user_question payload; the orchestrator must put it in a form in the same turn. */
 const BLOCKED = ["retry: respawn with the fix", "direct: do it directly", "drop: abandon"];
 function notifyHuman(title: string, context: string, options = BLOCKED): void {
+	spawnSync("bash", [script("lib/alert.sh"), title, "needs you"], { stdio: "ignore" });
 	say(`NOTIFY HUMAN: ${title} -- ask_user_question NOW (not prose, no sleep loop)`);
 	say(JSON.stringify({ questions: [{ question: `${title} — ${context}`, header: "Blocked", multiSelect: false,
 		options: options.map((o) => ({ label: o.split(": ")[0], description: o })) }] }).replaceAll("\x7f", "\\u007f"));
@@ -484,7 +485,10 @@ function autoFix(orig: string, rep: string, note: { text: string }): boolean {
 		writeFileSync(claim, `${sum} ${fid}\n`);
 		writeFileSync(fix, [`# ${fid.split("-")[0]}: Fix the review findings of ${orig}`, "", `Fix-of: ${tk}`, `Review report: ${rep}`,
 			...cat(tk).split("\n").filter((l) => l.startsWith("Scope:")), "**Blocked by:** None (can start immediately)", "",
-			"- [ ] Every finding in the review report is fixed, and the original ticket's criteria still hold."].map((l) => `${l}\n`).join(""));
+			"- [ ] Every finding in the review report is fixed, and the original ticket's criteria still hold.",
+			"- [ ] Your report names the root cause of each finding.",
+			"- [ ] You searched for other places with the same cause and fixed those inside the original scope.",
+			"- [ ] Your report says what was searched and what was left."].map((l) => `${l}\n`).join(""));
 		if (quiet(script("ticket-check.sh"), [fix], { CLOZ_ANY_TICKET: "0", CLOZ_ORCH_DIR: D }) !== 0) { remove(fix, claim); return false; }
 		const oroot = rootOf(orig); // cross-project: spawn in the original's repo, state stays here
 		const hadWt = isFile(at("wt", `${fid}.env`));

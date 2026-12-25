@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # DENY= in profiles: spawn exports CLOZ_DENY; unknown names fail. Run: tests/deny.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.config/cloz/profiles"; : > "$HOME/.config/cloz/budget.conf"

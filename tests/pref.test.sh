@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # pref.sh: appends dated lines to $CLOZ_DIR/prefs.md. Run: bash tests/pref.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 ck() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 ($2 != $3)"; fail=1; fi; }
 export CLOZ_HOME=$T/home; unset CLOZ_ORCH_DIR

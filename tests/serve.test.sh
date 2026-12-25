@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # cloz-serve: start, restart (same pane / pane gone), list, stop, unknown name. Stub `herdr`: a pane is a file holding
 # "idle" or "busy". Run: tests/serve.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home HERDR_ENV=1 STUB_LOG=$T/herdr.log STUB_PANES=$T/panes; unset CLOZ_ORCH_DIR CLOZ_WORKSPACE; fail=0

@@ -47,6 +47,7 @@ current_issues_dir() {
 # Options are "label: description". The orchestrator must put this in a form in the SAME turn, never in prose.
 notify_human() {
   local title=$1 ctx=$2; shift 2
+  bash "$(dirname "${BASH_SOURCE[0]}")/lib/alert.sh" "$title" "needs you" || true
   echo "NOTIFY HUMAN: $title -- ask_user_question NOW (not prose, no sleep loop)"
   printf '%s\n' "$@" | jq -Rsc --arg q "$title" --arg ctx "$ctx" \
     '{questions:[{question:($q+" — "+$ctx),header:"Blocked",multiSelect:false,options:(split("\n")|map(select(length>0))|map({label:(split(": ")[0]),description:.}))}]}'

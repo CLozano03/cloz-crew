@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for cloz-export (scripts/export.sh). Temp CLOZ_HOME with a fake secret. Run: tests/export.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HOME=$T/h CLOZ_HOME=$T/home CLOZ_PROFILES_DIR=$T/prof CLOZ_PI_DIR=$T/pi; fail=0

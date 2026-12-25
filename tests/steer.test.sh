@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Tests for send.sh mailbox routing (cloz-send). Isolated CLOZ_HOME; herdr is mocked. Run: tests/steer.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME" "$T/bin"; fail=0

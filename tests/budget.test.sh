@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # cloz-budget from outside, on a throwaway HOME. No network: "live" is usage-now's own fresh cache. Run: tests/budget.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unset BLOCK_PCT BLOCK_PCT_7D PI_CODING_AGENT_DIR; export HOME=$T/h CLOZ_HOME=$T/state; fail=0

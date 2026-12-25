@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # cloz-spawn waits for the pane's ready signal: ready, late, never-ready, stale signals. Stub `herdr`: `pane run` plays
 # the pane shell (STUB_MODE = seconds until it signals, or "never"); `pane close` kills it. Run: tests/spawn-ready.test.sh
+unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home HOME=$T/h; mkdir -p "$CLOZ_HOME" "$T/bin" "$HOME/.config/cloz"; : > "$HOME/.config/cloz/budget.conf"

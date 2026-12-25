@@ -21,8 +21,9 @@ live=$out/sentinel; mkdir "$live"
 export CLOZ_DIR=$live CLOZ_HOME=$live CLOZ_ORCH_DIR=$live
 files=(); for f in tests/*.test.sh; do
   n=$(basename "$f" .test.sh); [[ " ${skip[*]/%/ } " == *" $n ("* ]] || files+=("$n"); done
-# the graph parts go in a second wave: CPU-bound, beside everything else they pass the time limit
-for wave in -v -e; do printf '%s\n' "${files[@]}" | grep "$wave" '^finish-graph' | OUT=$out xargs -r -P "$(nproc)" -I{} bash -c 'timeout 200 bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}; done
+# the graph parts go in a second wave: CPU-bound, beside everything else they pass the time limit.
+# finish-graph-many goes alone in a third: it runs many tickets at once and starves the other parts.
+for wave in rest graph many; do printf '%s\n' "${files[@]}" | awk -v w="$wave" '(/^finish-graph-many$/ ? "many" : /^finish-graph/ ? "graph" : "rest") == w' | OUT=$out xargs -r -P "$(nproc)" -I{} bash -c 'timeout 200 bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}; done
 failed=0; for n in "${files[@]}"; do [ -e "$out/$n.rc" ] || continue
   failed=$((failed+1)); echo "FAIL $n ($(cat "$out/$n.rc"))"; grep '^FAIL' "$out/$n" || tail -5 "$out/$n"; done
 leaked=$(cd "$live" && find . ! -type d)

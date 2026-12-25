@@ -34,9 +34,12 @@ case $cmd in
   commit) id=${1:?id}; load "$id"; commit_left "$id" >&2; git rev-parse --verify "$branch";;
   merge) id=${1:?id}; load "$id"; fb=feat/$feature; iw=$W/_feat-$feature
     commit_left "$id"
-    [ -d "$iw" ] || git worktree add -q "$iw" "$fb" >&2
-    if ! g -C "$iw" merge --no-ff -q -m "cloz: merge $id into $fb" "${2:-$branch}" >&2; then
-      git -C "$iw" merge --abort >/dev/null 2>&1 || true; "$(dirname "$(readlink -f "$0")")/emit.sh" git.conflict id="$id" feature="$feature" branch="$branch" into="$fb"
+    # graph engine: one merge at a time per feature, or tickets finishing together collide in $iw as false conflicts.
+    # Git does not inherit the lock: a detached `gc --auto` would hold it.
+    if [ "${CLOZ_TEST_ENGINE:-}" = graph ]; then mkdir -p "$CLOZ_DIR/locks"; exec 9>>"$CLOZ_DIR/locks/_feat-$feature"; flock 9; fi
+    [ -d "$iw" ] || git worktree add -q "$iw" "$fb" >&2 9>&-
+    if ! g -C "$iw" merge --no-ff -q -m "cloz: merge $id into $fb" "${2:-$branch}" >&2 9>&-; then
+      git -C "$iw" merge --abort >/dev/null 2>&1 9>&- || true; "$(dirname "$(readlink -f "$0")")/emit.sh" git.conflict id="$id" feature="$feature" branch="$branch" into="$fb"
       echo "merge conflict: $branch into $fb (worktree kept: $path)"; exit 8; fi
     "$(dirname "$(readlink -f "$0")")/emit.sh" git.merge_completed id="$id" feature="$feature" branch="$branch" into="$fb"
     rm -f "$CLOZ_DIR/review/$id"

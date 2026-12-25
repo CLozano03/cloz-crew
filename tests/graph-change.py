@@ -1,4 +1,4 @@
-# The graph-change cases of finish-graph.test.sh: edits flow.mts in place. usage: graph-change.py <flow.mts> <case>
+# The graph-change cases of finish-graph-change.test.sh: edits flow.mts in place. usage: graph-change.py <flow.mts> <case>
 import sys
 
 path, case = sys.argv[1:]

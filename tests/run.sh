@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 skip=()
 [ -x dashboard/.venv/bin/python ] || skip+=("dashboard (no dashboard/.venv)")
-[ -d scripts/lib/graph/node_modules ] || skip+=("finish-graph (LangGraph not installed; bootstrap.sh installs it)")
+[ -d scripts/lib/graph/node_modules ] || for f in tests/finish-graph*.test.sh; do
+  skip+=("$(basename "$f" .test.sh) (LangGraph not installed; bootstrap.sh installs it)"); done
 if [ "${1:-}" != --all ]; then
   # no base to compare with: run it
   if base=$(git merge-base HEAD "${CLOZ_TEST_BASE:-develop}" 2>/dev/null); then
@@ -20,7 +21,8 @@ live=$out/sentinel; mkdir "$live"
 export CLOZ_DIR=$live CLOZ_HOME=$live CLOZ_ORCH_DIR=$live
 files=(); for f in tests/*.test.sh; do
   n=$(basename "$f" .test.sh); [[ " ${skip[*]/%/ } " == *" $n ("* ]] || files+=("$n"); done
-printf '%s\n' "${files[@]}" | OUT=$out xargs -P "$(nproc)" -I{} bash -c 't=200; [ "$1" != finish-graph ] || t=600; timeout $t bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}
+# the graph parts go in a second wave: CPU-bound, beside everything else they pass the time limit
+for wave in -v -e; do printf '%s\n' "${files[@]}" | grep "$wave" '^finish-graph' | OUT=$out xargs -r -P "$(nproc)" -I{} bash -c 'timeout 200 bash "tests/$1.test.sh" >"$OUT/$1" 2>&1 || echo "exit $?" >"$OUT/$1.rc"' _ {}; done
 failed=0; for n in "${files[@]}"; do [ -e "$out/$n.rc" ] || continue
   failed=$((failed+1)); echo "FAIL $n ($(cat "$out/$n.rc"))"; grep '^FAIL' "$out/$n" || tail -5 "$out/$n"; done
 leaked=$(cd "$live" && find . ! -type d)

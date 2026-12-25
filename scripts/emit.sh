@@ -6,7 +6,7 @@
 f="${CLOZ_EVENTS:-${CLOZ_HOME:-$HOME/.local/state/cloz}/events.jsonl}"
 type=${1:-}; [ -n "$type" ] || exit 0; shift
 # CLOZ_ONCE (the graph engine, per report version): a send already noted under that key is not repeated. A kill between the send
-# and the note still repeats it (measured in tests/finish-graph.test.sh).
+# and the note still repeats it (measured in tests/finish-graph-sends.test.sh).
 once=${CLOZ_ONCE:+$CLOZ_ONCE.$(printf '%s\0' emit "$type" "$@" | cksum | tr ' ' -)}
 [ -n "$once" ] && [ -e "$once" ] && exit 0
 gc=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && proj=$(dirname "$gc") || proj=$PWD

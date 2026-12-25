@@ -1,14 +1,15 @@
 // The crash bench: the same repo, git commands and fake workers, with each engine of cloz-finish. Every cloz-finish call is killed
 // before every single thing it does, then restarted, with the world unchanged or changed in between (the ticket reports FAIL, is
-// reports DONE again with new work, is dropped, or is launched again).  node tests/graph-cuts.mts [jobs] [case]
-// Exit 1 unless every cut of the graph engine ends as the old engine ends from the same state at the kill; where 01-w does not
+// reports DONE again with new work, is dropped, or is launched again).  Usage: node tests/graph-cuts.mts --help
+// Exit 1 unless every cut run (quick mode: a sample) of the graph engine ends as the old engine ends from the same state at the kill; where 01-w does not
 // change, it may also end as without a kill (the old engine can lose a killed accept, leave worktrees or ask; the graph recovers).
-// It may also leave fewer worktrees of merged work than the old engine. About 10 min with 16 jobs.
+// It may also leave fewer worktrees of merged work than the old engine.
 // Processing one report, no crash (2026-12, 16 cores, median): old engine about 175 ms, graph about 350 ms.
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, chmodSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 
 const here = import.meta.dirname, S = join(here, "../scripts");
 type Kind = "old" | "graph";
@@ -108,10 +109,26 @@ async function scenario(kind: Kind, kase: Case, crash?: Crash, change?: Change) 
 	return { result, calls, times, detail, state, outcome };
 }
 
-const [jobs = "8", only] = process.argv.slice(2);
+const CASES: Case[] = ["approved", "direct", "fix", "accept"], CHANGES: Change[] = ["none", "report", "again", "drop", "relaunch"];
+const SAMPLE = 3; // quick mode: 1 in SAMPLE of the graph engine's cuts
+const USAGE = `node tests/graph-cuts.mts [--full] [--jobs N] [case [change]]
+  case    ${CASES.join(" | ")} (default: all)
+  change  ${CHANGES.join(" | ")}: every cut gets this one (default: see below)
+  --full  every cut with each of the five changes. Without it the run is quick and only a SAMPLE, not a proof: 1 in ${SAMPLE} of the
+          graph engine's cuts, spread over every case and call (the old engine's, the reference: all), ONE change each, the five in turn.
+          A change given without --full: every cut, unsampled
+  --jobs  scenarios at once (default: all processors, ${availableParallelism()})
+One case: node tests/graph-cuts.mts fix     One case and one change: node tests/graph-cuts.mts fix drop`;
+const { values: opt, positionals: [onlyCase, onlyChange, ...rest] } = parseArgs({ allowPositionals: true,
+	options: { full: { type: "boolean" }, jobs: { type: "string" }, help: { type: "boolean", short: "h" } } });
+if (opt.help) { console.log(USAGE); process.exit(); }
+const jobs = Number(opt.jobs ?? availableParallelism());
+if (rest.length || !(jobs >= 1) || (onlyCase && !CASES.includes(onlyCase as Case)) || (onlyChange && !CHANGES.includes(onlyChange as Change))) { console.error(USAGE); process.exit(2); }
+const rotate = !opt.full && !onlyChange;
+
 async function each<T>(todo: T[], label: string, work: (c: T) => Promise<void>) {
 	const queue = [...todo];
-	await Promise.all(Array.from({ length: Number(jobs) }, async () => {
+	await Promise.all(Array.from({ length: jobs }, async () => {
 		for (let c; (c = queue.shift());) {
 			await work(c);
 			if ((todo.length - queue.length) % 100 === 0) console.log(`  ... ${label} ${todo.length - queue.length}/${todo.length}`);
@@ -130,24 +147,55 @@ function tidier(graph: string, old: string) {
 
 let failed = false;
 const before: Record<string, Set<string>> = {}; // case/change/state at the kill -> how the old engine ends
-for (const kind of ["old", "graph"] as Kind[]) for (const kase of (only ? [only] : ["approved", "direct", "fix", "accept"]) as Case[]) {
-	const runs = [];
-	for (let i = 0; i < 5; i++) runs.push(await scenario(kind, kase)); // one at a time, for the timing
-	const base = runs[0], ms = runs.flatMap((r) => r.times).sort((a, b) => a - b), todo = cuts(base.calls);
-	console.log(`\n${kind}/${kase}: no crash -> ${base.result}; per report (median of ${ms.length}) ${ms[ms.length >> 1]} ms; operations per call ${base.calls}  ${base.detail}`);
-	if (base.result !== "ok") { failed = true; continue; }
-	for (const change of ["none", "report", "again", "drop", "relaunch"] as Change[]) {
-		const tally: Record<string, number> = {}, bad: string[] = [];
-		await each(todo, `${kind}/${kase}/${change}`, async (c) => {
-			const r = await scenario(kind, kase, c, change), key = `${kase}/${change}/${r.state}`;
-			tally[r.result] = (tally[r.result] ?? 0) + 1;
-			if (kind === "old") (before[key] ??= new Set()).add(r.outcome);
-			else if (!before[key]?.has(r.outcome) && !((change === "none" || change === "relaunch") && r.outcome === base.outcome) && ![...(before[key] ?? [])].some((o) => tidier(r.outcome, o)))
-				bad.push(`  call ${c.call} op ${c.op}: ${r.outcome}  old: ${[...(before[key] ?? ["never in this state"])].join(" | ")}  at the kill: ${r.state}`);
-		});
-		console.log(`${kind}/${kase}/${change}: ${todo.length} cuts -> ${JSON.stringify(tally)}${kind === "graph" ? `, ${bad.length} end unlike the old engine` : ""}`);
-		if (bad.length) console.log(bad.sort().join("\n"));
-		failed ||= bad.length > 0;
+type Run = Awaited<ReturnType<typeof scenario>>;
+interface Base { kind: Kind; kase: Case; run: Run; of: number; todo: { kind: Kind; kase: Case; crash: Crash; change: Change }[] }
+const bases: Base[] = [];
+await each((["old", "graph"] as Kind[]).flatMap((kind) => (onlyCase ? [onlyCase as Case] : CASES).map((kase) => ({ kind, kase }))), "no crash", async ({ kind, kase }) => {
+	const runs: Run[] = [];
+	for (let i = 0; i < (opt.full ? 5 : 1); i++) runs.push(await scenario(kind, kase)); // --full: five, for the timing
+	const run = runs[0], ms = runs.flatMap((r) => r.times).sort((a, b) => a - b);
+	console.log(`${kind}/${kase}: no crash -> ${run.result}; per report (median of ${ms.length}, ${jobs} jobs) ${ms[ms.length >> 1]} ms; operations per call ${run.calls}  ${run.detail}`);
+	const all = run.result === "ok" ? cuts(run.calls) : [];
+	failed ||= run.result !== "ok";
+	bases.push({ kind, kase, run, of: all.length * (rotate || onlyChange ? 1 : CHANGES.length),
+		todo: rotate ? all.filter((_, i) => kind === "old" || i % SAMPLE === 0).map((crash, i) => ({ kind, kase, crash, change: CHANGES[i % CHANGES.length] }))
+		: (onlyChange ? [onlyChange as Change] : CHANGES).flatMap((change) => all.map((crash) => ({ kind, kase, crash, change }))) });
+});
+const total = bases.reduce((n, b) => n + b.todo.length, 0);
+const sample = rotate ? `QUICK SAMPLE: ${total} of ${bases.reduce((n, b) => n + b.of, 0)} cuts (1 in ${SAMPLE} of the graph engine's, one change each); --full does every cut with all five changes` : "";
+console.log(`\n${sample || `${total} cuts to do`}, ${jobs} at once`);
+
+const states: Record<string, Crash[]> = {}; // case/state at the kill -> the old engine's cuts that end there
+const bad: Record<string, string[]> = {}, tally: Record<string, Record<string, number>> = {};
+let extra = 0;
+for (const kind of ["old", "graph"] as Kind[]) await each(bases.filter((b) => b.kind === kind).flatMap((b) => b.todo), kind, async ({ kase, crash, change }) => {
+	const r = await scenario(kind, kase, crash, change), key = `${kase}/${change}/${r.state}`, group = `${kind}/${kase}/${change}`;
+	const t = (tally[group] ??= {});
+	t[r.result] = (t[r.result] ?? 0) + 1;
+	if (kind === "old") {
+		(states[`${kase}/${r.state}`] ??= []).push(crash);
+		(before[key] ??= new Set()).add(r.outcome);
+		return;
 	}
-}
+	const base = bases.find((b) => b.kind === kind && b.kase === kase)!.run;
+	const fine = () => before[key]?.has(r.outcome) || ((change === "none" || change === "relaunch") && r.outcome === base.outcome) || [...(before[key] ?? [])].some((o) => tidier(r.outcome, o));
+	// one change per cut: the old engine may not have had this one at this state yet, so it gets it before the verdict
+	for (const c of rotate ? (states[`${kase}/${r.state}`] ?? []) : []) {
+		if (fine()) break;
+		extra++;
+		(before[key] ??= new Set()).add((await scenario("old", kase, c, change)).outcome);
+	}
+	if (!fine()) (bad[group] ??= []).push(`  call ${crash.call} op ${crash.op}: ${r.outcome}  old: ${[...(before[key] ?? ["never in this state"])].join(" | ")}  at the kill: ${r.state}`);
+});
+console.log("");
+for (const { kind, kase } of bases.toSorted((a, b) => (a.kind === b.kind ? CASES.indexOf(a.kase) - CASES.indexOf(b.kase) : a.kind === "old" ? -1 : 1)))
+	for (const change of CHANGES) {
+		const group = `${kind}/${kase}/${change}`, t = tally[group], wrong = bad[group] ?? [];
+		if (!t) continue;
+		console.log(`${group}: ${Object.values(t).reduce((a, b) => a + b)} cuts -> ${JSON.stringify(t)}${kind === "graph" ? `, ${wrong.length} end unlike the old engine` : ""}`);
+		if (wrong.length) console.log(wrong.sort().join("\n"));
+		failed ||= wrong.length > 0;
+	}
+if (extra) console.log(`${extra} more old-engine cuts run to judge the graph's`);
+if (sample) console.log(sample);
 process.exitCode = failed ? 1 : 0;

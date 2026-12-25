@@ -20,3 +20,4 @@ s=$st/clozpi/settings.json
 [ ! -f "$s" ] || { jq --slurpfile m "$st/manifest.json" --arg pi "$here/pi" 'if .packages then .packages |= map(if IN($m[0].repos[] + "/pi") then $pi else . end) else . end' "$s" > "$s.new" && mv "$s.new" "$s"; }
 cp -a "$st/cloz_home/." "$H/"; cp -a "$st/profiles/." "$P/"; cp -a "$st/clozpi/." "$PI/"
 echo "imported into $H"
+echo "next: run $here/bootstrap.sh (installs the packages those settings name)"

@@ -18,12 +18,13 @@ for d in ~/.claude/skills ~/.agents/skills ~/.local/bin; do find "$d/" -maxdepth
 for dest in ~/.claude/skills ~/.agents/skills; do mkdir -p "$dest"
   for s in "$here"/skills/*/; do ln -sfn "${s%/}" "$dest/$(basename "$s")"; done; done
 # Third-party skills (config/skills.lock): only the missing ones, so an installed or edited copy is never overwritten.
+fetch() { local i; for i in 1 2 3; do git -C "$1" fetch -q --depth 1 "https://github.com/$2" "$3" </dev/null && return; done; return 1; } # GitHub drops a connection now and then
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 while read -r repo sha path; do
   case "$repo" in ''|\#*) continue;; esac
   name=${path##*/}; dest=~/.agents/skills/$name; [ ! -e "$dest" ] || continue
   src=$tmp/$sha
-  [ -d "$src" ] || { git init -q "$src"; need git -C "$src" fetch -q --depth 1 "https://github.com/$repo" "$sha" </dev/null; git -C "$src" checkout -q FETCH_HEAD; }
+  [ -d "$src" ] || { git init -q "$src"; need fetch "$src" "$repo" "$sha"; git -C "$src" checkout -q FETCH_HEAD; }
   # our grilling asks with a form (ask_user_question) instead of prose
   [ "$name" != grilling ] || git -C "$src" apply -p2 --directory="$path" "$here/config/grilling.patch"
   cp -r "$src/$path" "$tmp/$name"; mv "$tmp/$name" "$dest"

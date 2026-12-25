@@ -57,8 +57,8 @@ expect 0 "approve tickets after spec" "$here/scripts/phase.sh" approve tickets p
 cd "$here"
 
 echo "# guard (pi)"
-if [ -d pi/node_modules ] || [ -d "$HOME/.cloz-pi/runtime/node_modules" ]; then
-  expect 0 "guard tests" node --test pi/tests/guard-herdr.test.ts pi/tests/guard-git.test.ts
+if [ -d "$HOME/.cloz-pi/runtime/node_modules" ]; then
+  expect 0 "guard tests" pi/scripts/test.sh tests/guard-herdr.test.ts tests/guard-git.test.ts
 else warn "no pi runtime: guard tests skipped"; fi
 sp=~/.pi/agent/settings.json; jq -e '.packages[]? | select(endswith("cloz-crew/pi"))' "$sp" >/dev/null 2>&1 && ok "cloz-pi package enabled" || warn "cloz-pi not in $sp packages"
 

@@ -1,4 +1,4 @@
-# Third-party skills the profiles and clozpi load. bootstrap.sh downloads the ones missing in ~/.agents/skills, at this exact commit.
+# Third-party skills the profiles, clozpi and our own skills use (doctor also compares the originals in skills/UPSTREAM.sha). bootstrap.sh downloads the ones missing in ~/.agents/skills, at this exact commit.
 # <github repo> <commit> <path in that repo>
 mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/productivity/grilling
 mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/grill-with-docs
@@ -14,4 +14,8 @@ mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/co
 mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/diagnosing-bugs
 mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/resolving-merge-conflicts
 mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/prototype
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/triage
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/implement
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/engineering/wayfinder
+mattpocock/skills 153fc1b93de6584562765cdce299324e1ff9e661 skills/productivity/handoff
 Gentleman-Programming/gentle-ai 64b0ebc0cffedb143bf738b00136740a5766a8bf internal/assets/skills/work-unit-commits

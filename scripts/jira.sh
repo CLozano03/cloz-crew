@@ -42,6 +42,14 @@ putkey() { printf '%s\t%s\n' "$1" "$2" >> "$map"; }
 # jira-cli prints "... https://x/browse/SCRUM-12" on create: take the last KEY-N.
 parsekey() { grep -oE "$proj-[0-9]+" | tail -1; }
 
+# Under CLOZ_ONCE (set by cloz-finish) a send already noted is not repeated; a failed one is not noted. A kill between the send and
+# the note still repeats it (measured in tests/finish-graph-sends.test.sh).
+once() {
+  local mark=${CLOZ_ONCE:+$CLOZ_ONCE.$(printf '%s\0' "$@" | cksum | tr ' ' -)}
+  [ -n "$mark" ] && [ -e "$mark" ] && return 0
+  "$@" >/dev/null 2>&1 || return 1
+  [ -z "$mark" ] || : > "$mark"; }
+
 cmd=${1:-}; shift || true
 case "$cmd" in
   epic)
@@ -78,10 +86,10 @@ case "$cmd" in
     id=$1 st=$2 c=${3:-}; k=$(getkey "$id"); [ -n "$k" ] || exit 0
     case "$st" in start) st=$s_start;; review) st=$s_review;; done) st=$s_done;; esac
     args=("$k" "$st"); [ -n "$c" ] && args+=(--comment "$c")
-    jira issue move "${args[@]}" >/dev/null 2>&1 || warn "could not move $k to '$st'" ;;
+    once jira issue move "${args[@]}" || warn "could not move $k to '$st'" ;;
   comment)
     id=$1; k=$(getkey "$id"); [ -n "$k" ] || exit 0
-    jira issue comment add "$k" "$2" --no-input >/dev/null 2>&1 || warn "could not comment on $k" ;;
+    once jira issue comment add "$k" "$2" --no-input || warn "could not comment on $k" ;;
   key) getkey "$1" ;;
   *) echo "usage: cloz-jira epic|sync|move|comment|key ..." >&2; exit 2 ;;
 esac

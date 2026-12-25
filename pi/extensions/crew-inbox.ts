@@ -7,7 +7,8 @@
  *   - panes/<id> with no report and no live agent -> `finish.sh --dead <id>` -> pushed
  *   - every 5 min while workers run: heartbeat.sh (ping silent workers, then one decision)
  *   - a non-empty cloz queue: `queue.sh drain --auto` after a worker ends and every 5 min (this project only; one line pushed)
- *   - every 5 min while work is in review: `finish.sh --orphans` (a review nobody runs is launched again)
+ *   - on start and every 5 min: `finish.sh --orphans` (a review nobody runs is launched again, and what a killed finish
+ *     left half done is ended)
  *   - every 150 s while workers run: budget-watch.sh (one urgent decision if over the limit, never kills a worker)
  *   - worker whose herdr status is `blocked`  -> one short message per blocked episode
  * The push is a steer message with triggerTurn (as pi-crew does): an idle orchestrator wakes up, a busy one gets it right after its current tool call, not at the end of the turn.
@@ -177,6 +178,7 @@ export default function crewInbox(pi: ExtensionAPI): void {
 		let lastBeat = Date.now();
 		let lastDrain = 0;
 		let lastOrphans = 0;
+		let orphansFailed = "";
 		let ended = false; // a worker ended since the last drain
 		let held = ""; // a drain that ended while paused: its line waits
 		const queue = join(process.env.CLOZ_HOME || join(homedir(), ".local", "state", "cloz"), "queue");
@@ -196,7 +198,10 @@ export default function crewInbox(pi: ExtensionAPI): void {
 			const tokens = mine === gen ? ctx.getContextUsage()?.tokens : undefined; // stale ctx after a session switch
 			return at > 0 && tokens != null && tokens >= at ? `\nContext is at ${tokens} tokens: suggest /corte to the human.` : "";
 		};
-		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd, timeout: 120_000 });
+		const finish = (...args: string[]) => pi.exec("bash", [join(SCRIPTS, "finish.sh"), ...args], { cwd: ctx.cwd,
+			// above wt.sh's own limits, so it is not cut here first: it waits 2 x CLOZ_MERGE_TIMEOUT for the merge turn and gives each
+			// git step one more; --orphans handles every pending report in one call
+			timeout: 6 * 1000 * (Number(process.env.CLOZ_MERGE_TIMEOUT) || 300) });
 
 		const scan = async () => {
 			const inbox = ls(join(dir, "inbox")).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
@@ -243,10 +248,15 @@ export default function crewInbox(pi: ExtensionAPI): void {
 					.finally(() => (draining = undefined));
 			}
 			if (tick++ % LIVENESS_EVERY !== 0) return;
-			if (Date.now() - lastOrphans >= BEAT_EVERY_MS && ls(join(dir, "review")).length > 0) {
+			// a killed finish can leave a report or a worktree with nothing in review
+			if (Date.now() - lastOrphans >= BEAT_EVERY_MS) {
 				lastOrphans = Date.now();
 				const o = await finish("--orphans"); // work in review that no reviewer will ever close
-				if (o.stdout.trim()) await push("cloz-heartbeat", o.stdout.trim());
+				const failed = o.code === 0 ? "" : `finish.sh --orphans failed (exit ${o.code}${o.killed ? ", timeout" : ""}): ${o.stderr.trim().slice(0, 300)}`;
+				// a lasting failure is said once, not every 5 min
+				const news = [o.stdout.trim(), failed === orphansFailed ? "" : failed].filter(Boolean).join("\n");
+				orphansFailed = failed;
+				if (news) await push("cloz-heartbeat", news);
 			}
 			for (const id of ls(join(dir, "panes"))) {
 				if (foreign(dir, id)) continue;

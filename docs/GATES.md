@@ -61,7 +61,7 @@ A worker with the edit tool, spawned on a `.scratch/<feature>/issues/NN-*.md` ti
 - BLOCKED, rejected by the gates, dead, not launched, a removed queued review, or a failed review of the fix: nothing is merged, one decision is filed. A queued review waits; if it then fails to launch, the decision is filed and it leaves the queue. A decision that cannot be filed is printed as `ERROR:`.
 - Answering `accept` (`cloz-decide answer`) merges the work that decision was about (`finish.sh --accept`), never newer work; a conflict blocks the ticket. `drop` merges nothing and keeps the branch (`cloz-wt drop <id> --force` deletes it).
 - A DONE blocked by policy or by a merge conflict is not done until merged.
-- `finish.sh --orphans` (crew-inbox, every 5 min): work in review with no reviewer, none queued and nobody asked gets its review launched again (only the orchestrator that spawned it).
+- `finish.sh --orphans` (crew-inbox, on start and every 5 min): ends what a killed finish left half done (GUIDE.md, "What happens to a report"); work in review with no reviewer, none queued and nobody asked gets its review launched again (only the orchestrator that spawned it).
 - A worker report that is FAIL, BLOCKED or rejected by the gates holds work in review: no older review merges, commits or re-reviews it, until the worker reports a passing DONE or the human merges or drops it.
 - A review launched directly removes its own queued copy. `finish.sh` runs one at a time per task (`$CLOZ_DIR/locks/<id>`).
 - `CLOZ_AUTO_REVIEW=0` or a profile with `AUTO_REVIEW=0`: a DONE is merged at once, unless a review of the ticket did not approve earlier work (then it is reviewed). Worker FAIL/BLOCKED keeps the worktree.

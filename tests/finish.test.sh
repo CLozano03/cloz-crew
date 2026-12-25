@@ -47,6 +47,7 @@ n() { wc -l < "$SPAWNS"; }
 : > "$SPAWNS" # earlier DONE reports (d1, g3) also hit the stub
 printf 'STATUS: DONE\nCOMMIT: abc123 did it\n' > "$CLOZ_DIR/inbox/r1.md"; "$S/finish.sh" r1 >/dev/null 2>&1
 ok "DONE with evidence launches one review" '[ "$(n)" = 1 ] && grep -q "^review code-review r1-review $CLOZ_DIR/briefs/r1-review.md" "$SPAWNS"'
+ok "brief says not to repeat the full suite or bench in CHECKS" 'grep -q "CHECKS already show the full test suite or the full bench, do not run it again" "$CLOZ_DIR/briefs/r1-review.md"'
 ok "brief names the report and commit, outside the repo" 'grep -q "inbox/r1.md" "$CLOZ_DIR/briefs/r1-review.md" && grep -q "^COMMIT: abc123" "$CLOZ_DIR/briefs/r1-review.md"'
 "$S/finish.sh" r1 >/dev/null 2>&1; ok "repeated finish launches once" '[ "$(n)" = 1 ]'
 printf 'STATUS: DONE\nNOTES: trust me\n' > "$CLOZ_DIR/inbox/r2.md"; "$S/finish.sh" r2 >/dev/null 2>&1

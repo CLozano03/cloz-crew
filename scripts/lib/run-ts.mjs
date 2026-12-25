@@ -9,7 +9,7 @@ const [name] = process.argv.splice(2, 1);
 (await import("node:module")).enableCompileCache?.();
 // Some Node versions warn that type stripping is experimental; that would change the commands' output.
 const warn = process.emitWarning;
-process.emitWarning = (w, ...a) => { if (!String(w).includes("Type Stripping")) warn.call(process, w, ...a); };
+process.emitWarning = (w, ...a) => { if (!/Type Stripping|SQLite is an experimental/.test(String(w))) warn.call(process, w, ...a); };
 const module = await import(new URL(name, import.meta.url).href);
 // A module that others import exports main instead of running on load.
 await module.main?.(process.argv.slice(2));

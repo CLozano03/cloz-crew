@@ -13,7 +13,7 @@ index 8ca78c6..03bc82d 100644
  Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
  
 -Format a round like so:
-+**If `ask_user_question` is available, a round is a form, not text.** Print the context the human must read as plain text first, then one call: max 4 questions (if the frontier has more, send the first 4 and the rest in the next call), header ≤16 chars, 2-4 options, your recommended option first and labelled "(Recomendada)" or similar, one-line descriptions. Never ask the round in prose.
++**If `ask_user_question` is available, a round is a form, not text.** Short context goes inside the form; only a long explanation is your final message, with the form after their reply (text before a tool call arrives only summarized). One call: max 4 questions (if the frontier has more, send the first 4 and the rest in the next call), header ≤16 chars, 2-4 options, your recommended option first and labelled "(Recomendada)" or similar, one-line descriptions. Never ask the round in prose.
 +
 +Only if the tool is unavailable (or the human says they can't see the form), format a round as text like so:
  

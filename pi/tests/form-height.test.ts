@@ -28,6 +28,21 @@ test("the inline form takes about half the terminal, and follows a resize", () =
 	assert.equal(got.seen(), 60);
 });
 
+// The working loader takes 3 rows: at 80x20 they are the ones that hide the text above the form.
+test("the working loader is hidden only while the form is open", async () => {
+	let onToolCall: any;
+	formHeight({ on: (_: string, h: unknown) => { onToolCall = h; } } as any);
+	const shown: boolean[] = [];
+	let close: (v: string) => void = () => {};
+	const ui = { setWorkingVisible: (v: boolean) => shown.push(v), custom: () => new Promise((r) => { close = r; }) };
+	onToolCall({ toolName: "ask_user_question" }, { ui });
+	const answer = (ui.custom as any)(() => ({}), question);
+	assert.deepEqual(shown, [false]);
+	close("yes");
+	assert.equal(await answer, "yes");
+	assert.deepEqual(shown, [false, true]);
+});
+
 test("overlays and other components keep the whole terminal", () => {
 	assert.equal(open(40, { overlay: true, blocked: { kind: "question" } }).got.terminal.rows, 40);
 	assert.equal(open(40, undefined).got.terminal.rows, 40);

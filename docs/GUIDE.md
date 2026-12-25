@@ -60,7 +60,7 @@ Hard limits: current repo only; never the default branch history or other people
 |---|---|---|---|
 | 1. Idea | you | `/skill:cloz-orchestrate "add X"` | Orchestrator starts its loop |
 | 2. Grill | orchestrator + you | `cloz-grill-to-learn`, which runs `grilling` + `domain-modeling` (first step of `/skill:cloz-plan`) | Open questions arrive as one form |
-| 3. Spec and tickets | orchestrator | `/skill:cloz-plan` (`cloz-spec` → `cloz-tickets` → `cloz-ticket-check`; each step printed, approved by form, then `cloz-phase approve`) | Tickets with blocking edges, verified |
+| 3. Spec and tickets | orchestrator | `/skill:cloz-plan` (`cloz-spec` → `cloz-tickets` → `cloz-ticket-check`; each step shown as the final message, approved by form after your reply, then `cloz-phase approve`) | Tickets with blocking edges, verified |
 | 4. Spawn | orchestrator | `cloz-spawn implement implement t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Reports | orchestrator | pushed by `crew-inbox` (other harnesses: `cloz-await t01 t02`) | Each report is printed, the pane closed |
 | 6. Route | orchestrator | by STATUS (below) | Next ticket, fix hint, or form |
@@ -181,7 +181,7 @@ While an orchestrator session is open, its project's queue drains by itself: aft
 - **Cloz skills** (`skills/`; mechanical rules live in scripts and gates, extra detail in [ORCHESTRATE-REF.md](ORCHESTRATE-REF.md)): `cloz-orchestrate`, `cloz-plan`, `cloz-worker-report`, `cloz-tidy`, `cloz-tutorial`, `cloz-grill-to-learn`, `cloz-dream`.
 - **Trimmed copies of Matt Pocock's human-only skills** (`disable-model-invocation: true`): `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`. Hashes of the originals: `skills/UPSTREAM.sha`.
 - **Callable originals** used as-is from `~/.agents/skills`: `grilling`, `domain-modeling`, `tdd`, `code-review`, `research`, `prototype`, `diagnosing-bugs`, `writing-for-agents`, `resolving-merge-conflicts`, `work-unit-commits`; plus `ponytail`, from its pi package. `install.sh` downloads the missing ones at the commits in `config/skills.lock`; a downloaded `grilling` gets `config/grilling.patch` (it asks with a form, not in prose).
-- **Planning flow**: `/skill:cloz-plan` runs `cloz-grill-to-learn` (`grilling` + `domain-modeling`) → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step is printed as text, then a form, then `cloz-phase approve`. In the orchestrator the pi guard (`pi/extensions/guard.ts`) refuses `cloz-phase approve` until a form was answered.
+- **Planning flow**: `/skill:cloz-plan` runs `cloz-grill-to-learn` (`grilling` + `domain-modeling`) → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step ends a turn with its artifact, the form opens after your reply, then `cloz-phase approve`. In the orchestrator the pi guard (`pi/extensions/guard.ts`) refuses `cloz-phase approve` until a form was answered.
 - **`cloz-doctor [--full]`** checks the flow without a model (deps, links, skills, upstream drift, gates against fixtures, guard tests). Run it after `install.sh` or editing a skill; see [GATES.md](GATES.md).
 
 ## 4. Decisions
@@ -358,6 +358,8 @@ One skill and one ticket per worker. Reports 15 lines or fewer. Send paths, neve
 **Workers are never asked.** Their pane has a TUI but nobody watching, so whatever would open a confirmation is refused at once with the reason.
 
 **Claude Code "external directory" prompt (`cloz-claude-dirs`).** That prompt comes from Claude Code, not pi: it appears when a claude worker touches a directory outside its cwd. `cloz-claude-dirs [settings.json]` (default `~/.claude/settings.json`) merges into `.permissions.additionalDirectories` the paths in `config/claude-dirs.json` and your own `~/.config/cloz/claude-dirs.json` (same format, a JSON list; `~` expands) plus every git repo directly under `$HOME`; anything else still prompts. It is idempotent and `install.sh` runs it, so to allow another directory add it to `~/.config/cloz/claude-dirs.json` and rerun `cloz-claude-dirs` (or `install.sh`); a new repo in `~` needs a rerun too.
+
+**Text before a tool call** reaches clozpi only as the API's short summary, shown as normal text (`pi/extensions/narration.ts`); real reasoning stays hidden.
 
 **Questions.** Type a question into a form instead of choosing and the agent answers it and waits for your reply (it is not an approval). `ask_user_question` prints the full questions, options and previews in the transcript, so you can read them after answering. Reports reach only the orchestrator pane that spawned the worker (`crew-inbox`); a worker spawned outside herdr (e.g. the dream timer) has no owner, so the first session that sees its report or dead pane claims it (`orchs/<id>.<mtime>.claim`) and the others skip it; see "Cross-project spawns" above.
 

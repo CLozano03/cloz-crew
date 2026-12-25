@@ -97,7 +97,7 @@ export default function guard(pi: ExtensionAPI): void {
 			if (path && isSensitiveRepositoryPath(path)) what = `${event.toolName} to a sensitive path:\n${path}`;
 			// shortcut: bash writes (sed -i, >) are not caught; upgrade if an orchestrator routes around this.
 			else if (path && orchestrator && !worker && !orchestratorMayWrite(path, ctx.cwd)) {
-				const reason = "You are the orchestrator: you never implement. Write a ticket (/cloz-plan) and `cloz-spawn` a worker; \"edit this branch directly\" means a worker on this branch.";
+				const reason = "You are the orchestrator: you never implement. Write a ticket (/skill:cloz-plan) and `cloz-spawn` a worker; \"edit this branch directly\" means a worker on this branch.";
 				if (!ctx.hasUI) return { block: true, reason };
 				return (await ctx.ui.confirm("Orchestrator wants to edit code itself", `${path}\n\nAllow? (No = spawn a worker instead)`)) ? undefined : { block: true, reason };
 			}

@@ -53,7 +53,7 @@ Used by `SKILL.md`. Per lesson: what to run, what each output line means (say it
 
 ## 6. Presupuesto, cola y el flujo real
 - Run `cloz-tutorial run 'cloz-queue list'` → `queue empty`. Explain: si el presupuesto del plan está alto, `cloz-spawn` no falla ni pierde nada: pone el worker en cola (código 4) y el orquestador te pregunta si esperar, subir el límite en `~/.config/cloz/budget.conf` o hacerlo directo. Con un orquestador abierto sale sola cuando hay hueco (a mano: `cloz-spawn --drain`). Tras reiniciar: `cloz-start`.
-- Explain (sin ejecutar) el flujo real: `/cloz-orchestrate "idea"` → `/cloz-plan` (grill → spec → tickets → check) → spawn → resumen de 3 líneas → formularios → `/code-review`. Dentro de herdr, con clozpi.
+- Explain (sin ejecutar) el flujo real: `/skill:cloz-orchestrate "idea"` → `/skill:cloz-plan` (grill → spec → tickets → check) → spawn → resumen de 3 líneas → formularios → `/code-review`. Dentro de herdr, con clozpi.
 - Rule: nunca se pierde un worker por presupuesto; tú decides.
 - Variant: `cloz-tutorial run 'cloz-decide list --all'`.
 

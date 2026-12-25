@@ -16,5 +16,6 @@ echo "== Git hygiene"; "$(dirname "$(readlink -f "$0")")/tidy-check.sh" 2>&1
 here=$(dirname "$(readlink -f "$0")")
 echo "== Dream"; "$here/dream.sh" due && echo "DREAM DUE (>12h): the project timer runs it; to install it see ${here%/scripts}/docs/DREAMING.md, \"Instalar el timer\"" || echo "done in the last 12h"
 echo "== Timers (pulso, CI watcher)"; systemctl --user list-timers --no-legend 2>/dev/null | grep -i cloz || echo "none installed"
+"$here/heartbeat.sh" status 2>/dev/null | grep "^heartbeat timer: off" # nothing when on, or without a user systemd
 echo "== Projects with pending work"
 for d in "$S"/*-[0-9]*/; do [ -d "$d" ] || continue; n=$(ls "$d/inbox" 2>/dev/null | wc -l); echo "$(basename "$d"): $n reports"; done | head

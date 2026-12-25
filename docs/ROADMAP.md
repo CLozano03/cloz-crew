@@ -21,7 +21,7 @@ Effort: S / M / L. Status: shipped, decided, proposal, not doing.
 | 8 | Automatic reviewers, silent on OK | Reviews are manual today. | M | **shipped** (`finish.sh` launches `review`; `CLOZ_AUTO_REVIEW=0` opts out). A FAIL launches one fix (`CLOZ_AUTO_FIX=0` opts out) |
 | 9 | Working/away mode (`cloz-mode`) | Batch decisions while human is away. | M | proposal |
 | 10 | Post-worker watch (`candidates → verdicts → apply`) | CI, regressions, silent tickets. | L | proposal |
-| 11 | Heartbeat outside `cloz-await` | `await` only watches while someone waits. | S | **shipped**: `scripts/heartbeat.sh` (ping, ping, one decision), run every 5 min by `crew-inbox.ts` (orchestrator open) or, optionally, by a per-project systemd timer (`deploy/cloz-heartbeat@.{service,timer}`; install like the dream timer: `cp deploy/cloz-heartbeat@.* ~/.config/systemd/user/; systemctl --user enable --now "cloz-heartbeat@$(systemd-escape -p "$PWD").timer"`) |
+| 11 | Heartbeat outside `cloz-await` | `await` only watches while someone waits. | S | **shipped**: `scripts/heartbeat.sh` (ping, ping, one decision), run every 5 min by `crew-inbox.ts` (orchestrator open) or, optionally, by a per-project systemd timer (`deploy/cloz-heartbeat@.{service,timer}`; `cloz-heartbeat on`) |
 | 12 | Triage in batches | Idea queue + survey. | M | proposal |
 | 13 | Persistent "brain" session | Only one-shot workers today. | L | proposal |
 | 14 | Web research tooling | See open questions. | M | proposal |

@@ -275,10 +275,9 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 
 A worker that stops writing is not an error, so nothing else notices it. `cloz-heartbeat` (`scripts/heartbeat.sh`, no model) checks every live worker: the newest of its progress log (`cloz-progress`), its spawn time and its worktree edits/commits is the *signal*. No signal for `CLOZ_SILENT_MIN` minutes (default 20) → one `cloz-send` ping per silent window, at most `CLOZ_PING_MAX` (2); after that ONE `whenever` decision ("`<id>` silent for N min") and no more pings. Any new signal resets the count. It skips workers that already reported, are gone, or wait on a human or an agent, and it never kills or closes anything. State: `$CLOZ_DIR/heartbeat/<id>`. If the worker ends, its decision turns STALE (see §4).
 
-Who runs it: the `crew-inbox` extension of the orchestrator, every 5 min while workers run (pings stay between script and worker; only the filed decision is pushed to the orchestrator, to keep its context small). With the orchestrator closed nothing runs it, unless you install the optional per-project systemd timer, same as `cloz-dream`:
+Who runs it: the `crew-inbox` extension of the orchestrator, every 5 min while workers run (pings stay between script and worker; only the filed decision is pushed to the orchestrator, to keep its context small). With the orchestrator closed nothing runs it, unless you turn on this project's systemd user timer (installing Cloz never does; `cloz-start` says when it is off):
 ```bash
-cp deploy/cloz-heartbeat@.* ~/.config/systemd/user/
-systemctl --user enable --now "cloz-heartbeat@$(systemd-escape -p "$PWD").timer"   # run inside the project repo
+cloz-heartbeat on       # run inside the project repo; also: off, status
 ```
 Tested with a mocked herdr (`tests/heartbeat.test.sh`); not yet with a real silent worker.
 

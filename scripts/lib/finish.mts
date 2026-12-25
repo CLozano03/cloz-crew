@@ -44,10 +44,30 @@ function put(path: string, text: string): void {
 const statusOf = (r: { status: number | null; signal: NodeJS.Signals | null; error?: Error }) =>
 	r.status ?? (r.signal ? 128 + constants.signals[r.signal] : 127);
 
+/** graph engine: the merge turn of a feature (wt.sh turn()), held from the last check to the end of the merge. */
+let inTurn: { fd: number; feature: string; after: string[][] } | undefined;
+function turn<T>(id: string, work: () => T): T {
+	if (process.env.CLOZ_TEST_ENGINE !== "graph" || !wtEnv(id)) return work();
+	const { feature } = worktree(id), wait = 2 * Number(process.env.CLOZ_MERGE_TIMEOUT || 300);
+	mkdirSync(at("locks"), { recursive: true });
+	let fd: number;
+	try { fd = flock(at("locks", `_feat-${feature}`), wait); }
+	catch { throw new Exit(`cloz: the merge turn of feat/${feature} is still locked after ${wait}s; nothing merged`); }
+	const mine = inTurn = { fd, feature, after: [] as string[][] };
+	try { return work(); }
+	finally {
+		inTurn = undefined;
+		closeSync(fd);
+		for (const args of mine.after) jira(...args);
+	}
+}
+
 /** Run with both outputs interleaved, as `out=$(cd cwd && cmd 2>&1)`. */
 function run(command: string, args: string[], { cwd = "", env = {} }: { cwd?: string; env?: Record<string, string> } = {}): { out: string; status: number } {
 	const r = spawnSync("bash", ["-c", 'exec 2>&1; [ -z "$1" ] || cd -- "$1" || exit 1; shift; exec "$@"', "cloz-finish", cwd, command, ...args],
-		{ encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, ...env }, maxBuffer: Infinity });
+		{ encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: Infinity,
+			// the turn goes along as fd 9: killed, we leave it held until wt.sh and its git end
+			stdio: ["ignore", "pipe", "inherit", ...(inTurn ? [...Array<"ignore">(6).fill("ignore"), inTurn.fd] : [])] });
 	if (r.error) throw r.error;
 	return { out: r.stdout.replace(/\n+$/, ""), status: statusOf(r) };
 }
@@ -57,6 +77,7 @@ const quiet = (command: string, args: string[], env: Record<string, string> = {}
 
 const emit = (...args: string[]) => { spawnSync(script("emit.sh"), args, { stdio: ["ignore", "ignore", "inherit"] }); };
 function jira(...args: string[]): void { // jira.sh is a no-op unless configured: do not start it just to learn that
+	if (inTurn) { inTurn.after.push(args); return; } // no network inside the merge turn
 	if (process.env.CLOZ_JIRA_PROJECT || existsSync(`${home}/.config/cloz/jira.conf`)) quiet(script("jira.sh"), args);
 }
 
@@ -74,7 +95,7 @@ const noOnce = { CLOZ_ONCE: "" };
 
 /** git work happens in the worker's repo. */
 let inGraph = ""; // the ticket whose graph is running: it marks its own thread
-const wt = (oroot: string, ...args: string[]) => run(script("wt.sh"), args, { cwd: oroot, env: { CLOZ_ORCH_DIR: D, CLOZ_IN_GRAPH: inGraph } });
+const wt = (oroot: string, ...args: string[]) => run(script("wt.sh"), args, { cwd: oroot, env: { CLOZ_ORCH_DIR: D, CLOZ_IN_GRAPH: inGraph, CLOZ_TURN: inTurn?.feature ?? "" } });
 const isCommit = (s: string) => /^[0-9a-f]{40,}$/.test(s);
 /** `wt commit`: the commit holding the work, or why there is none. */
 function commit(oroot: string, id: string): { sha: string; why: string } {
@@ -307,17 +328,18 @@ function mergeReviewed(id: string, sha: string, oroot: string): string {
 
 /** --accept: the human accepted a failed review. Merges exactly the work that decision was about, never newer work. */
 function accept(id: string, sha: string, reportVersion: string): void {
-	if (!inReview(id) || !isFile(at("wt", `${id}.env`))) return; // already merged or dropped
 	const oroot = rootOf(id);
-	const tip = commit(oroot, id), head = headOf(id);
-	let review = "";
-	if (acceptable(id, sha, reportVersion, oroot, tip.sha)) review = mergeReviewed(id, sha, oroot);
-	else {
+	const review = turn(id, () => {
+		if (!inReview(id) || !isFile(at("wt", `${id}.env`))) return ""; // already merged or dropped
+		const tip = commit(oroot, id), head = headOf(id);
+		if (acceptable(id, sha, reportVersion, oroot, tip.sha)) return mergeReviewed(id, sha, oroot);
 		if (process.env.CLOZ_TEST_ENGINE === "graph") put(refusal(id, sha, reportVersion), ""); // refused, not killed: never tried again
 		if (tip.why) say(`NOT MERGED: cannot read the work of ${id}: ${tip.why}`);
 		else say(`NOT MERGED: ${id} has newer work than the report you answered about (by hand: cloz-wt merge ${id}).`);
-		if (free(id, sha) && tip.sha && tip.sha !== sha) { put(reviewFile(id), `${tip.sha}\n`); review = id; }
-	}
+		if (!free(id, sha) || !tip.sha || tip.sha === sha) return "";
+		put(reviewFile(id), `${tip.sha}\n`);
+		return id;
+	});
 	if (review) launchReview(review, oroot);
 }
 
@@ -668,12 +690,17 @@ async function graphReport(id: string): Promise<void> {
 	const lost = await handle({
 		db: at("langgraph.db"), thread, id,
 		steps: {
-			unhandled, gate, wtEnv, mergeDirect, keep, judge, publish,
-			// judged again just before merging: still that commit, nothing newer reported, nothing discarded
-			mergeApproved: (i: string, s: { st: string; why: string; orig: string; oroot: string; sha: string }) => {
+			unhandled, gate, wtEnv, keep, judge, publish,
+			mergeDirect: (i: string, oroot: string) => turn(i, () => {
+				if (unhandled(i) === ver) return mergeDirect(i, oroot);
+				say(`NOT MERGED: ${i} reported again while waiting to merge; that report is handled next.`);
+				return "";
+			}),
+			// judged again in the merge turn, so nothing is dropped or merged between: still that commit, nothing newer reported
+			mergeApproved: (i: string, s: { st: string; why: string; orig: string; oroot: string; sha: string }) => turn(s.orig, () => {
 				const v = judge(i, s);
 				return v.sha === s.sha ? { review: mergeReviewed(s.orig, s.sha, s.oroot), stale: false } : { review: v.review, stale: v.stale };
-			},
+			}),
 			merged,
 			launchReview,
 		},

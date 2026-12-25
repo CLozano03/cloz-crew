@@ -20,6 +20,14 @@ merged() { git merge-base --is-ancestor "$1" "$2"; }
 commit_left() { # id: work the worker left uncommitted still counts, so it is committed for it
   [ -z "$(git -C "$path" status --porcelain)" ] || { git -C "$path" add -A; g -C "$path" commit -q -m "cloz: $1 (left uncommitted by the worker)"; }; }
 in_review() { [ -f "$CLOZ_DIR/review/$1" ]; } # written by finish.sh: DONE but not approved yet
+limit=${CLOZ_MERGE_TIMEOUT:-300} # seconds one git step of a merge may take; a waiter gives the turn twice that
+# graph engine: one turn per feature for merges and drops, or a drop (or another merge) lands between a check and its merge.
+# The lock is fd 9 and git inherits it, so it lasts while anything still merges. CLOZ_TURN: cloz-finish holds it and passed fd 9.
+turn() {
+  [ "${CLOZ_TEST_ENGINE:-}" = graph ] && [ "${CLOZ_TURN:-}" != "$feature" ] || return 0
+  mkdir -p "$CLOZ_DIR/locks"; exec 9>>"$CLOZ_DIR/locks/_feat-$feature"
+  flock -w $((2 * limit)) 9 || { echo "wt: the merge turn of feat/$feature is still locked after $((2 * limit))s; nothing done"; exit 1; }
+}
 cmd=${1:-}; shift || true
 case $cmd in
   new) feature=${1:?feature} id=${2:?id}
@@ -32,19 +40,30 @@ case $cmd in
     "$(dirname "$(readlink -f "$0")")/emit.sh" git.branch_created id="$id" feature="$feature" branch="$branch" worktree="$path"
     echo "$path";;
   commit) id=${1:?id}; load "$id"; commit_left "$id" >&2; git rev-parse --verify "$branch";;
-  merge) id=${1:?id}; load "$id"; fb=feat/$feature; iw=$W/_feat-$feature
+  merge) id=${1:?id}; load "$id"; turn; load "$id"; fb=feat/$feature; iw=$W/_feat-$feature # loaded again: dropped while waiting
     commit_left "$id"
-    # graph engine: one merge at a time per feature, or tickets finishing together collide in $iw as false conflicts.
-    # Git does not inherit the lock: a detached `gc --auto` would hold it.
-    if [ "${CLOZ_TEST_ENGINE:-}" = graph ]; then mkdir -p "$CLOZ_DIR/locks"; exec 9>>"$CLOZ_DIR/locks/_feat-$feature"; flock 9; fi
-    [ -d "$iw" ] || git worktree add -q "$iw" "$fb" >&2 9>&-
-    if ! g -C "$iw" merge --no-ff -q -m "cloz: merge $id into $fb" "${2:-$branch}" >&2 9>&-; then
-      git -C "$iw" merge --abort >/dev/null 2>&1 9>&- || true; "$(dirname "$(readlink -f "$0")")/emit.sh" git.conflict id="$id" feature="$feature" branch="$branch" into="$fb"
+    mg=(git); busy=
+    if [ "${CLOZ_TEST_ENGINE:-}" = graph ]; then
+      # no detached `gc --auto`: it would keep the turn
+      mg=(timeout -k 10 "$limit" git -c gc.auto=0 -c maintenance.auto=false); busy=$CLOZ_DIR/locks/_feat-$feature.merging
+      # a mark left over = a merge died half way (MERGE_HEAD, index.lock, half a checkout): the merge worktree is made anew
+      if [ -e "$busy" ]; then gd=$(git rev-parse --git-common-dir); rm -rf "$iw" "$gd/worktrees/_feat-$feature" "$gd/refs/heads/$fb.lock"; fi
+      : > "$busy"
+    fi
+    [ -d "$iw" ] || "${mg[@]}" worktree add -q "$iw" "$fb" >&2
+    rc=0; "${mg[@]}" "${id_cfg[@]}" -C "$iw" merge --no-ff -q -m "cloz: merge $id into $fb" "${2:-$branch}" >&2 || rc=$?
+    if [ -n "$busy" ] && { [ $rc = 124 ] || [ $rc = 137 ]; }; then
+      echo "wt: merge of $branch into $fb did not finish within ${limit}s or was killed (a hung git hook or signing?); not merged"; exit 1; fi
+    if [ $rc != 0 ]; then
+      git -C "$iw" merge --abort >/dev/null 2>&1 || true; [ -z "$busy" ] || rm -f "$busy"; "$(dirname "$(readlink -f "$0")")/emit.sh" git.conflict id="$id" feature="$feature" branch="$branch" into="$fb"
       echo "merge conflict: $branch into $fb (worktree kept: $path)"; exit 8; fi
+    [ -z "$busy" ] || rm -f "$busy"
     "$(dirname "$(readlink -f "$0")")/emit.sh" git.merge_completed id="$id" feature="$feature" branch="$branch" into="$fb"
     rm -f "$CLOZ_DIR/review/$id"
     echo "merged $branch into $fb";;
-  drop) id=${1:?id}; force=${2:-}; load "$id"
+  drop) id=${1:?id}; force=${2:-}; load "$id"; turn
+    [ -f "$W/$id.env" ] || { echo "wt: $id was merged or dropped while waiting; nothing discarded" >&2; exit 1; }
+    load "$id"
     if in_review "$id" && [ "$force" != --force ]; then echo "wt: $branch is in review, not merged (use --force to discard)" >&2; exit 1; fi
     if ! merged "$branch" "feat/$feature" && [ "$force" != --force ]; then echo "wt: $branch has unmerged commits (use --force to discard)" >&2; exit 1; fi
     git worktree remove --force "$path" >/dev/null 2>&1 || rm -rf "$path"; git worktree prune

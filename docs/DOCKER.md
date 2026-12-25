@@ -1,6 +1,6 @@
 # Docker and servers
 
-Image with `bootstrap.sh` already run, plus herdr, jq, git, python3 and Node. No systemd, so jevos is skipped. `cloz-panel` (the dashboard) does not work inside: it needs its own Postgres container. Use `cloz-web`.
+Image with `bootstrap.sh` already run, plus herdr, jq, git, python3 and Node. No systemd. `cloz-panel` (the dashboard) does not work inside: it needs its own Postgres container. Use `cloz-web`.
 
 ## Build (from the repo root)
     docker build -t cloz-crew .

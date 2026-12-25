@@ -7,7 +7,6 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=nodedotjs&logoColor=white)
 ![Runs on herdr](https://img.shields.io/badge/runs%20on-herdr-5A67D8)
 ![Harness](https://img.shields.io/badge/harness-clozpi-8A2BE2)
-![Local decision model](https://img.shields.io/badge/decision%20model-local%20CPU-F59E0B)
 
 [Quickstart](#quickstart) · [How it works](#how-it-works) · [Features](#what-makes-it-different) · [Docs](docs/README.md)
 
@@ -74,7 +73,7 @@ A saved [LangGraph](https://langchain-ai.github.io/langgraphjs/) graph takes eac
 - **One decision inbox:** `cloz-decide` sorts by urgency and never decides `now`/`today` alone.
 - **Review before merge:** a failed review gets one automatic fix.
 - **It asks before what matters:** nothing reaches your main line without you.
-- **[clozpi](pi/README.md) and a local model:** a guarded harness, plus yes/no scoring on CPU.
+- **[clozpi](pi/README.md):** a guarded harness.
 
 ## Which doc do I read?
 
@@ -87,7 +86,6 @@ A saved [LangGraph](https://langchain-ai.github.io/langgraphjs/) graph takes eac
 | Be taught | [docs/TUTORIAL.md](docs/TUTORIAL.md) (Spanish) |
 | Use or change **clozpi** | [pi/README.md](pi/README.md) |
 | Update code copied from gentle-pi | [pi/VENDORED.md](pi/VENDORED.md) |
-| Understand the local model | [docs/DECISION-MODEL.md](docs/DECISION-MODEL.md) |
 | Use Docker or a server | [docs/DOCKER.md](docs/DOCKER.md) |
 | See what is planned | [docs/ROADMAP.md](docs/ROADMAP.md) |
 

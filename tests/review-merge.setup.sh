@@ -2,7 +2,7 @@
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 unset CLOZ_DIR CLOZ_ORCH_DIR CLOZ_AUTO_REVIEW CLOZ_AUTO_FIX HERDR_ENV
-export CLOZ_HOME=$T/home CLOZ_JEVOS_CMD=/bin/true GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; fail=0
+export CLOZ_HOME=$T/home GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
 # Like spawn.sh, a launched worker leaves a pane record; the fake herdr keeps the real one out of the test.
 printf '#!/usr/bin/env bash\necho "$*" >> "$SPAWNS"; [ "${STUB_RC:-0}" != 0 ] || { d=${4%%/briefs/*}; mkdir -p "$d/panes"; echo p > "$d/panes/$3"; }; exit ${STUB_RC:-0}\n' > "$T/stub"; chmod +x "$T/stub"

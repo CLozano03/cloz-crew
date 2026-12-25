@@ -10,9 +10,8 @@ Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise re
 - installs the pi harness `clozpi` (the shipped profiles use Claude models);
 - downloads the missing third-party skills at the commits in `config/skills.lock`;
 - creates `~/.config/cloz/budget.conf` if missing;
-- sets up the local decision model `jevos` as a systemd user service (about 650 MB once; skipped without user systemd or with `CLOZ_SKIP_JEVOS=1`).
 
-Check the result with `cloz-doctor`. User systemd is optional: it gives the decision model, the heartbeat timer and the memory cap per worker. Skills are `/skill:<name>` in clozpi and pi, `/<name>` in Claude Code.
+Check the result with `cloz-doctor`. User systemd is optional: it gives the heartbeat timer and the memory cap per worker. Skills are `/skill:<name>` in clozpi and pi, `/<name>` in Claude Code.
 
 ## State and files
 - Per-project dir (outside repos): `${CLOZ_HOME:-~/.local/state/cloz}/<project>-<hash>/`, exported as `$CLOZ_DIR` in scripts and given to every worker as an absolute path. Contains `inbox/<id>.md` (worker reports).
@@ -75,7 +74,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | `cloz-decide pending [--json] [--project P]` | Open decisions as `ask_user_question` payloads; `--json`: batches of at most 4, stale ones grouped in one question |
 | `cloz-decide show <id>` / `answer <id> <text>` | Whole file / record the answer, move to `decisions/done/`, message the worker if it is still running |
 | `cloz-decide sweep` | Expired `whenever` with a default is answered with it; other expired or orphaned ones become STALE. A STALE one without a default is archived as `unanswered` 3 days after creation; with a default it stays open. Never decides `now`/`today` |
-| `cloz-decide score <id>` / `mark <id> act\|ignore` | Ask jevos whether it needs a human (≥0.9 act, ≤0.1 ignore) / set the mark. Never closes |
+| `cloz-decide mark <id> act\|ignore` | Set the triage mark. Never closes |
 | `cloz-status [feature\|dir] [--detail\|--json\|--changed]` | 3-line summary of a feature. Exit 2 usage. See [GUIDE.md](GUIDE.md#cloz-status-the-summary-the-human-reads) |
 | `cloz-start` | Briefing after a reboot: env, tickets, budget, queue, decisions, journal, agents, git, timers. Only renames the herdr tab |
 | `cloz-dashboard [--port N] [--fg]` / `stop` / `status` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; `status` exits 1 when not running, 2 usage. See [GUIDE.md](GUIDE.md#cloz-panel--cloz-dashboard-web-dashboard) |
@@ -88,9 +87,8 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | Command | Does |
 |---|---|
 | `cloz-doctor [--full]` | No model: deps, LangGraph, links, skills, upstream drift, gates on fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL (WARN passes) |
-| `cloz-tidy-check [repo]` | One line: does this repo need `tidy`? jevos scores git counts (`THRESHOLD` 0.7); on SUGGESTED prints a `NOTIFY HUMAN` payload. Never spawns, always exit 0 |
+| `cloz-tidy-check [repo]` | One line: does this repo need `tidy`? Yes at 3+ merged or gone branches, or 10+ uncommitted files; on SUGGESTED prints a `NOTIFY HUMAN` payload. Never spawns, always exit 0 |
 | `cloz-jira epic <feature> [summary]` / `sync <feature> <ticket>...` / `move <id> <state> [comment]` / `comment <id> <text>` / `sprint <id>` / `key <id>` | Best-effort mirror, only with `CLOZ_JIRA_PROJECT` set. Exit 0, 2 usage. See [GUIDE.md](GUIDE.md#jira-mirror) |
-| `cloz-jevos install` / `status` / `ask <state> <question>` | Local decision model on 127.0.0.1:8017 (`JEVOS_URL`); `CLOZ_SKIP_JEVOS=1` skips install. Exit 2 usage. See [DECISION-MODEL.md](DECISION-MODEL.md) |
 | `cloz-dream due` / `collect [days]` / `spawn [days]` / `run` / `approve <patch>` | Memory consolidation (7 days); `due` exits 0 if none in 12 h, `run` is for the timer (`DREAM_FORCE=1` skips the check), `approve` files the patch as a decision (`AGENTS_MAX` 40 lines). Exit 2 usage. See [DREAMING.md](DREAMING.md) |
 | `cloz-pref "<preference> — <why>"` | Appends a dated line to `$CLOZ_DIR/prefs.md`. Exit 2 usage |
 | `cloz-export [out.tar]` / `cloz-import <tar> [old-repo-path=new-repo-path ...]` | Move state, own profiles and clozpi settings between machines (no credentials). Default name `cloz-export-<date>.tar`. Run `install.sh` on the new machine first |
@@ -153,7 +151,7 @@ The flow and the shipped profiles also call skills from outside this repo, in `~
 | `dashboard/` | The web dashboard behind `cloz-panel` |
 | `skills/` | The skills above |
 | `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate`; yours in `~/.config/cloz/profiles/` win on same name |
-| `config/` | Allow rules, extra directories, default `budget.conf`, third-party skill versions, the `jevos` service unit |
+| `config/` | Allow rules, extra directories, default `budget.conf`, third-party skill versions |
 | `deploy/` | systemd units of the heartbeat and dream timers |
 | `rules/` | Patterns of the policy gate |
 | `bench/` | Benchmarks |

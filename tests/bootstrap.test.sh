@@ -34,6 +34,12 @@ out=$(gate budget --check); ck "budget check passes after install ($out)" "$?" 0
 out=$(gate quota check); ck "quota check passes after install ($out)" "$?" 0
 # an existing file is never changed
 echo 'LIMIT=5' > "$B"; HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "existing budget.conf is kept" "$(cat "$B")" 'LIMIT=5'
+# a machine that still has the old local model is told how to remove it; nothing is deleted
+ck "no removal notice on a clean machine" "$(grep -c jevos <<<"$out")" 0
+mkdir -p "$T/h1/.local/share/jevos" "$T/h1/.config/systemd/user"; ln -s /gone "$T/h1/.config/systemd/user/jevos.service"
+out=$(HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" 2>&1)
+ck "prints the removal commands" "$(grep -c -e 'systemctl --user stop jevos' -e "rm -rf .*$T/h1/.local/share/jevos" <<<"$out")" 2
+ck "deletes nothing" "$([ -L "$T/h1/.config/systemd/user/jevos.service" ] && [ -d "$T/h1/.local/share/jevos" ] && echo y)" y
 # third-party skills: a missing one that cannot be downloaded stops the install and names its repo
 rm -r "$T/h1/.agents/skills/tdd"; out=$(HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" 2>&1); rc=$?
 ck "missing skill without network stops the install" "$((rc!=0)) $(grep -c 'install failed.*mattpocock/skills' <<<"$out")" "1 1"

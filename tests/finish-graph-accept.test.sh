@@ -92,7 +92,7 @@ ok "a queued fix removed, its step run again: one question" '[ "$(cat "$T/nofix/
  for i in 1 2; do "$R/scripts/finish.sh" --nolaunch 01-w-review 2 >/dev/null 2>&1; done; asked > "$W/asked")
 ok "a queued review not launched, its step run again: one question" '[ "$(cat "$T/nolaunch/asked")" = 1 ]'
 # one decisions dir for every repo: the same ticket and report second elsewhere is another question
-(export CLOZ_HOME=$T/oncekey CLOZ_JEVOS_CMD=/bin/true; for s in r1 r2; do
+(export CLOZ_HOME=$T/oncekey; for s in r1 r2; do
    CLOZ_DIR=$T/oncekey/$s CLOZ_ONCE=$T/oncekey/$s/sent/01-w@1 "$R/scripts/decide.sh" new --from 01-w --title t --opt a --opt b >/dev/null 2>&1; done)
 ok "two repos, same ticket and report second: two questions" '[ "$(ls "$T/oncekey/decisions" | grep -c "\.md$")" = 2 ]'
 exit $fail

@@ -3,7 +3,7 @@
 [← Cloz Crew](../README.md) · [All docs](../docs/README.md)
 
 A personal [pi](https://pi.dev) harness: pi with Vim editing, a fixed topbar, a usage panel, a destructive-command guard and worker profiles.
-It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)); shipped worker profiles load only the mailbox and bash truncation, so the guard below protects your sessions, not theirs.
+It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)); every pi worker loads the guard below too, and is refused where you would be asked.
 
 ## Run it
 

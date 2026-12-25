@@ -10,4 +10,5 @@ rt="${CLOZPI_RUNTIME:-$HOME/.cloz-pi/runtime/node_modules}"
 ln -s "$rt" "$here/node_modules"
 trap 'rm -f "$here/node_modules"' EXIT
 export CLOZ_PI_PREFS=/nonexistent/pi.json CLOZ_PROFILES_DIR=/nonexistent/profiles # never your own choices
+unset CLOZ_WORKER # run from a worker shell, the guard would refuse where these tests expect a dialog
 cd "$here" && node --test tests

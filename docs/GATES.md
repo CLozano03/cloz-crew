@@ -12,6 +12,17 @@ Plain code first. Nothing here closes or approves anything; a gate marks, blocks
 
 Exit codes: **6** = ticket or spec gate (`cloz-spawn`, `cloz-ticket-check`); **7** = credential in the diff (`policy-check.sh`).
 
+## Small path
+
+A small task (the orchestrator classifies it, `skills/cloz-orchestrate/SKILL.md`) skips spec, breakdown and ticket approval:
+
+- **Inline:** between `cloz-small start` and `cloz-small done` the orchestrator edits code itself. Refused: a path `scripts/risk.py` calls risky, or more than 150 changed lines since the start. Sensitive-path and destructive-command checks still apply. Workers cannot use it. With none open, a code edit asks for confirmation as before.
+- **One worker:** `.scratch/small-<slug>/issues/` with one ticket needs no `spec.md` or `.approved` (number, `Blocked by` and checkbox still required). A second ticket, unless it is the fix `cloz-finish` filed, brings the normal rules back for all. A high-risk diff is reviewed despite `**Review:** no`; also when the risk check cannot run.
+
+Both leave an event (`small.start`/`small.done`; `worker.started` with `path=small`).
+
+Known limits: shell writes (`sed -i`, `>`) are not seen; `done` then `start` resets the line count; edits sent in one batch may pass the limit together; `risk.py` reads paths and size only, a brake and not proof of low risk; `CLOZ_AUTO_REVIEW=0` still turns every review off; the 150 limit is a first guess.
+
 ## Policy gate
 
 Only secrets block. The report text and the session commands are not scanned.

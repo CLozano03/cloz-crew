@@ -57,7 +57,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 ### Gates and budget
 | Command | Does |
 |---|---|
-| `cloz-ticket-check [file\|dir\|feature]...` | No argument: current feature. Every ticket must be `.scratch/<feature>/issues/NN-*.md` with `Blocked by` (existing numbers, no cycle), a checkbox, `spec.md`, an approved `.approved`, and a reason on any `**Review:** no`. `CLOZ_ANY_TICKET=1` skips. Exit 6 with reasons, 2 no feature |
+| `cloz-ticket-check [file\|dir\|feature]...` | No argument: current feature. Every ticket must be `.scratch/<feature>/issues/NN-*.md` with `Blocked by` (existing numbers, no cycle), a checkbox, `spec.md`, an approved `.approved` (neither for the one ticket of a [small path](GATES.md#small-path) feature), and a reason on any `**Review:** no`. `CLOZ_ANY_TICKET=1` skips. Exit 6 with reasons, 2 no feature |
 | `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/skill:cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi; a typed question is not an answer). Exit 2 usage, 6 step out of order or no spec |
 | `cloz-policy-check <id>` | Exit 7 if the worker's diff adds a credential (`rules/secrets.rule`) or cannot be checked; files outside the ticket `Scope:` only print a `note:` |
 | `cloz-budget [--check]` | Weighted usage in the window (`~/.config/cloz/budget.conf`) plus plan %. `--check` exits 3 at `BLOCK_AT × LIMIT` (`LIMIT=0`: off), `BLOCK_PCT` (90, 5h) or `BLOCK_PCT_7D` (95) |
@@ -87,6 +87,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | Command | Does |
 |---|---|
 | `cloz-doctor [--full]` | No model: deps, LangGraph, links, skills, upstream drift, gates on fixtures, guard tests; `--full` adds `tests/run.sh --all`. Exit 1 on FAIL (WARN passes) |
+| `cloz-small start "<task>"` / `done` | Small path, inline: while open, the orchestrator edits code with no dialog, except a risky path (`risk.py`) or past 150 changed lines since `start` (`check <path>`, asked by the guard). Earlier changes are not counted or touched. One open per checkout; `done` prints the diff stat. Events `small.start`/`small.done`. Exit 1 refused or none open, 2 usage. Limits: [GATES.md](GATES.md#small-path) |
 | `cloz-tidy-check [repo]` | One line: does this repo need `tidy`? Yes at 3+ merged or gone branches, or 10+ uncommitted files; on SUGGESTED prints a `NOTIFY HUMAN` payload. Never spawns, always exit 0 |
 | `cloz-jira epic <feature> [summary]` / `sync <feature> <ticket>...` / `move <id> <state> [comment]` / `comment <id> <text>` / `sprint <id>` / `key <id>` | Best-effort mirror, only with `CLOZ_JIRA_PROJECT` set. Exit 0, 2 usage. See [GUIDE.md](GUIDE.md#jira-mirror) |
 | `cloz-dream due` / `collect [days]` / `spawn [days]` / `run` / `approve <patch>` / `apply <patch>` / `memory` | Memory consolidation (7 days); `due` exits 0 if none in 12 h, `run` is for the timer (`DREAM_FORCE=1` skips the check), `approve` files the patch as a decision (`AGENTS_MAX` 40 lines). Exit 2 usage. See [DREAMING.md](DREAMING.md) |

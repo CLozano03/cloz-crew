@@ -290,6 +290,8 @@ Who runs it: the `crew-inbox` extension of the orchestrator, every 5 min while w
 cloz-heartbeat on       # run inside the project repo; also: off, status
 ```
 
+The timer does not inherit `CLOZ_HOME` or other `CLOZ_*` from your shell, so with a custom `CLOZ_HOME` it watches the default directory. Keep the default, or after `cloz-heartbeat on` run `systemctl --user edit cloz-heartbeat@.service` and add `[Service]` and `Environment=CLOZ_HOME=/your/dir`. That drop-in survives the next `on`, which overwrites the unit itself.
+
 ### `cloz-status`: the summary the human reads
 
 `cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it only reads existing state (and remembers the last summary for `--changed`).
@@ -348,6 +350,8 @@ One skill and one ticket per worker. Reports 15 lines or fewer. Send paths, neve
 ## 9. Prompts and guards
 
 **`rm` without confirmation (`CLOZ_RM_SAFE`).** clozpi's `guard` extension asks before destructive shell commands, except removals whose targets are all temporary or regenerable: under `/tmp`, `/var/tmp` or `/dev/shm` (never the directory itself), or under a directory named `node_modules`, `dist`, `build`, `.vite`, `.cache`, `coverage`, `__pycache__`, `test-results` or `playwright-report` (never `.cache` directly under your home: it holds downloaded models). A single plain `rm` also allows targets inside the current directory (never the directory itself). In a compound command (`&&`, `;`, `|`, several lines) the current directory does not count; a variable counts only if the same command assigns it from `mktemp` or a literal temporary path (never a variable already in the environment; `$D/x` only if the assignment surely runs). A relative target after a `cd` needs a literal `cd` path. It also asks when a compound command creates links or moves files, sources a file and targets a variable, or has a quoted or commented heredoc. It still asks for `..`, `~`, globs outside a temporary root, `eval`, `sh -c`, `xargs`, `find -delete`, git or database matches, and anything it does not understand (including the word `rm` in quotes or comments). Symlinks are resolved, so a link pointing outside is not safe. Set `CLOZ_RM_SAFE` (`:`-separated; absolute entry = root, otherwise a directory name) in the shell that starts clozpi, e.g. `export CLOZ_RM_SAFE=/tmp:node_modules:dist`. Setting it replaces the default list. Code: `pi/lib/safe-rm.ts`.
+
+**The guard is not a sandbox.** It matches patterns: obfuscated commands get through, and so does a single plain `rm -rf` of anything inside the worktree, `.git` included. Do not run it on work you have not committed or cannot restore; use a container or VM if you need isolation. It can also refuse a harmless search that only quotes a denied command: reword it.
 
 **Foreground `sleep` is blocked** in every pi session, workers included: `guard` refuses `sleep` of 30 s or more (it freezes the turn, so steering cannot land). Use `bg_run`, which notifies on completion. Shipped worker profiles do not have `bg_run`: run the command you are waiting for directly, or check in steps of `sleep 20`.
 

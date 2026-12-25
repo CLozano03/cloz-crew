@@ -2,6 +2,18 @@
 
 Walkthrough and concepts: [docs/GUIDE.md](GUIDE.md). This file is the precise reference.
 
+## Install
+`~/cloz-crew/install.sh --check` only checks the basic tools; `install.sh` changes your home directory:
+
+- links the skills, and the `cloz-*` commands into `~/.local/bin`;
+- adds allow rules and directories to `~/.claude/settings.json`;
+- installs the pi harness `clozpi` (the shipped profiles use Claude models);
+- downloads the missing third-party skills at the commits in `config/skills.lock`;
+- creates `~/.config/cloz/budget.conf` if missing;
+- sets up the local decision model `jevos` as a systemd user service (about 650 MB once; skipped without user systemd or with `CLOZ_SKIP_JEVOS=1`).
+
+Check the result with `cloz-doctor`. User systemd is optional: it gives the decision model, the heartbeat timer and the memory cap per worker. Skills are `/skill:<name>` in clozpi and pi, `/<name>` in Claude Code.
+
 ## State and files
 - Per-project dir (outside repos): `${CLOZ_HOME:-~/.local/state/cloz}/<project>-<hash>/`, exported as `$CLOZ_DIR` in scripts and given to every worker as an absolute path. Contains `inbox/<id>.md` (worker reports).
 - Global decisions: `${CLOZ_HOME:-~/.local/state/cloz}/decisions/<id>.md` (open) and `decisions/done/<id>.md` (answered).
@@ -136,14 +148,16 @@ The flow and the shipped profiles also call skills from outside this repo, in `~
 ## Repository layout
 | Path | What |
 |---|---|
-| `scripts/` | The `cloz-*` commands (`lib.sh` is internal). TypeScript logic in `scripts/lib/*.mts`, run by Node without a build; the graph in `scripts/lib/graph/` |
-| `tests/` | Shell tests: `tests/run.sh` (parallel; `--all` adds the slow worker-launch test). clozpi tests: `pi/scripts/test.sh` |
+| `scripts/` | The `cloz-*` commands (`lib.sh` is internal). TypeScript logic (`spawn`, `finish`, `queue`, `decide`, `status`, `budget`) in `scripts/lib/*.mts`, run by Node without a build, the `.sh` files only launch them; the graph in `scripts/lib/graph/` |
+| `tests/` | Shell tests: `tests/run.sh` (parallel; `--all` adds the slow worker-launch test, which otherwise runs only when launching changed). clozpi tests: `pi/scripts/test.sh` |
 | `dashboard/` | The web dashboard behind `cloz-panel` |
 | `skills/` | The skills above |
 | `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate`; yours in `~/.config/cloz/profiles/` win on same name |
-| `config/` | Allow rules, extra directories, the `jevos` service unit |
+| `config/` | Allow rules, extra directories, default `budget.conf`, third-party skill versions, the `jevos` service unit |
 | `deploy/` | systemd units of the heartbeat and dream timers |
 | `rules/` | Patterns of the policy gate |
+| `bench/` | Benchmarks |
+| `Dockerfile` | The image of [DOCKER.md](DOCKER.md) |
 | `memory/` | Memory index kept by `cloz-dream` proposals |
 | `docs/` | Guide, reference, research ([index](README.md)) |
 | `pi/` | **clozpi**, the pi harness ([README](../pi/README.md)) |

@@ -3,7 +3,8 @@
 # Deterministic gate for "workers only execute real tickets". Used by cloz-spawn (before any gate or pane) and by the orchestrator
 # right after /to-tickets. It checks SHAPE, not quality. A ticket is valid when:
 #   1. it is a file named NN-*.md under .scratch/<feature>/issues/ (the layout /to-tickets writes for local files)
-#   2. it has a "Blocked by" line (a ticket may say "None (can start immediately)", but it must declare its edges)
+#   2. it has a "Blocked by" line (a ticket may say "None (can start immediately)", but it must declare its edges);
+#      every number on it is a ticket of the same issues/ dir, and following them never loops
 #   3. it has at least one acceptance criterion checkbox ("- [ ]" or "- [x]")
 #   4. spec.md exists in the parent of issues/ (.scratch/<feature>/spec.md)
 #   5. spec and tickets were approved by the human: .scratch/<feature>/.approved has both lines (cloz-phase approve)
@@ -15,6 +16,22 @@ if [ $# -eq 0 ]; then # no argument: the current feature (see lib.sh current_iss
 fi
 [ "${CLOZ_ANY_TICKET:-0}" = 1 ] && { echo "warning: ticket check skipped (CLOZ_ANY_TICKET=1)" >&2; exit 0; }
 bad=0
+blockers() { # file: the same numbers lib/status.mts reads
+  local l; l=$(grep -im1 'blocked by' "$1") || return 0
+  [[ ${l,,} == *none* ]] || grep -ow '[0-9][0-9]' <<<"${l#*:}"; }
+# Depth-first from one ticket; uses check_edges' `seen` (1 = on the current path, 2 = already fine).
+walk() { # dir number file
+  local b f found r=0
+  seen[$2]=1
+  for b in $(blockers "$3"); do
+    found=; for f in "$1/$b".md "$1/$b"[!0-9]*.md; do [ -f "$f" ] && { found=$f; break; }; done
+    if [ -z "$found" ]; then echo "$3: blocked by $b, but there is no ticket $b"; r=1
+    elif [ "${seen[$b]:-}" = 1 ]; then echo "$3: dependency cycle: blocked by $b, which already waits for $2"; r=1
+    elif [ -z "${seen[$b]:-}" ]; then walk "$1" "$b" "$found" || r=1; fi
+  done
+  seen[$2]=2; return $r; }
+check_edges() { # file
+  local -A seen=(); local n=${1##*/}; walk "${1%/*}" "${n%%[!0-9]*}" "$1"; }
 check() { # file
   local f=$1 abs; abs=$(readlink -f "$f" 2>/dev/null || echo "$f")
   [ -f "$f" ] || { echo "$f: not a file"; return 1; }
@@ -24,6 +41,7 @@ check() { # file
   local ap; ap=$(dirname "$(dirname "$abs")")/.approved
   { grep -qx spec "$ap" && grep -qx tickets "$ap"; } 2>/dev/null || { echo "$f: spec/tickets not approved (cloz-phase approve spec|tickets, after the human approves)"; r=1; }
   grep -qi 'blocked by' "$f" || { echo "$f: no 'Blocked by' line (declare edges, or 'None (can start immediately)')"; r=1; }
+  check_edges "$abs" || r=1
   grep -qE '^[[:space:]]*- \[[ xX]\]' "$f" || { echo "$f: no acceptance criteria checkbox ('- [ ] ...')"; r=1; }
   return $r; }
 for a in "$@"; do

@@ -112,7 +112,7 @@ Since the brief gate it also requires `.scratch/<feature>/spec.md` (exit 6 witho
 Why: Matt's human-only skills (the originals of `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder`) carry `disable-model-invocation: true` (checked in `~/.agents/skills/*/SKILL.md`). The model cannot invoke them, so before this gate it skipped the planning and wrote tickets by hand. Two fixes work together:
 
 1. `skills/cloz-plan` has no such flag. It tells the model to read the step skills by path; `skills/cloz-*` hold trimmed copies of the human-only ones.
-2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
+2. `cloz-spawn` runs `scripts/ticket-check.sh` first, before budget, queue or panes. A ticket is valid only if it is a file `NN-*.md` under `.scratch/<feature>/issues/`, has a `Blocked by` line (every number on it is a ticket in the same folder, with no cycles) and at least one `- [ ]` checkbox. Otherwise exit **6** with one reason per line. It checks shape, not quality.
 
 `cloz-ticket-check <file|dir>...` is the same check on its own (exit 0 or 6); run it right after `cloz-tickets`. One deliberate exception: `CLOZ_ANY_TICKET=1` skips the check and prints a warning. `--force` does NOT skip it (it only skips budget and quota). Test: `tests/ticket-check.test.sh`.
 

@@ -28,6 +28,16 @@ ok "phase: approve spec, then tickets" '"$S/phase.sh" approve spec ns >/dev/null
 ok "spec.md present passes (0)" '[ "$(rc "$S/ticket-check.sh" .scratch/ns/issues/01-a.md)" = 0 ]'
 rm "$I/02-b.md" "$I/03-c.md"
 ok "dir with only valid tickets passes"   '[ "$(rc "$S/ticket-check.sh" "$I")" = 0 ]'
+t() { printf '# t\n\n**Blocked by:** %s\n\n- [ ] y\n' "$2" > "$I/$1.md"; }
+why() { "$S/ticket-check.sh" "$I/$1.md" 2>&1 || true; }
+t 04-d 07
+ok "unknown blocker fails (6) with reason" '[ "$(rc "$S/ticket-check.sh" "$I/04-d.md")" = 6 ]; why 04-d | grep -q "no ticket 07"'
+t 04-d "01, 05"; t 05-e 04
+ok "cycle fails (6) with reason"           '[ "$(rc "$S/ticket-check.sh" "$I/05-e.md")" = 6 ]; why 05-e | grep -q "dependency cycle"'
+t 04-d 04
+ok "self-blocked ticket is a cycle"        'why 04-d | grep -q "dependency cycle"'
+t 04-d 01; t 05-e "01, 04"
+ok "shared blocker is not a cycle"         '[ "$(rc "$S/ticket-check.sh" "$I")" = 0 ]'
 out=$(CLOZ_ANY_TICKET=1 "$S/ticket-check.sh" loose.md 2>&1)
 ok "CLOZ_ANY_TICKET=1 bypasses with warning" 'echo "$out" | grep -q "skipped"'
 ok "spawn rejects a loose ticket before any pane (6)" '[ "$(rc "$S/spawn.sh" implement tdd t1 loose.md)" = 6 ]'

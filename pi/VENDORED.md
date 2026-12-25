@@ -11,7 +11,7 @@ Some of `pi/` is copied from gentle-pi (MIT, see `LICENSE-gentle-pi`; published 
 | `lib/vendor/gentle-pi/native-pointer-region.ts` | identical | |
 | `lib/vendor/gentle-pi/shell-hover.ts` | identical | |
 | `lib/vendor/gentle-pi/rpc-host.ts` | identical | |
-| `lib/vendor/gentle-pi/destructive-command-guard.ts` | identical | |
+| `lib/vendor/gentle-pi/destructive-command-guard.ts` | adapted | `tokenize` exported, for `lib/confirm-delete.ts`; `onGit` callback (the guard refuses `git stash` in workers); `+refspec` push and `checkout .` count as destructive |
 | `lib/vendor/gentle-pi/sensitive-paths.ts` | identical | |
 
 Adapted but **not** copied verbatim (no same-name file upstream, so they count as ours): `lib/usage-panel.ts` / `lib/header-row.ts`
@@ -38,3 +38,16 @@ Do this when you change the pi runtime version or want newer gentle-pi code.
    Unaudited versions fall back to plain behavior (scrolling header) instead of failing.
 4. Run `npm test` in `pi/`, then open `clozpi` and check the topbar stays on row 0 after filling the screen.
 5. Update the table above and the version at the top of this file.
+
+## `voice/`: copied from pi-voice
+
+`voice/` is [earendil-works/pi-voice](https://github.com/earendil-works/pi-voice) **0.2.0** (MIT, see `voice/LICENSE`), taken from the npm package. It is ours to maintain; dependencies are pinned in `voice/package-lock.json`. Changes:
+
+| File | Change |
+|---|---|
+| `voice/src/transcription.ts`, `voice/src/visualizer.ts` | live text while recording (last 3 rows) |
+| `voice/src/keybindings.ts` | Enter and Escape also stop recording and keep the text; no key discards a recording |
+| `voice/src/runtime.ts` | no "to discard" hint |
+| `voice/src/shortcut-core.ts` | default shortcut `f2` |
+| `voice/src/hold-space.ts`, `voice/src/index.ts` | holding Space starts dictation |
+| `voice/package.json` | stripped to name, license and pinned dependencies |

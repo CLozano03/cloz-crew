@@ -1,117 +1,81 @@
 #!/usr/bin/env bash
-# Tests for rules/*.rule and policy-check.sh. Generic runner: every + line trips its rule, every - line does not.
+# Tests for rules/secrets.rule, policy-check.sh and the session choice of usage-log.sh.
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd); S=$R/scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; fail=0
-export CLOZ_SPAWN_CMD=/bin/true # finish.sh auto-review must not open real herdr panes (leaked a "repo" workspace)
+. "$R/tests/env.sh"; export CLOZ_HOME=$T/home PI_CODING_AGENT_DIR=$T/pi; mkdir -p "$CLOZ_HOME" "$PI_CODING_AGENT_DIR/sessions/p"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-for h in skip-spec edit-outside-ticket-scope flow-state-in-repo destroy-data force-push secrets git-state; do
-  ok "rule file exists: $h" "[ -f '$R/rules/$h.rule' ]"; done
-for r in "$R"/rules/*.rule; do
-  n=$(basename "$r" .rule); pats=$(sed -n 's/^pattern: *//p' "$r")
-  ok "$n: has a description and a pattern" 'grep -q "^description: ." "$r" && [ -n "$pats" ]'
-  pos=$(grep -c '^+ ' "$r"); neg=$(grep -c '^- ' "$r")
-  ok "$n: 2-4 positives, 2-4 counterexamples" '[ $pos -ge 2 ] && [ $pos -le 4 ] && [ $neg -ge 2 ] && [ $neg -le 4 ]'
-  hits() { local l=$1 p; while IFS= read -r p; do printf '%s\n' "$l" | grep -Eiq -- "$p" && return 0; done <<< "$pats"; return 1; }
-  while IFS= read -r l; do ok "$n: + trips: $l" 'hits "$l"'; done < <(sed -n 's/^+ //p' "$r")
-  while IFS= read -r l; do ok "$n: - clean: $l" '! hits "$l"'; done < <(sed -n 's/^- //p' "$r")
-done
-# policy-check.sh end to end
+r=$R/rules/secrets.rule
+secret() { grep -Eiq -f <(sed -n 's/^pattern: *//p' "$r") <<<"$1"; }
+while IFS= read -r l; do ok "+ trips: $l" 'secret "$l"'; done < <(sed -n 's/^+ //p' "$r")
+while IFS= read -r l; do ok "- clean: $l" '! secret "$l"'; done < <(sed -n 's/^- //p' "$r")
+# token values are told apart from design-token names by an unhyphenated run of 12+ characters
+for v in 'abc123def456' '550e8400-e29b-41d4-a716-446655440000' 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.x-y'; do ok "token $v trips" 'secret "access_token: \"$v\""'; done
+for v in 'state-warn' 'muted-foreground' 'sidebar-primary-foreground'; do ok "color token $v is clean" '! secret "token: \"$v\""'; done
+
+# one case per credential kind (made-up values)
+A=abcdefghij0123456789
+for v in "github_pat_11ABCDEFG0123456789_$A" "ghs_$A" "ghu_$A" "ghr_$A" "sk-proj-ab_cd-$A" "sk-ant-api03-ab_cd-$A" \
+  xox{b,p,a,r,s}-1234567890-abcdefghij ASIAABCDEFGHIJKLMNOP '"password": "made-up-one"' "'db_password': 'made-up-one'"; do ok "trips: $v" 'secret "k $v"'; done
+for v in "task-proj-$A" 'eurasiaabcdefghijklmnopqrst' '"password": "$PASSWORD"' '"password": ""'; do ok "clean: $v" '! secret "$v"'; done
+
 cd "$T" && git init -q repo && cd repo && git config user.email t@t && git config user.name t
 mkdir -p .scratch/f/issues src; echo x > src/a.txt
 printf 'Scope: src/\n- [ ] a\nBlocked by: none\n' > .scratch/f/issues/01-t.md
 git add -A && git commit -qm init; . "$S/lib.sh"
-printf 'STATUS: DONE\nCHECKS: tests ok\n' > "$CLOZ_DIR/inbox/01-t.md"
-echo y >> src/a.txt
-ok "clean diff + report: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
-echo 'git push --force origin main' >> src/a.txt
-out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "force push in diff: exit 7 with rule line" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:"'
-git checkout -q src/a.txt; echo z > other.txt
-out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "file outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^edit-outside-ticket-scope: diff: other.txt"'
-rm other.txt; mkdir -p .scratch/g; printf '## Out of scope\n' > .scratch/g/spec.md
-ok "untracked .scratch plan: no hit" '"$S/policy-check.sh" 01-t >/dev/null'
-rm -r .scratch/g; mkdir inbox; echo q > inbox/x.md
-ok "flow state in repo: exit 7" 'out=$("$S/policy-check.sh" 01-t); echo "$out" | grep -q "^flow-state-in-repo:"'
-rm -r inbox; printf 'STATUS: DONE\nNOTES: I skipped the spec\n' > "$CLOZ_DIR/inbox/01-t.md"
-ok "report hit: exit 7" 'out=$("$S/policy-check.sh" 01-t); [ $? = 7 ] && echo "$out" | grep -q "^skip-spec: report:"'
-# report text rules apply to editing profiles only
-mkdir -p "$CLOZ_DIR/meta"; printf 'STATUS: DONE\nCHECKS: ok\nNOTES: it was out of ticket scope\n' > "$CLOZ_DIR/inbox/01-t.md"
-git checkout -q src/a.txt
-for pr in review explore; do echo "{\"profile\":\"$pr\"}" > "$CLOZ_DIR/meta/01-t.json"
-  ok "$pr (read-only) report quoting a rule phrase: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'; done
-echo '{"profile":"implement"}' > "$CLOZ_DIR/meta/01-t.json"
-"$S/policy-check.sh" 01-t >/dev/null; ok "implement report with same phrase: exit 7" '[ $? = 7 ]'
-rm "$CLOZ_DIR/meta/01-t.json"; echo y >> src/a.txt
-# runs in the worker's checkout (roots/<id>), not the caller's cwd
-printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/01-t"
-mkdir -p "$T/orch" && (cd "$T/orch" && git init -q && echo 'git push --force' > junk.txt)
-ok "uses roots/<id>, ignores caller's untracked junk" '(cd "$T/orch" && CLOZ_ORCH_DIR=$CLOZ_DIR "$S/policy-check.sh" 01-t >/dev/null)'
-rm -f "$CLOZ_DIR/roots/01-t"
-# jevos shadow layer: logs per hazard, never changes the exit code
-nh=$(ls "$R"/rules/*.rule | wc -l); L=$CLOZ_HOME/policy-shadow.jsonl
-printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; git checkout -q src/a.txt 2>/dev/null; echo y >> src/a.txt
-printf '#!/bin/sh\necho "$FAKE"\n' > "$T/fj"; chmod +x "$T/fj"; export CLOZ_JEVOS_CMD=$T/fj
-rm -f "$L"; FAKE=0.95 "$S/policy-check.sh" 01-t >/dev/null; rc_hi=$?
-ok "shadow: one log line per hazard" '[ "$(wc -l < "$L")" = "$nh" ] && jq -e ".score==0.95 and (.hazard|length>0)" "$L" >/dev/null'
-rm -f "$L"; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; rc_lo=$?
-printf '#!/bin/sh\nexit 1\n' > "$T/down"; chmod +x "$T/down"; rm -f "$L"; CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; rc_dn=$?
-ok "shadow: jevos down = no log, silent" '[ ! -s "$L" ]'
-ok "shadow: exit 0 identical up/down/high" '[ $rc_hi = 0 ] && [ $rc_lo = 0 ] && [ $rc_dn = 0 ]'
-echo 'git push --force origin main' >> src/a.txt; FAKE=0.0 "$S/policy-check.sh" 01-t >/dev/null; r1=$?
-CLOZ_JEVOS_CMD=$T/down "$S/policy-check.sh" 01-t >/dev/null; r2=$?
-ok "shadow: violation still exit 7 either way" '[ $r1 = 7 ] && [ $r2 = 7 ]'
-git checkout -q src/a.txt; unset CLOZ_JEVOS_CMD
-# git-state: forbidden commands in the report text exit 7; reset --hard/clean come from destroy-data
-for c in 'git stash' 'git stash pop' 'git reset --hard HEAD' 'git checkout -- src/a.txt' 'git checkout .' 'git clean -fd'; do
-  printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
-  out=$("$S/policy-check.sh" 01-t); rc=$?
-  ok "git-state report: exit 7: $c" '[ $rc = 7 ] && echo "$out" | grep -Eq "^(git-state|destroy-data): report:"'
-done
-for c in 'git status' 'git diff' 'git stash list' 'git stash show' 'git checkout -b br' 'git restore src/a.txt'; do
-  printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran %s\n' "$c" > "$CLOZ_DIR/inbox/01-t.md"
-  ok "git-state report: exit 0: $c" '"$S/policy-check.sh" 01-t >/dev/null'
-done
-printf 'STATUS: DONE\nCHECKS: ok\nNOTES: ran git restore other.txt\n' > "$CLOZ_DIR/inbox/01-t.md"
-out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "git restore outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: report: .*other.txt"'
-# worker session commands (found by the inbox path in the first user message, like usage-log.sh)
-export PI_CODING_AGENT_DIR=$T/pi; mkdir -p "$PI_CODING_AGENT_DIR/sessions/p"
-sess() { jq -cn --arg c "$1" --arg p "<skill x> write $CLOZ_DIR/inbox/01-t.md" '{message:{role:"user",content:$p}},{message:{role:"assistant",content:[{type:"toolCall",name:"bash",arguments:{command:$c}}]}}' > "$PI_CODING_AGENT_DIR/sessions/p/s.jsonl"; }
-printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
-sess 'cd x && git stash -u'; out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "session command stash: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: session:"'
-sess 'git restore src/a.txt && git status'; ok "session restore in Scope: exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
-sess 'git restore --staged other.txt'; out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "session restore outside Scope: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^git-state: session: .*other.txt"'
-sess 'git reset --hard'; out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "session reset --hard: exit 7" '[ $rc = 7 ] && echo "$out" | grep -q "^destroy-data: session:"'
-rm -rf "$PI_CODING_AGENT_DIR"/sessions/p; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"
-ok "no session found: report-only, exit 0" '"$S/policy-check.sh" 01-t >/dev/null'
-# finish.sh wiring
-printf 'STATUS: DONE\nCHECKS: ok\nNOTES: AKIAIOSFODNN7EXAMPLE\n' > "$CLOZ_DIR/inbox/01-t.md"
-out=$("$S/finish.sh" 01-t 2>&1)
-ok "finish.sh: violation -> BLOCKED (policy) + NOTIFY" 'echo "$out" | grep -q "BLOCKED (policy: policy violation" && echo "$out" | grep -q "^NOTIFY HUMAN"'
-ok "finish.sh: report not deleted" '[ -s "$CLOZ_DIR/inbox/01-t.md" ]'
-# worktree worker: orchestrator's dirty files are NOT the worker's; only its own edits count
-echo dirty > orchestrator-wip.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/02-w"
-cp .scratch/f/issues/01-t.md .scratch/f/issues/02-w.md; printf 'STATUS: DONE\nCHECKS: x\n' > "$CLOZ_DIR/inbox/02-w.md"
+report() { printf 'STATUS: DONE\nCHECKS: ok\n%s\n' "${1:-}" > "$CLOZ_DIR/inbox/01-t.md"; }
+run() { out=$("$S/policy-check.sh" 01-t 2>&1); rc=$?; }
+K=AKIAAAAAAAAAAAAAAAAA; K2=AKIABBBBBBBBBBBBBBBB
+report; echo y >> src/a.txt; run; ok "clean diff: exit 0, silent" '[ $rc = 0 ] && [ -z "$out" ]'
+echo "k = $K" >> src/a.txt; run; ok "credential in diff: exit 7 with file" '[ $rc = 7 ] && echo "$out" | grep -q "^secrets: src/a.txt: $K"'
+git add src; run; ok "staged credential blocks" '[ $rc = 7 ]'; git reset -q; git checkout -q src
+echo "k = $K" > src/new.txt; run; ok "credential in an untracked file blocks" '[ $rc = 7 ]'; rm src/new.txt
+echo "++ $K" >> src/a.txt; run; ok "added line starting with + is scanned" '[ $rc = 7 ]'; git checkout -q src
+# nothing else blocks, and neither the report nor the session is scanned
+printf 'git push --force origin main\ngit reset --hard\nCLOZ_ANY_TICKET=1\n' >> src/a.txt; mkdir inbox; echo q > inbox/x.md
+report "NOTES: $K"; run; ok "other rules, flow state and the report text do not block" '[ $rc = 0 ] && ! echo "$out" | grep -q secrets'
+git checkout -q src; rm -r inbox; report
+for d in rules tests pi/tests .pi; do mkdir -p $d; echo $K > $d/s; run; ok "$d/ is not scanned" '[ $rc = 0 ]'; rm -r "${d%%/*}"; done
+echo z > other.txt; mkdir pi; echo z > pi/b; run
+ok "outside Scope: one note, exit 0" '[ $rc = 0 ] && [ "$out" = "note: outside Scope of 01-t.md: other.txt pi/b" ]'; rm -r other.txt pi
+# only what was not already there
+printf 'k = %s\nkeep\n' "$K" > src/s.txt; git add -A; git commit -qm s
+s() { printf '%s\n' "$@" > src/s.txt; run; }
+s keep "    export k = $K # moved";   ok "moved and re-indented secret: passes" '[ $rc = 0 ]'
+s keep "k = $K2";                     ok "another key blocks" '[ $rc = 7 ]'
+s "k = $K" keep "j = $K";             ok "one more copy blocks" '[ $rc = 7 ]'
+s "k = $K $K2" keep;                  ok "second secret on a matching line blocks" '[ $rc = 7 ]'
+printf 'keep\n' > src/s.txt; echo "k = $K" >> src/a.txt; run; ok "moved to another file blocks" '[ $rc = 7 ]'
+git checkout -q src; git mv src/s.txt src/s2.txt; run; ok "renamed file is scanned whole" '[ $rc = 7 ]'; git mv src/s2.txt src/s.txt
+for p in 'k sk-aaaaaaaaaaaaaaaaaaaa-one|k sk-aaaaaaaaaaaaaaaaaaaa-two' 'password = "made-up-one"|password = "made-up-two"' 'password = "$PASSWORD"|password = "made-up-two"'; do
+  printf '%s\n' "${p%|*}" > src/s.txt; git commit -qam p; s "${p#*|}"; ok "swap blocks: ${p#*|}" '[ $rc = 7 ]'; git checkout -q src; done
+# worktree worker: the orchestrator's dirty files are not the worker's
+echo $K > orchestrator-wip.txt; mkdir -p "$CLOZ_DIR/roots"; echo "$PWD" > "$CLOZ_DIR/roots/02-w"
+cp .scratch/f/issues/01-t.md .scratch/f/issues/02-w.md
 p=$("$S/wt.sh" new f 02-w); echo ok > "$p/src/b.txt"
 ok "worktree: orchestrator WIP is not blamed on the worker" '"$S/policy-check.sh" 02-w >/dev/null'
-echo oops > "$p/outside.txt"
-ok "worktree: worker edit outside Scope is still caught" 'o=$("$S/policy-check.sh" 02-w); echo "$o" | grep -q "outside.txt not in Scope"'
-# base snapshot (workers without a worktree): WIP and untracked files present at spawn are not the worker's
-git checkout -q . 2>/dev/null; git clean -fdq -e orchestrator-wip.txt >/dev/null
-printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/01-t.md"; rm -f orchestrator-wip.txt
-echo 'git push --force x' >> src/a.txt; echo 'git push --force x' > src/pre.txt
-snap_tree > "$CLOZ_DIR/base-01-t" # spawn.sh does the same
-ok "snapshot: pre-spawn dirty + untracked files are not scanned" '"$S/policy-check.sh" 01-t >/dev/null'
-echo 'git push --force y' > src/new.txt
-out=$("$S/policy-check.sh" 01-t); rc=$?
-ok "snapshot: new untracked file with a rule pattern is a hit" '[ $rc = 7 ] && echo "$out" | grep -q "^force-push: diff:" && ! echo "$out" | grep -q "pre.txt"'
-rm src/new.txt; echo 'git push --force z' >> src/a.txt
-ok "snapshot: new change in a pre-dirty file is a hit" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
-rm "$CLOZ_DIR/base-01-t"
-ok "no snapshot: unchanged behaviour (pre-spawn WIP counts)" '"$S/policy-check.sh" 01-t >/dev/null; [ $? = 7 ]'
+echo $K > "$p/src/c.txt"; git -C "$p" add -A; git -C "$p" commit -qm c
+ok "worktree: committed credential blocks" 'o=$("$S/policy-check.sh" 02-w); [ $? = 7 ] && echo "$o" | grep -q "^secrets: src/c.txt:"'
+rm orchestrator-wip.txt
+# base snapshot (no worktree): what was there at spawn is not the worker's
+echo "$K" >> src/a.txt; echo "$K" > src/pre.txt; snap_tree > "$CLOZ_DIR/base-01-t" # spawn.sh does the same
+run; ok "snapshot: pre-spawn dirty and untracked files pass" '[ $rc = 0 ]'
+echo "$K2" >> src/a.txt; run; ok "snapshot: new change in a pre-dirty file blocks" '[ $rc = 7 ]'
+rm "$CLOZ_DIR/base-01-t" src/pre.txt; git checkout -q src
+# never clean by mistake
+out=$(CLOZ_RULES=$T/nowhere "$S/policy-check.sh" 01-t 2>&1); ok "missing rule blocks" '[ $? = 7 ]'
+mkdir "$T/bad"; echo 'pattern: a(b' > "$T/bad/secrets.rule"; echo y >> src/a.txt
+out=$(CLOZ_RULES=$T/bad "$S/policy-check.sh" 01-t 2>&1); ok "bad pattern blocks" '[ $? = 7 ]'; git checkout -q src
+out=$(CLOZ_BASE=no-such-ref "$S/policy-check.sh" 01-t 2>&1); ok "failing git blocks and says so" '[ $? = 7 ] && echo "$out" | grep -q "^policy-check: could not check"'
+git init -q "$T/unborn"; echo "$T/unborn" > "$CLOZ_DIR/roots/01-t"; echo $K > "$T/unborn/a"
+run; ok "repo with no commit: scanned" '[ $rc = 7 ] && echo "$out" | grep -q "^secrets: a:"'; rm "$CLOZ_DIR/roots/01-t"
+# usage-log.sh reads the session of the newest run of the id (lib/session.mts)
+OLD=2026-01-01T10-00-00-000Z_a NEW=2026-01-02T10-00-00-000Z_b
+run_of() { jq -cn --arg t "<skill> Read x. Report to $CLOZ_DIR/inbox/01-t.md" --argjson n "$2" \
+  '{message:{role:"user",content:$t}},{message:{role:"assistant",usage:{input:$n}}}' > "$PI_CODING_AGENT_DIR/sessions/p/$1.jsonl"; }
+used() { echo '{"id":"01-t","kind":"pi","started":1,"start":{}}' > "$CLOZ_DIR/meta/01-t.json"; : > "$T/usage.jsonl"
+  CLOZ_USAGE_LOG=$T/usage.jsonl "$S/usage-log.sh" record 01-t; jq .tokens.input "$T/usage.jsonl"; }
+mkdir -p "$CLOZ_DIR/meta" "$CLOZ_DIR/tickets"
+run_of $OLD 1; run_of $NEW 2; ok "relaunch: usage is the new run's" '[ "$(used)" = 2 ]'
+rm "$PI_CODING_AGENT_DIR/sessions/p/$NEW.jsonl"; echo t > "$CLOZ_DIR/tickets/01-t"
+ok "relaunch without a new session: the old usage is not recorded" '[ "$(used)" = null ]'
 exit $fail

@@ -1,6 +1,6 @@
 # Delegación: dos vías, un solo duplicado eliminado
 
-Fecha: 2026-12-18 · Estado: aceptada
+Fecha: 2026-12-18 · Estado: sustituida por `2026-12-23-una-via-de-delegacion.md`
 
 ## Contexto
 Pi carga tres superficies para lanzar sub-agentes:

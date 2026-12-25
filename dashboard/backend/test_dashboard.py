@@ -15,11 +15,11 @@ rep = os.path.join(tmp, "r.md"); open(rep, "w").write("STATUS: FAIL\nboom\n")
 try:
     conn = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True); ingest.init(conn)
     emit("worker.queued", P, "id=01-a", "profile=implement", "skill=tdd", "reason=budget")
-    emit("worker.started", P, "id=01-a", "profile=implement", "skill=tdd", "model=claude-sonnet-5-5", "feature=f", "ticket=/x/01-a.md", "branch=cloz/f/01-a")
+    emit("worker.started", P, "id=01-a", "profile=implement", "skill=tdd", "model=claude-sonnet-5-6", "feature=f", "ticket=/x/01-a.md", "branch=cloz/f/01-a")
     emit("worker.progress", P, "id=01-a", "state=SIGO", "line=half way")
     assert ingest.ingest(conn, ev) == 3
     w = conn.execute("select status, model, last_line, run, task_id from workers").fetchall()
-    assert w == [("running", "claude-sonnet-5-5", "SIGO half way", 1, "01-a")], w   # queued + started = ONE run
+    assert w == [("running", "claude-sonnet-5-6", "SIGO half way", 1, "01-a")], w   # queued + started = ONE run
     assert ingest.ingest(conn, ev) == 0                                              # offset: nothing applied twice
 
     emit("worker.failed", P, "id=01-a", "status=FAIL", f"report={rep}")
@@ -58,12 +58,12 @@ try:
     open(os.path.join(sd, "panes", "12-live"), "w").write("p1")
     open(os.path.join(sd, "wt", "10-ok.env"), "w").write("feature=ft\nbranch=cloz/ft/10-ok\npath=/w/10\nbase=abc\n")
     open(os.path.join(sd, "log", "10-ok.log"), "w").write("10:00 SIGO tests\n10:05 TERMINADA ok\n")
-    open(os.path.join(h, "usage.jsonl"), "w").write(json.dumps({"id": "10-ok", "started": 1700000000, "ended": 1700000600, "tokens": {"model": "claude-sonnet-5-5"}}) + "\n")
+    open(os.path.join(h, "usage.jsonl"), "w").write(json.dumps({"id": "10-ok", "started": 1700000000, "ended": 1700000600, "tokens": {"model": "claude-sonnet-5-6"}}) + "\n")
     emit("worker.started", "project=/p/legacy", "id=11-bad")   # already known from the live log: backfill must not touch it
     ingest.ingest(conn, ev)
     assert ingest.backfill(conn, h) == 6 and ingest.backfill(conn, h) == 0
     r = {x[0]: x[1:] for x in conn.execute("select id,status,model,branch,last_line from workers where project='/p/legacy'").fetchall()}
-    assert r["10-ok"] == ("completed", "claude-sonnet-5-5", "cloz/ft/10-ok", "10:05 TERMINADA ok"), r
+    assert r["10-ok"] == ("completed", "claude-sonnet-5-6", "cloz/ft/10-ok", "10:05 TERMINADA ok"), r
     assert conn.execute("select status from tasks where id='10-ok'").fetchone()[0] == "done"
     assert r["11-bad"][0] == "running" and r["12-live"][0] == "running" and r["13-gone"][0] == "failed", r
 

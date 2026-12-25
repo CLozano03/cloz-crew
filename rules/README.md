@@ -1,11 +1,10 @@
 # rules/
 
-One `<hazard>.rule` per hazard, read by `scripts/policy-check.sh`. Format (line based):
+`secrets.rule` is the only rule: `scripts/policy-check.sh` blocks a DONE whose diff adds a match. Line format:
 - `description: <text>`
-- `pattern: <ERE>` (one or more; case-insensitive `grep -Ei`; any match = hit)
-- `+ <line>` 2-4 positive examples: each must match a pattern
-- `- <line>` 2-4 counterexamples: none may match
+- `pattern: <ERE>` (one or more; `grep -Ei`, case-insensitive)
+- `+ <line>` examples that must match, `- <line>` counterexamples that must not (`tests/policy.test.sh` checks them)
 
-Patterns run per line over: the report text, the added lines of the worker diff, and one synthetic `FILE: <path>` line per changed file.
-`rules/` and `tests/` are not scanned (they hold the examples). `edit-outside-ticket-scope` additionally has a computed check
-(changed files vs the ticket's `Scope:` line) in policy-check.sh. `tests/policy.test.sh` validates every example.
+Accepted limits, on purpose (catching them brings false alarms back): unquoted values in .env/YAML, and quoted passwords that hold a `$` or a space.
+
+What is scanned and excused: [docs/GATES.md](../docs/GATES.md).

@@ -1,5 +1,7 @@
 # clozpi
 
+[← Cloz Crew](../README.md) · [All docs](../docs/README.md)
+
 A personal [pi](https://pi.dev) harness: pi with Vim editing, a fixed topbar, a usage panel, a destructive-command guard and worker profiles.
 It is also the runtime the Cloz Crew workers run on (see [../README.md](../README.md)).
 
@@ -15,6 +17,8 @@ clozpi
 | Config, sessions, settings | `~/.pi/agent` (shared with plain `pi`; `~/.cloz-pi/agent` is a symlink to it) |
 | pi runtime | `~/.cloz-pi/runtime` (pi 1.8.0), independent of gentle-shell's pi |
 | Keybindings | `config/keybindings.json` (linked into the config dir); `/hotkeys` shows what is active |
+| MCP (off by default) | `clozpi -e builtin:mcp -e builtin:tool-search`; servers in `~/.pi/agent/mcp.json`, tools load via `tool_search`. A worker profile needs `PACKAGES="builtin:mcp builtin:tool-search"` (as `implement`) |
+| Skills | Only `config/skills-core.txt`; others via `skill_load`, `/skill-add <name>` or `--with a,b` |
 | Print the env a plain `pi` needs to behave as clozpi | `clozpi --print-env` (used by `cloz-spawn`) |
 
 ## What it adds
@@ -24,9 +28,15 @@ clozpi
 | Vim modal prompt (NORMAL / INSERT / VISUAL, text objects, search, dot repeat) | npm package [`@jadelclemens/pi-vim`](https://www.npmjs.com/package/@jadelclemens/pi-vim), installed by `install.sh` (not in this repo) |
 | Topbar pinned to row 0: `~path branch ±N`, model and thinking level, context gauge, cost, usage gauge | `extensions/footer.ts`, `lib/header-row.ts`, `lib/pinned-header.ts` |
 | `Alt+U` / `/usage`: subscription windows (5h / 7d) in a panel. Shows the last reading at once; `r` refreshes live (same endpoint and cache as `cloz-budget`), and it refreshes by itself on open if the reading is over 5 min old | `extensions/usage.ts`, `lib/usage-panel.ts`, `lib/usage-state.ts` |
-| Asks before destructive commands and writes to sensitive paths | `extensions/guard.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
-| `rm` on safe paths (inside cwd, `/tmp`, `node_modules`, `dist`, `build`) is not confirmed; override with `CLOZ_RM_SAFE=/tmp:node_modules:dist:build` (absolute = root, else dir name) | `lib/safe-rm.ts` |
+| Asks before destructive commands (a window with what is deleted, the command and the reason; `No` by default) and writes to sensitive paths | `extensions/guard.ts`, `lib/confirm-delete.ts`, `lib/frame.ts`, `lib/vendor/gentle-pi/destructive-command-guard.ts`, `sensitive-paths.ts` |
+| `rm` of temporary or regenerable targets is not confirmed, also inside compound commands (a single plain `rm` also allows cwd); override with `CLOZ_RM_SAFE` (`:`-separated; absolute = root, else dir name; default in `DEFAULT_RM_SAFE`); `.cache` directly under home always asks. Accepted limits: a project under a `build` dir passes, and it is not a sandbox against deliberate tricks | `lib/safe-rm.ts` |
 | Structured questions to the user | npm package `@juicesharp/rpiv-ask-user-question` (in `config/settings.default.json`) |
+| `/corte` (you type it; never automatic, not in workers): lists running background tasks once the turn ends, again after each answer and before switching, asks about any not confirmed yet (also if the list cannot be obtained), has the agent write `relevo.md` (≤40 lines) in the project state dir, then continues in a new child session. `read` is refused on the old transcript | `extensions/corte.ts`, `lib/corte.ts` |
+| Palettes as pi themes: `tokyo-night` (new installs, with `terminalTheme: false` so `pi-claude-code-ui` does not force `system`), `catppuccin`, `kanagawa`, `rose-pine`. Existing settings are not rewritten until you pick in `/customize` | `themes/`, `config/settings.default.json` |
+| `/customize`, also opened by `/settings`: one panel by category (look, model, workers, voice, agent, pi), settings only. Up/down or `j`/`k` move, `Ctrl+N` / `Ctrl+P` (or `Tab`) jump category, left/right or `h`/`l` change the value, `Esc` closes. Switches apply and are saved at once in `~/.config/cloz/pi.json` (`CLOZ_PI_PREFS`); `CLOZ_MODEL_SWITCH` and `CLOZ_TOOL_MAX_*` beat the file at startup. Everything opens inside the window and `Esc` goes back a level: model, worker profiles, skills, and other extensions' commands (voice, `/cc-tools`), because the panel lends its window to the shared `ctx.ui` while it is open. Only pi's own menus (marked ↗) open outside | `extensions/customize.ts`, `lib/customize.ts`, `lib/prefs.ts`, `lib/filter-list.ts`, `extensions/vim.ts` (the `/settings` rename) |
+| Palette row of that panel: left/right preview, `Enter` saves, `Esc` puts the old one back. Saving sets `theme` and `terminalTheme: false` in pi's user settings and changes only `name` in herdr's `[theme]` (`HERDR_CONFIG_PATH`, else `~/.config/herdr/config.toml`), then `herdr server reload-config`. No config or no `name`, or a failed reload (old name put back): pi changes, herdr does not, and a notice says so | `lib/customize.ts`, `lib/json-file.ts` |
+| Sent prompts sit on a band in the theme's `searchMatchBg` (the line being typed has none); `system` gets fixed colours, as herdr reports no terminal colours | `extensions/prompt-band.ts`, `lib/band.ts` |
+| `cloz-*` messages show as a status band plus one line; `Ctrl+O` shows the full text (the model always gets it all) | `extensions/report-card.ts`, `lib/report-card.ts` |
 | `/profiles`: browse and edit worker profiles | `extensions/profiles.ts` (same files as `cloz-profiles`) |
 
 Keys we changed: `Ctrl+P` / `Ctrl+N` browse prompt history, `Alt+U` opens usage. Everything else is in `config/keybindings.json`.
@@ -39,6 +49,7 @@ pi/
   config/               keybindings.json
   extensions/           what pi loads (package.json -> "pi.extensions")
   lib/                  our code
+  themes/               the four palettes
   lib/vendor/gentle-pi/ code copied from gentle-pi, see VENDORED.md
   tests/                node --test
   scripts/              test.sh, vendor-diff.sh
@@ -59,5 +70,6 @@ The topbar pin depends on pi internals and only activates on audited versions. O
 
 ## Not verified live
 
+A real herdr reload from `/customize` (its look and the `/settings` rename were checked in tmux).
 Mouse clicks and wheel with the pinned topbar, resizing the window, switching between fullscreen and regular mode in one session,
 and whether the `Alt+U` panel covers the topbar.

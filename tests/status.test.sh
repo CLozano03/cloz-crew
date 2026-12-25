@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Tests for cloz-status (scripts/status.sh). Isolated CLOZ_HOME; no herdr needed. Run: tests/status.test.sh
-set -uo pipefail
-S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export CLOZ_HOME=$T/home; mkdir -p "$CLOZ_HOME"; unset HERDR_ENV; fail=0
-ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
-cd "$T" && git init -q repo && cd repo
-. "$S/lib.sh"
+# Tests for cloz-status (scripts/status.sh): summary, detail and agent states. Isolated CLOZ_HOME; no herdr needed. Run: tests/status.test.sh
+. "$(dirname "$0")/status.setup.sh"
 I=.scratch/feat/issues; mkdir -p "$I"
-tk() { printf '# %s: t\n\n**Blocked by:** %s\n\n**Status:** ready-for-agent\n' "$1" "$2" > "$I/$1-x.md"; }
 tk 01 "None (can start immediately)"; tk 02 "01"; tk 03 "01, 02"; tk 04 "None (can start immediately)"
 
 out=$("$S/status.sh" "$I")
@@ -21,15 +15,15 @@ out=$("$S/status.sh" "$I")
 ok "01 done frees 02 (1/4)"                 'echo "$out" | grep -q "1/4 listos" && echo "$out" | grep -q "lanzar 02, 04"'
 ok "03 still waits on 02"                   'echo "$out" | grep -q "1 esperando (03)"'
 
-mkdir -p "$CLOZ_DIR/panes"; echo p1 > "$CLOZ_DIR/panes/t02"   # worker id = tNN, no report yet, no herdr -> RUNNING
+mkdir -p "$CLOZ_DIR/panes"; own t02 02; echo p1 > "$CLOZ_DIR/panes/t02"   # worker id = tNN, no report yet, no herdr -> RUNNING
 out=$("$S/status.sh" "$I")
 ok "tNN worker with pane = en curso"        'echo "$out" | grep -q "1 en curso (02)"'
 
-printf 'STATUS: FAIL\nNOTES: x\n' > "$CLOZ_DIR/inbox/04.md"   # worker id = NN
+own 04 04; printf 'STATUS: FAIL\nNOTES: x\n' > "$CLOZ_DIR/inbox/04.md"   # worker id = NN
 out=$("$S/status.sh" "$I")
 ok "FAIL shows under Necesito de ti"        'echo "$out" | grep -q "^Necesito de ti: .*fallidos 04"'
 
-"$S/queue.sh" add "$root" implement tdd 03 "$S/lib.sh" "QUOTA BLOCK" >/dev/null
+"$S/queue.sh" add "$root" implement tdd 03 "$I/03-x.md" "QUOTA BLOCK" >/dev/null
 out=$("$S/status.sh" "$I")
 ok "queued ticket reported"                 'echo "$out" | grep -q "1 en cola (03)"'
 
@@ -83,5 +77,4 @@ ok "dead pane (mocked herdr) -> muerto"        'echo "$jd" | jq -e ".tickets[]|s
 ok "never spawned -> agent_state null"         'echo "$js" | jq -e ".tickets[]|select(.ticket|startswith(\"17\"))|.agent_state==null" >/dev/null'
 ok "ticket states unchanged (16 still READY)"  'echo "$js" | jq -e ".tickets[]|select(.ticket|startswith(\"16\"))|.state==\"READY\"" >/dev/null'
 
-ok "no issues dir -> exit 2"                '"$S/status.sh" "$T/nope" 2>/dev/null; [ $? = 2 ]'
 exit $fail

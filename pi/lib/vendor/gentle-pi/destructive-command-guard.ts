@@ -33,7 +33,7 @@ function blankHeredocs(command: string): string {
 }
 
 /** Keep quoted arguments intact so harmless prose is never treated as a command. */
-function tokenize(command: string, blank = true): Token[] {
+export function tokenize(command: string, blank = true): Token[] {
 	const tokens: Token[] = [];
 	if (blank) command = blankHeredocs(command);
 	const pattern = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|()'"\\])+|&&|\|\||[;&|()\n]/g;
@@ -284,7 +284,8 @@ function backtickBodies(command: string): Array<{ body: string; index: number; e
 	return bodies;
 }
 
-export function recognizeDestructiveCommands(command: string, depth = 0): DestructiveCommandMatch[] {
+/** `onGit` sees every recognized git call, however it is wrapped: its subcommand and what follows. */
+export function recognizeDestructiveCommands(command: string, depth = 0, onGit?: (action: string, args: string[]) => void): DestructiveCommandMatch[] {
 	if (depth > 4) return [];
 	const tokens = tokenize(command);
 	const matches: DestructiveCommandMatch[] = [];
@@ -307,13 +308,13 @@ export function recognizeDestructiveCommands(command: string, depth = 0): Destru
 			if (flag >= 0 && args[flag + 1]) {
 				// Nested offsets use the enclosing executable, which is stable even
 				// when quote removal changes the payload's byte positions.
-				matches.push(...recognizeDestructiveCommands(args[flag + 1], depth + 1).map((match) => ({ ...match, triggerIndex: head.index })));
+				matches.push(...recognizeDestructiveCommands(args[flag + 1], depth + 1, onGit).map((match) => ({ ...match, triggerIndex: head.index })));
 			}
 		}
 		// `eval` runs its arguments joined by spaces, like a literal `sh -c` payload.
 		if (name === "eval") {
 			const payload = (args[0] === "--" ? args.slice(1) : args).join(" ");
-			matches.push(...recognizeDestructiveCommands(payload, depth + 1).map((match) => ({ ...match, triggerIndex: head.index })));
+			matches.push(...recognizeDestructiveCommands(payload, depth + 1, onGit).map((match) => ({ ...match, triggerIndex: head.index })));
 		}
 		if (["psql", "mysql", "mariadb", "sqlite3"].includes(name)) {
 			const payloads = args.map((arg) => arg.replace(/^(?:--command|--execute)=/, ""));
@@ -342,7 +343,7 @@ export function recognizeDestructiveCommands(command: string, depth = 0): Destru
 				const invocation = segment.slice(cursor + execIndex + 2);
 				const terminator = invocation.findIndex((arg) => arg.value === ";" || arg.value === "+");
 				const nested = (terminator < 0 ? invocation : invocation.slice(0, terminator)).map((arg) => arg.raw).join(" ");
-				matches.push(...recognizeDestructiveCommands(nested, depth + 1).map((match) => ({ ...match, triggerIndex: head.index })));
+				matches.push(...recognizeDestructiveCommands(nested, depth + 1, onGit).map((match) => ({ ...match, triggerIndex: head.index })));
 				if (terminator < 0) break;
 				execIndex += terminator + 1;
 			}
@@ -356,10 +357,11 @@ export function recognizeDestructiveCommands(command: string, depth = 0): Destru
 			const action = args[index];
 			const flags = args.slice(index + 1);
 			const force = flags.some((arg) => /^--force(?:-with-lease|=|$)/.test(arg) || /^-[^-]*f/.test(arg));
-			const hard = (action === "reset" && flags.includes("--hard")) || (action === "clean" && force) || (action === "push" && force);
+			const hard = (action === "reset" && flags.includes("--hard")) || (action === "clean" && force) || (action === "push" && (force || flags.some((arg) => arg.startsWith("+"))));
+			onGit?.(action ?? "", flags);
 			const branchDelete = action === "branch" && (flags.some((arg) => /^-[^-]*D/.test(arg)) || (force && flags.some((arg) => arg === "--delete" || /^-[^-]*d/.test(arg))));
 			if (hard || branchDelete || ["reset", "clean", "restore", "rebase"].includes(action) ||
-				(action === "checkout" && (force || flags.includes("--"))) ||
+				(action === "checkout" && (force || flags.includes("--") || flags.includes("."))) ||
 				(action === "stash" && ["drop", "clear"].includes(flags[0]))) add(DESTRUCTION_KIND.GIT, hard);
 		}
 		previous = segment;
@@ -368,7 +370,7 @@ export function recognizeDestructiveCommands(command: string, depth = 0): Destru
 	}
 	// Backtick substitutions run like `$(...)`, also inside double quotes.
 	for (const { body, index } of backtickBodies(command)) {
-		matches.push(...recognizeDestructiveCommands(body, depth + 1).map((match) => ({ ...match, triggerIndex: index })));
+		matches.push(...recognizeDestructiveCommands(body, depth + 1, onGit).map((match) => ({ ...match, triggerIndex: index })));
 	}
 	return matches;
 }

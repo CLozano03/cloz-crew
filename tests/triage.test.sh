@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests: triage profile + per-project decision filtering. Run: tests/triage.test.sh
 set -uo pipefail
+. "$(dirname "$0")/env.sh"
 R=$(cd "$(dirname "$0")/.." && pwd); S=$R/scripts; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export CLOZ_HOME=$T/home CLOZ_PROFILES_DIR=$T/none; mkdir -p "$CLOZ_HOME"; fail=0
 ok() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }

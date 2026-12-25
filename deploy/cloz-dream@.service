@@ -4,4 +4,6 @@ Description=Cloz dream (out-of-band memory consolidation) for %f
 [Service]
 Type=oneshot
 WorkingDirectory=%f
+# systemd user PATH lacks ~/.local/bin, where pi lives
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/.local/bin/cloz-dream run

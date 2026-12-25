@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # doctor.sh [--full] -> end-to-end health check of the planning flow (cloz-plan) without calling any model: deps, commands, skills,
-# upstream drift, gates run against good/bad fixtures, guard tests. --full also runs tests/*.test.sh. Exit 1 on any FAIL; WARN does not fail.
+# upstream drift, gates run against good/bad fixtures, guard tests. --full also runs tests/run.sh --all. Exit 1 on any FAIL; WARN does not fail.
 set -uo pipefail
 here=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd); fails=0; warns=0
 ok() { echo "ok    $*"; }; warn() { echo "WARN  $*"; warns=$((warns+1)); }; fail() { echo "FAIL  $*"; fails=$((fails+1)); }
@@ -53,15 +53,15 @@ printf '# Spec\n' > $F/p/spec.md; expect 6 "approve tickets before spec refused"
 expect 0 "approve spec" "$here/scripts/phase.sh" approve spec p
 expect 0 "approve tickets after spec" "$here/scripts/phase.sh" approve tickets p
 "$here/scripts/status.sh" good >/dev/null 2>&1 && ok "status reads a good feature" || fail "status.sh fails on a good feature"
-ls "$here"/rules/*.rule >/dev/null 2>&1 && ok "policy rules present" || fail "rules/*.rule missing"
+[ -s "$here/rules/secrets.rule" ] && ok "policy rule present" || fail "rules/secrets.rule missing"
 cd "$here"
 
 echo "# guard (pi)"
 if [ -d pi/node_modules ] || [ -d "$HOME/.cloz-pi/runtime/node_modules" ]; then
-  expect 0 "guard tests" node --test pi/tests/guard-herdr.test.ts
+  expect 0 "guard tests" node --test pi/tests/guard-herdr.test.ts pi/tests/guard-git.test.ts
 else warn "no pi runtime: guard tests skipped"; fi
 sp=~/.pi/agent/settings.json; jq -e '.packages[]? | select(endswith("cloz-crew/pi"))' "$sp" >/dev/null 2>&1 && ok "cloz-pi package enabled" || warn "cloz-pi not in $sp packages"
 
 if [ "${1:-}" = --full ]; then echo "# test suite"
-  for x in tests/*.test.sh; do expect 0 "$x" bash "$x"; done; fi
+  expect 0 "tests/run.sh --all" bash tests/run.sh --all; fi
 echo; echo "doctor: $fails FAIL, $warns WARN"; [ $fails = 0 ]

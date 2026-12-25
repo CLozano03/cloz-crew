@@ -1,0 +1,2 @@
+- [ ] Inside herdr, any session that is not a worker switches; no other orchestrator detection, and no git repo, is required.
+- [ ] The switch does not depend on `ctx.hasUI`.

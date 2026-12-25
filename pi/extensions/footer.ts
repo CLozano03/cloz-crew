@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionContext, ReadonlyFooterDataProvider as Exte
 import { headerRow, tokensLabel, usagePercent, type Totals } from "../lib/header-row.ts";
 import { installPinnedHeader, type PinnedHeader } from "../lib/pinned-header.ts";
 import { crewLine, type CrewLine } from "../lib/crew-line.ts";
+import { loadPrefs, prefs } from "../lib/prefs.ts";
 import { usageState } from "../lib/usage-state.ts";
 
 // Header row (gentle-shell style, above the transcript); layout lives in lib/header-row.ts. The footer is replaced
@@ -34,6 +35,7 @@ export function countDirty(cwd: string): Promise<number> {
 }
 
 export default function footer(pi: ExtensionAPI): void {
+	loadPrefs();
 	let totals: Totals = { input: 0, output: 0, cost: 0 };
 	let ctxPercent: number | null = null;
 	let thinking: string | undefined;
@@ -75,10 +77,10 @@ export default function footer(pi: ExtensionAPI): void {
 				model: ctx.model?.id ?? "no-model",
 				thinking: thinking && thinking !== "off" ? thinking : undefined,
 				ctxPercent,
-				cost: totals.cost,
-				tokens: tokensLabel(totals),
-				usage: usagePercent(usageState.reading),
-				crew: crew ?? undefined,
+				cost: prefs.barCost ? totals.cost : null,
+				tokens: prefs.barTokens ? tokensLabel(totals) : undefined,
+				usage: prefs.barUsage ? usagePercent(usageState.reading) : null,
+				crew: (prefs.barCrew && crew) || undefined,
 			}, (role, s) => theme.fg(role, s));
 			// Fullscreen + audited pi-tui: row 0 is reserved (never scrolls) and setHeader renders nothing.
 			// Otherwise the header is the regular (scrolling) setHeader component.

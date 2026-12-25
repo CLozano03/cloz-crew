@@ -165,8 +165,9 @@ cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si q
 2. **Planificación** (`/cloz-plan`). El orquestador debe: entrevistarte (`grilling` + `domain-modeling`), sintetizar un spec (`cloz-spec`), crear tickets (`cloz-tickets`) y verificar con `cloz-ticket-check`. Las preguntas llegan **en un formulario**, nunca en prosa. Si te pregunta en texto normal, es un fallo: ver sección 6.
 3. **Lanzamiento.** Lanza los tickets libres con `cloz-spawn <perfil> <skill> <id> <ticket>`. Cada worker aparece como un panel en el tab `worker-<perfil>`. Tú no tienes que mirarlos.
 4. **Espera sin bloquear.** En clozpi los reportes le llegan solos al orquestador (extensión `crew-inbox`). Él te avisa con el resumen de 3 líneas solo cuando hay algo relevante.
-5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo.
-6. **Cierre.** Con todos los tickets `DONE`, el orquestador corre `/code-review` y te da un reporte de ≤10 líneas.
+5. **Decisiones.** Si un worker queda `BLOCKED`, aparece un formulario. Contesta; el worker continúa solo. Si no contestas, caduca (las urgentes, `now`, no) y a los 3 días de crearse se archiva como «sin respuesta» (`cloz-decide list --all` la muestra); las que traen respuesta por defecto no se archivan.
+6. **Revisión.** Cada ticket terminado se revisa solo. Si la revisión falla, se lanza **una** corrección sin preguntarte; si también falla la revisión de esa corrección, decides tú.
+7. **Cierre.** Con todos los tickets `DONE`, el orquestador corre `/code-review` y te da un reporte de ≤10 líneas.
 
 Perfiles (qué modelo usa cada worker): `cloz-profiles list`. Regla: el más barato que sirva.
 
@@ -186,9 +187,9 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre completo del ticket (o `NN`/`tNN`) como id |
 | Jira no se mueve | Antes, ids tipo `tNN` no coincidían con el mapa de Jira | Ya se resuelven; `cloz-jira sync` dice si hubo sprint (`(sprint N)` o `(no sprint: ...)`) |
 | `cloz-status` o `cloz-ticket-check` sin argumento | Varias features en el repo | Usan la más reciente y avisan por stderr; fija otra con `CLOZ_FEATURE=<nombre>` |
-| Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Se sobrescribe cuando el worker nuevo termina |
+| Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Al relanzar el mismo id, `cloz-spawn` lo mueve a `$CLOZ_DIR/archive/` |
 | El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
-| clozpi te pide confirmar un `rm` | Solo se confirman los `rm` fuera de cwd, `/tmp`, `node_modules`, `dist`, `build` | Define `CLOZ_RM_SAFE=/tmp:node_modules:dist:build:<otro>` antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
+| clozpi te pide confirmar un `rm` | No se confirman los `rm` de cosas temporales (`/tmp`, `/var/tmp`, `/dev/shm`) o regenerables (`node_modules`, `dist`, `build`, cachés salvo `~/.cache`, informes de test); un `rm` suelto tampoco dentro de cwd | Define `CLOZ_RM_SAFE` (reemplaza la lista por defecto) antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
 | Claude Code pregunta por un "external directory" | El directorio no está permitido | Añádelo a `config/claude-dirs.json` y ejecuta `cloz-claude-dirs` (los repos git de `~` ya entran) |
 | clozpi bloquea un `sleep` largo | `guard` no deja dormir 30 s o más en primer plano | Usa `bg_run`; avisa al terminar |
 | `not inside herdr` | clozpi no está dentro de herdr | Arranca herdr primero (`HERDR_ENV` debe ser `1`) |

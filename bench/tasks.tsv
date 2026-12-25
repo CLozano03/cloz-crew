@@ -1,0 +1,11 @@
+# commit	ticket (under .scratch/)
+3bd232d	orphan-reports/issues/01-claim-once.md
+fcf81f7	ts-gates/issues/05-status-accept-only.md
+e6c2da7	ts-gates/issues/03-ticket-check-budget-typescript.md
+f446a68	flow-gates/issues/32-tickets-named-review-get-reviewed.md
+1700766	flow-gates/issues/07-fix-delegation-notice.md
+a5e9fcd	flow-gates/issues/04-orchestrator-model-by-phase.md
+4b1ae86	flow-gates/issues/09-policy-moved-lines.md
+183196d	flow-gates/issues/10-policy-swapped-value-blocks.md
+ae85cc2	flow-gates/issues/11-fix-policy-swapped-value-blocks.md
+474391b	flow-gates/issues/13-policy-only-real-commands.md

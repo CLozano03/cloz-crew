@@ -33,4 +33,8 @@ ok "CLOZ_ANY_TICKET=1 bypasses with warning" 'echo "$out" | grep -q "skipped"'
 ok "spawn rejects a loose ticket before any pane (6)" '[ "$(rc "$S/spawn.sh" implement tdd t1 loose.md)" = 6 ]'
 ok "spawn wrong arg count is usage (2)"   '[ "$(rc "$S/spawn.sh" implement tdd)" = 2 ]'
 ok "spawn with a valid ticket passes the gate (then stops: not in herdr, 1)" '[ "$(rc "$S/spawn.sh" implement tdd t1 "$I/01-a.md")" = 1 ]'
+for r in '**Review:** no' '**Review:** no ()' '**Review:** no ( )'; do cp "$I/01-a.md" "$I/04-d.md"; echo "$r" >> "$I/04-d.md"
+  ok "'$r' without reason fails (6)" '[ "$(rc "$S/ticket-check.sh" "$I/04-d.md")" = 6 ]'; done
+cp "$I/01-a.md" "$I/04-d.md"; echo '**Review:** no (docs only)' >> "$I/04-d.md"
+ok "Review: no with a reason passes" '[ "$(rc "$S/ticket-check.sh" "$I/04-d.md")" = 0 ]'
 exit $fail

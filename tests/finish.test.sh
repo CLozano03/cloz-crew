@@ -28,6 +28,8 @@ printf 'CHANGED: x\n' > "$CLOZ_DIR/inbox/g2.md"; out=$("$S/finish.sh" g2 2>&1)
 ok "report without STATUS -> BLOCKED (policy) + NOTIFY" 'echo "$out" | grep -q "^STATUS: BLOCKED (policy: missing or invalid STATUS" && echo "$out" | grep -q "^NOTIFY HUMAN"'
 printf 'STATUS: DONE\nEVIDENCE: commit abc123\n' > "$CLOZ_DIR/inbox/g3.md"; out=$("$S/finish.sh" g3 2>&1)
 ok "DONE with EVIDENCE passes silently" '! echo "$out" | grep -q "NOTIFY\|policy"'
+printf 'STATUS: DONE' > "$CLOZ_DIR/inbox/g4.md"; out=$("$S/finish.sh" g4 2>&1)
+ok "no trailing newline: BLOCKED still starts its own line" 'echo "$out" | grep -q "^STATUS: BLOCKED (policy"'
 # --- --dead must not kill a live or just-started worker (stub herdr: alive = names listed in $STUB_ALIVE)
 mkdir -p "$T/bin"; cat > "$T/bin/herdr" <<'H'
 #!/usr/bin/env bash
@@ -58,7 +60,7 @@ ok "a task with profile review launches none" '[ "$(n)" = 1 ]'
 printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r5.md"; CLOZ_AUTO_REVIEW=0 "$S/finish.sh" r5 >/dev/null 2>&1
 ok "CLOZ_AUTO_REVIEW=0 launches none" '[ "$(n)" = 1 ]'
 printf 'STATUS: FAIL\nNOTES: bug in x\n' > "$CLOZ_DIR/inbox/r6-review.md"; out=$("$S/finish.sh" r6-review 2>&1)
-ok "review FAIL creates a decision with the report path" 'grep -rl "inbox/r6-review.md" "$HOME/.local/state/cloz/decisions" "$CLOZ_HOME" 2>/dev/null | grep -q . && ! echo "$out" | grep -q "^NOTIFY"'
+ok "review FAIL creates a decision with the report path" 'grep -rq "inbox/r6-review.md" "$CLOZ_HOME/decisions" && ! echo "$out" | grep -q "^NOTIFY"'
 export CLOZ_PROFILES_DIR=$T/uprof; mkdir -p "$CLOZ_PROFILES_DIR"; printf 'AUTO_REVIEW=1\n' > "$CLOZ_PROFILES_DIR/docs.conf"
 : > "$SPAWNS"
 for p in tidy explore triage implement docs; do q=a-$p; echo "{\"id\":\"$q\",\"profile\":\"$p\"}" > "$CLOZ_DIR/meta/$q.json"
@@ -69,4 +71,39 @@ ok "user profile AUTO_REVIEW=1 re-enables (docs)" 'grep -q " a-docs-review " "$S
 echo '{"id":"a-docs2","profile":"docs"}' > "$CLOZ_DIR/meta/a-docs2.json"; rm "$CLOZ_PROFILES_DIR/docs.conf"; : > "$SPAWNS"
 printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-docs2.md"; "$S/finish.sh" a-docs2 >/dev/null 2>&1
 ok "repo docs profile launches none" '[ ! -s "$SPAWNS" ]'
+# --- policy: the scope note is printed and the DONE goes on to the merge; a credential blocks and only it is the reason
+git config user.email t@t; git config user.name t
+mkdir -p .scratch/f/issues src; printf 'Scope: src/\n' | tee .scratch/f/issues/w1.md > .scratch/f/issues/w2.md
+echo x > src/a.txt; git add src && git commit -qm init
+p=$("$S/wt.sh" new f w1); echo ok > "$p/other.txt"; git -C "$p" add -A; git -C "$p" commit -qm w1
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/w1.md"; out=$(CLOZ_AUTO_REVIEW=0 "$S/finish.sh" w1 2>&1)
+ok "outside Scope: note printed, not blocked" 'echo "$out" | grep -q "^note: outside Scope of w1.md: other.txt" && ! echo "$out" | grep -q "BLOCKED\|NOTIFY"'
+ok "outside Scope: merged" 'git cat-file -e feat/f:other.txt'
+p=$("$S/wt.sh" new f w2); echo ok > "$p/more.txt"
+echo 'k = AKIAIOSFODNN7EXAMPLE' >> "$p/more.txt"; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/w2.md"; out=$("$S/finish.sh" w2 2>&1)
+why=$(echo "$out" | grep "^STATUS: BLOCKED (policy:")
+ok "mixed: blocked, reason lists only the blocking hit" 'echo "$why" | grep -q "secrets:" && ! echo "$why" | grep -q "outside\|note:"'
+ok "mixed: note still printed" 'echo "$out" | grep -q "^note: outside Scope of w2.md: more.txt"'
+p=$("$S/wt.sh" new f w1b 2>/dev/null); cp .scratch/f/issues/w1.md .scratch/f/issues/w1b.md; echo ok > "$p/stray.txt"; : > "$T/brief"
+printf '#!/bin/sh\ncat "$4" > %s\n' "$T/brief" > "$T/brief-spawn"; chmod +x "$T/brief-spawn"
+printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/w1b.md"; CLOZ_SPAWN_CMD=$T/brief-spawn "$S/finish.sh" w1b >/dev/null 2>&1
+ok "review brief carries the scope note, once" '[ "$(grep -c "^note: outside Scope of w1b.md: stray.txt" "$T/brief")" = 1 ]'
+# --- waived/<id> (written by spawn from the ticket's "**Review:** no (reason)"): DONE goes through without a review (never for a fix or work already briefed)
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t; git commit -qm init --allow-empty
+I=.scratch/nr/issues; mkdir -p "$I" "$CLOZ_DIR/briefs" "$CLOZ_DIR/fixof" "$CLOZ_DIR/waived"
+tk() { printf '# %s\n\n%s\n' "$1" "$2" > "$I/$1.md"; }
+done_() { : > "$SPAWNS"; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/$1.md"; out=$("$S/finish.sh" "$1" 2>&1); }
+waive() { : > "$CLOZ_DIR/waived/$1"; }
+waive 01-n; done_ 01-n
+ok "waived at launch: DONE launches no review" '[ ! -s "$SPAWNS" ]'
+waive 02; done_ 02
+ok "short id waived at launch launches none" '[ ! -s "$SPAWNS" ]'
+tk 03-n '**Review:** no (x)'; done_ 03-n
+ok "a waiver added to the ticket after launch is reviewed" '[ -s "$SPAWNS" ]'
+waive 04-n; echo 'Commit: x' > "$CLOZ_DIR/briefs/04-n-review.md"; done_ 04-n
+ok "work already briefed for review is reviewed again" '[ -s "$SPAWNS" ]'
+waive 05-n; echo 01-n > "$CLOZ_DIR/fixof/05-n"; done_ 05-n
+ok "a fix of a failed review is reviewed" '[ -s "$SPAWNS" ]'
+waive 06-n; p=$("$S/wt.sh" new nr 06-n); echo w > "$p/w.txt"; done_ 06-n
+ok "Review: no in a worktree is merged on DONE" '[ ! -s "$SPAWNS" ] && git cat-file -e feat/nr:w.txt && [ ! -f "$CLOZ_DIR/wt/06-n.env" ]'
 exit $fail

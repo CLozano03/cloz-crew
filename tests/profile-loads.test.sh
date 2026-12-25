@@ -9,9 +9,10 @@ cat > "$T/bin/herdr" <<'S'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
 case "$1 $2" in
+  "pane run") [[ $4 != *"touch "* ]] || touch "${4##*touch }";;
   "workspace list") echo '{"result":{"workspaces":[]}}';;
   "workspace create") echo '{"result":{"workspace":{"workspace_id":"w1"},"root_pane":{"tab_id":"t1","pane_id":"p1"}}}';;
-  "agent get") exit 1;;
+  "agent get") echo '{"result":{"agent":{"interactive_ready":true,"agent_status":"working"}}}';; # ready at once: else spawn.sh waits 10 s
 esac
 exit 0
 S
@@ -30,5 +31,5 @@ a=$(start pa t2); ok "EXTENSIONS=1 -> no -ne"            '! grep -q " -ne" <<<"$
 ok "EXTENSIONS=1: mailbox loaded"                        'grep -q "worker-mailbox.ts" <<<"$a"'
 a=$(start pk t3); ok "PACKAGES -> -e <source> each"      'grep -q -- "-e npm:pkg-a" <<<"$a" && grep -q -- "-e git:x/y" <<<"$a"'
 rm -f "$CLOZ_PROFILES_DIR"/*; a=$(start implement t4)
-ok "implement keeps its flags"                           '[[ $a == *"--no-mcp -ne -e "*"/pi/extensions/worker-mailbox.ts -e "*"/pi/extensions/truncate-bash.ts"* ]]'
+ok "implement: context7 only, no extra extensions" '[[ $a == *"-ne -e "*"/pi/extensions/worker-mailbox.ts -e "*"/pi/extensions/truncate-bash.ts -e builtin:mcp -e builtin:tool-search"* && $a == *mcp__context7__* && $a != *--no-mcp* ]]'
 exit $fail

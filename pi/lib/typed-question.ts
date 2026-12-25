@@ -2,9 +2,10 @@
 interface Answer { question: string; kind: string; answer: string | null; selected?: string[]; notes?: string }
 export interface FormDetails { answers?: Answer[]; cancelled?: boolean; globalNote?: string }
 
-// shortcut: word list, so "que sea X" reads as a question (costs one extra reply); extend the list if questions slip by.
+// shortcut: word lists; extend AGREEMENT if a yes/no reads as a question, WORDS if questions slip by.
+const AGREEMENT = /^[\s¡"'(]*(que (s[ií]|no|vale|sea)|como (quieras|quiera|prefieras|prefiera|gustes|veas|digas|sea))(?![\p{L}\p{N}_])/iu;
 const WORDS = /^[\s¡"'(]*(como|cómo|que|qué|por qu[eé]|cuando|cuándo|donde|dónde|quien|quién|cual|cuál|cuales|cuáles|cuanto|cuánto|cuantos|cuántos|puedo|puedes|se puede|hay|how|what|why|when|where|who|which|can|could|would|should|is|are|does|do (i|we|you|they))(?![\p{L}\p{N}_.])/iu;
-const isQuestion = (text: string | null | undefined): boolean => !!text && (/[?¿]/.test(text) || WORDS.test(text));
+const isQuestion = (text: string | null | undefined): boolean => !!text && (/[?¿]/.test(text) || (WORDS.test(text) && !AGREEMENT.test(text)));
 
 /** What to add to the form's result, and whether the human answered anything (what the approval gate counts). */
 export function readForm(details: FormDetails | undefined): { reminder?: string; answered: boolean } {

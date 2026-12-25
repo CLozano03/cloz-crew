@@ -4,5 +4,9 @@ node_modules/
 __pycache__/
 
 # local, not ours to commit
+# private notes: never tracked (memory lives in the project state dir, see docs/DREAMING.md)
+/memory/
+/docs/incidents/
+/docs/explore/
 pi/extensions/herdr-blocked.ts
 .pi/

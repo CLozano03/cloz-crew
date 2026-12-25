@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Living docs stay honest: every cloz-* they name exists, the reference has a row for every command, local links and anchors work.
-# History (docs/incidents, decisions, research, explore) is not checked. Run: bash tests/docs.test.sh
+# History (docs/decisions, research) is not checked. Run: bash tests/docs.test.sh
 repo=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 cat > "$T/check.mjs" <<'JS'
 import { execFileSync } from "node:child_process";
@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 const root = process.argv[2], bad = [];
 const read = (f) => readFileSync(join(root, f), "utf8");
 const docs = execFileSync("git", ["-C", root, "ls-files", "-co", "--exclude-standard", "*.md", "docs/*.html"], { encoding: "utf8" })
-	.split("\n").filter((f) => f && !/^(docs\/(incidents|decisions|research|explore)|\.scratch)\//.test(f) && existsSync(join(root, f)));
+	.split("\n").filter((f) => f && !/^(docs\/(decisions|research)|\.scratch)\//.test(f) && existsSync(join(root, f)));
 // what cloz-bootstrap links: one command per script but lib.sh, plus cloz-panel
 const commands = readdirSync(join(root, "scripts")).filter((f) => f.endsWith(".sh") && f !== "lib.sh").map((f) => `cloz-${f.slice(0, -3)}`).concat("cloz-panel");
 const skills = existsSync(join(root, "skills")) ? readdirSync(join(root, "skills")) : [];

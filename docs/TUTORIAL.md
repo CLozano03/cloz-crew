@@ -181,8 +181,8 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 
 | Síntoma | Causa probable | Qué haces |
 |---|---|---|
-| No ves el formulario o ves un formulario ilegible | Contenido largo dentro del formulario | Dile "no veo el formulario": preguntará en texto plano. La herramienta ya rechaza descripciones largas ([incidente](incidents/2026-12-10-askuser-ilegible.md)) |
-| El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question"; es un incidente conocido ([incidents](incidents/)) |
+| No ves el formulario o ves un formulario ilegible | Contenido largo dentro del formulario | Dile "no veo el formulario": preguntará en texto plano. La herramienta ya rechaza descripciones largas |
+| El orquestador te pregunta en texto normal | Se saltó la regla de `ask_user_question` | Dile "usa ask_user_question" |
 | `cloz-spawn` sale con código 6 | El ticket no es válido o no viene de `cloz-tickets` | `cloz-ticket-check <ticket>` te dice por qué; pide `/skill:cloz-plan` |
 | El resumen dice "esperando" pero el worker corre | El `task-id` del spawn no coincide con el ticket | Usa el nombre completo del ticket (o `NN`/`tNN`) como id |
 | Jira no se mueve | Sin `CLOZ_JIRA_PROJECT` está apagado | Ponlo en `~/.config/cloz/jira.conf`; `cloz-jira sync` dice si hubo sprint (`(sprint N)` o `(no sprint: ...)`) |
@@ -190,7 +190,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | Un ticket reintentado sigue en `fallidos` | El reporte viejo sigue en `inbox/` | Al relanzar el mismo id, `cloz-spawn` lo mueve a `$CLOZ_DIR/archive/` |
 | El orquestador te habla demasiado | Las reglas anti-saturación son de prosa | Pídele "solo `cloz-status`"; ver `skills/cloz-orchestrate/SKILL.md` |
 | clozpi te pide confirmar un `rm` | No se confirman los `rm` de cosas temporales (`/tmp`, `/var/tmp`, `/dev/shm`) o regenerables (`node_modules`, `dist`, `build`, cachés salvo `~/.cache`, informes de test); un `rm` suelto tampoco dentro de cwd | Define `CLOZ_RM_SAFE` (reemplaza la lista por defecto) antes de arrancar clozpi (ver `docs/GUIDE.md` §9) |
-| Claude Code pregunta por un "external directory" | El directorio no está permitido | Añádelo a `config/claude-dirs.json` y ejecuta `cloz-claude-dirs` (los repos git de `~` ya entran) |
+| Claude Code pregunta por un "external directory" | El directorio no está permitido | Añádelo a `~/.config/cloz/claude-dirs.json` y ejecuta `cloz-claude-dirs` (los repos git de `~` ya entran) |
 | clozpi bloquea un `sleep` largo | `guard` no deja dormir 30 s o más en primer plano | Usa `bg_run`; avisa al terminar. Un worker sin `bg_run` ejecuta el comando directamente o espera en pasos de `sleep 20` |
 | `not inside herdr` | clozpi no está dentro de herdr | Arranca herdr primero (`HERDR_ENV` debe ser `1`) |
 | `command not found: cloz-...` | Falta instalar | `~/cloz-crew/install.sh` |

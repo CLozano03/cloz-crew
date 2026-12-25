@@ -8,6 +8,7 @@
 |---|---|
 | [Guide](GUIDE.md) | From zero to a finished feature |
 | [Tutorial](TUTORIAL.md) (Spanish) | About 30 minutes, with a safe sandbox practice |
+| [Docker and servers](DOCKER.md) | The image, a server over SSH, moving your state |
 | [clozpi](../pi/README.md) | The pi harness the workers run on |
 
 ## Look things up

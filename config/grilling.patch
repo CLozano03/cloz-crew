@@ -1,0 +1,36 @@
+diff --git a/a/SKILL.md b/b/SKILL.md
+index 8ca78c6..03bc82d 100644
+--- a/a/SKILL.md
++++ b/b/SKILL.md
+@@ -3,22 +3,26 @@ name: grilling
+ description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
+ ---
+ 
++**Default round format:** read `~/.agents/skills/cloz-grill-to-learn/SKILL.md` (if it exists and you have not already) and follow it where it differs from this file.
++
+ Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
+ 
+ Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
+ 
+-Format a round like so:
++**If `ask_user_question` is available, a round is a form, not text.** Print the context the human must read as plain text first, then one call: max 4 questions (if the frontier has more, send the first 4 and the rest in the next call), header ≤16 chars, 2-4 options, your recommended option first and labelled "(Recomendada)" or similar, one-line descriptions. Never ask the round in prose.
++
++Only if the tool is unavailable (or the human says they can't see the form), format a round as text like so:
+ 
+ ```
+-❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
++**Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+ 
+-➡️ <your recommended answer>
++→ <your recommended answer>
+ 
+ ---
+ 
+-❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
++**Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+ 
+-➡️ <your recommended answer>
++→ <your recommended answer>
+ ```
+ 
+ Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.

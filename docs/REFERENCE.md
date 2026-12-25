@@ -57,7 +57,7 @@ The six states: `trabajando`, `esperando-humano`, `esperando-agente`, `bloqueado
 | `cloz-panel [--port N\|--fg\|stop\|status]` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; see GUIDE.md §5 |
 | `cloz-dream run\|due\|approve <patch>` | Out-of-band memory consolidation (`memory/`); launched only by the per-project systemd timer (`spawn` stays manual). See docs/DREAMING.md |
 | `cloz-pref "<preference> — <why>"` | Appends a dated preference to `$CLOZ_DIR/prefs.md` |
-| `cloz-export [out.tar]` / `cloz-import` | Move state, own profiles and clozpi settings between machines (no credentials) |
+| `cloz-export [out.tar]` / `cloz-import <tar> [old-repo-path=new-repo-path ...]` | Move state, own profiles and clozpi settings between machines (no credentials). Run `install.sh` on the new machine first |
 | `cloz-usage-log snap\|report [N]` | Dataset of what each worker costs (also written by `spawn`/`finish`) |
 | `cloz-tidy-check [repo]` | One line: does this repo need the `tidy` profile? Read-only; on SUGGESTED prints a `NOTIFY HUMAN` payload |
 | `cloz-policy-check <id>` | Exit 7 only if the worker's diff adds a credential; files outside the ticket `Scope:` print a `note:` line (run by `cloz-finish`) |

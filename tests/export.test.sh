@@ -18,10 +18,11 @@ h() { printf %s "$1" | cksum | cut -d' ' -f1; }
 mkdir -p "$CLOZ_HOME/proj-$(h /old/proj)/inbox" "$CLOZ_HOME/other-$(h /old/other)"; echo q > "$CLOZ_HOME/proj-$(h /old/proj)/queue"; echo m > "$CLOZ_HOME/proj-$(h /old/proj)/inbox/m.md"
 "$S/export.sh" "$T/o2.tar" >/dev/null
 # add the fake repos to the manifest
-mkdir -p "$T/r"; tar -C "$T/r" -xf "$T/o2.tar"; jq '.repos+=["/old/proj","/old/other"]' "$T/r/manifest.json" > "$T/r/m" && mv "$T/r/m" "$T/r/manifest.json"; tar -C "$T/r" -cf "$T/o3.tar" .
-N=$T/new; imp=$(CLOZ_HOME=$N "$S/import.sh" "$T/o3.tar" /old/proj=/new/place/proj 2>&1); rc=$?
+mkdir -p "$T/r"; tar -C "$T/r" -xf "$T/o2.tar"; echo '{"packages":["/old/proj/pi","npm:x"]}' > "$T/r/clozpi/settings.json"; jq '.repos+=["/old/proj","/old/other"]' "$T/r/manifest.json" > "$T/r/m" && mv "$T/r/m" "$T/r/manifest.json"; tar -C "$T/r" -cf "$T/o3.tar" .
+N=$T/new; imp=$(CLOZ_PI_DIR=$T/pi2 CLOZ_HOME=$N "$S/import.sh" "$T/o3.tar" /old/proj=/new/place/proj 2>&1); rc=$?
 D=$N/proj-$(h /new/place/proj)
 ok "import renames dir with new-path hash, keeps files" '[ $rc = 0 ] && [ "$(cat $D/queue)" = q ] && [ -f $D/inbox/m.md ] && [ -f $N/decisions/d.md ] && [ ! -e $N/proj-$(h /old/proj) ]'
+ok "import points clozpi at this checkout's pi package" '[ "$(jq -r ".packages|join(\" \")" "$T/pi2/settings.json")" = "$(dirname "$S")/pi npm:x" ]'
 ok "unmapped project warned, not dropped" 'echo "$imp" | grep -qi "warn.*/old/other" && [ -d $N/other-$(h /old/other) ]'
 ok "other manifest version fails" 'jq ".version=2" $T/r/manifest.json > $T/r/m && mv $T/r/m $T/r/manifest.json; tar -C $T/r -cf $T/o4.tar .; m=$(CLOZ_HOME=$T/n2 "$S/import.sh" $T/o4.tar 2>&1); [ $? != 0 ] && echo "$m" | grep -qi version'
 exit $fail

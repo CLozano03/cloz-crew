@@ -73,7 +73,7 @@ Falta contrastarlos con fuentes que midan.
 
 ## Fallos de revisión con formato
 
-Propuesta, sin empezar. El revisor escribe una línea por fallo, que Cloz puede leer:
+**Medida sobre arreglos pasados y descartada (2026-12-25).** La propuesta era que el revisor escribiera una línea por fallo, que Cloz pudiera leer:
 
 ```
 F1 | must  | finish.mts:440 | un worker puede saltarse su revisión | REPRO: none
@@ -86,6 +86,20 @@ F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
 - **Orden:** iba después de la comprobación en sombra, ya descartada; sin ella, decidir de nuevo si merece la pena. Más intentos con un juez que falla dan más ocasiones de aprobar algo malo.
 - **Sin resolver:** cómo saber que un fallo es «el mismo» si el revisor lo describe de otra forma. Idea: que la segunda revisión marque cada etiqueta anterior como `fixed` o `still open`.
 - **Avisos del worker:** en ese mismo ticket avisó del riesgo en `NOTES` y aun así dijo DONE. Ahora una línea `RISK:` anula el `**Review:** no` y llega destacada al revisor (`risks` en `scripts/lib/finish.mts`). Depende de que el worker la escriba.
+
+**Resultado (medido, 2026-12-25).** Leídos los informes de los 24 tickets de arreglo de cloz-crew (21 automáticos). Regla escrita antes de leerlos: se descarta la lista única de fallos por ticket, compartida por revisor y worker, si más de la mitad de los fallos de las segundas revisiones rechazadas son nuevos.
+
+| Segunda revisión | Resultado |
+|---|---|
+| Aprobada a la primera | 17 de 24 |
+| Rechazada al menos una vez | 7 de 24: 8 rechazos, 10 fallos principales |
+| El mismo fallo, a medio arreglar | 2 de 10 (`07-fix-decide-typescript`, `12-fix-one-report-end-to-end`) |
+| Un caso nuevo del mismo problema | 6 de 10 (`11-fix-policy-swapped-value-blocks`, `14-fix-policy-only-real-commands`, `19-fix-short-destructive-confirm` tres, `24-fix-merge-after-review`) |
+| Distinto | 2 de 10 (`14-fix-policy-only-real-commands` segunda ronda, `16-fix-resume-alone`) |
+
+- **Por qué no sirve:** una etiqueta solo sigue el fallo ya señalado. En 8 de 10 saldría `fixed` y el nuevo aparecería igual.
+- **Lo que falla es el arreglo:** tapa el caso y deja otro parecido. Pedir la causa en el ticket no está demostrado: 14 y 19 ya decían «do not chase cases» y su primera ronda también falló.
+- **Cautelas:** pocos casos, clasificados por un solo agente al leer, sin reproducir los fallos. Si los 6 casos nuevos del mismo problema contaran como repetidos, la regla no descartaría la lista única.
 
 ## Apuestas locas
 
@@ -110,6 +124,11 @@ F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
 ## Descartado
 
 - **Comprobación del ticket ejecutada por cloz** (2026-12-25, decisión del humano): 0 cazados de 20 que se le escaparon al revisor, y casi dobla el coste del ticket. Datos en «Comprobación en sombra». Se reabre si aparecen workers que dicen DONE sin haber hecho el trabajo.
+
+- **Etiquetas de fallo y lista única de fallos** (2026-12-25): solo 2 de 10 fallos eran el mismo de antes. Datos en «Fallos de revisión con formato».
+- **Cortar llamadas repetidas** (2026-12-25): en 415 sesiones de workers, ninguna repitió una llamada con el mismo resultado; 5 repitieron una llamada con resultado distinto. No descarta atascos de otro tipo, como un comando parado.
+- **Sacar las pruebas de la sesión en vez del informe** (2026-12-25): de 349 menciones de tests en `CHECKS` de informes DONE, 12 sin ejecución localizada y 6 con error en la última. Varias decían «not rerun» o contaban el fallo; ninguna mentira demostrada, pero no se revisaron todas a fondo.
+- **Informe del worker con esquema estricto** (2026-12-25): 7 de 980 informes con formato inválido; 6 parecen pruebas y 1 es real (`STATUS: PARTIAL`).
 
 ## Sin comprobar
 

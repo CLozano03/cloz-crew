@@ -81,7 +81,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | `cloz-decide show <id>` / `answer <id> <text>` | Whole file / record the answer, move to `decisions/done/`, message the worker if it is still running |
 | `cloz-decide sweep` | Expired `whenever` with a default is answered with it; other expired or orphaned ones become STALE. A STALE one without a default is archived as `unanswered` 3 days after creation; with a default it stays open. Never decides `now`/`today` |
 | `cloz-decide mark <id> act\|ignore` | Set the triage mark. Never closes |
-| `cloz-status [feature\|dir] [--detail\|--json\|--changed]` | 3-line summary of a feature. Exit 2 usage. See [GUIDE.md](GUIDE.md#cloz-status-the-summary-the-human-reads) |
+| `cloz-status [feature\|dir] [--detail\|--json\|--changed]` | 3-line summary of a feature, with its cost (`--json`: `cost_usd`). Over `CLOZ_FEATURE_USD` (10, 0 = off) `cloz-finish` files one decision per feature; nothing is stopped. Exit 2 usage. See [GUIDE.md](GUIDE.md#cloz-status-the-summary-the-human-reads) |
 | `cloz-start` | Briefing after a reboot: env, tickets, budget, queue, decisions, journal, agents, git, timers. Only renames the herdr tab |
 | `cloz-dashboard [--port N] [--fg]` / `stop` / `status` | Web dashboard (Postgres + API + app) on 127.0.0.1:8780; `status` exits 1 when not running, 2 usage. See [GUIDE.md](GUIDE.md#cloz-panel--cloz-dashboard-web-dashboard) |
 | `cloz-panel [--port N] [--fg]` / `stop` / `status` | Same as `cloz-dashboard` |

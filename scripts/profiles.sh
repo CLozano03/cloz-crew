@@ -31,6 +31,9 @@ case "$cmd" in
     if [ "$KIND" = pi ]; then
       [ "$MCP" = 0 ] && a="$a --no-mcp"; r=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/pi/extensions
       [ "$EXTENSIONS" = 1 ] || a="$a -ne" # 1 = load everything pi finds; 0 or a list = only what is named here
+      # -ne also drops /accounts: without it a worker ignores the default account and bills pi's built-in login.
+      acc="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules/@narumitw/pi-accounts/dist/index.ts"
+      [ "$EXTENSIONS" = 1 ] || [ ! -f "$acc" ] || a="$a -e $acc"
       a="$a -e $r/worker-mailbox.ts -e $r/truncate-bash.ts -e $r/guard.ts"
       for e in $EXTENSIONS; do case $e in 0|1|guard.ts|"$r/guard.ts") ;; */*) a="$a -e $e";; *) a="$a -e $r/$e";; esac; done
       for e in $EXTRA_EXT $PACKAGES; do a="$a -e $e"; done

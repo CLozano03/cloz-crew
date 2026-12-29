@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage-log.sh snap | start <id> <profile> <skill> <kind> | record <id> | report [N]
+# usage-log.sh snap | start <id> <profile> <skill> <kind> | record <id> | report [N] | score [days]
 # Builds a dataset of what each worker costs, to learn how a subscription is spent.
 # - start:  snapshot of the subscription windows (5h/7d %) when the worker is spawned  -> $CLOZ_DIR/meta/<id>.json
 # - record: on report, snapshot again + the worker's own token usage from its pi session -> $CLOZ_HOME/usage.jsonl
@@ -19,6 +19,7 @@ case "$cmd" in
     jq -cn --arg id "$id" --arg profile "$profile" --arg skill "$skill" --arg kind "$kind" --argjson t "$(date +%s)" --argjson s "$(snap)" \
       '{id:$id,profile:$profile,skill:$skill,kind:$kind,started:$t,start:$s}' > "$CLOZ_DIR/meta/$id.json" ;;
   record) exec node "$(dirname "$(readlink -f "$0")")/lib/run-ts.mjs" usage.mts "$1" ;; # also called in-process by lib/finish.mts
+  score) exec python3 "$(dirname "$(readlink -f "$0")")/score.py" "$@" ;; # cost per merged ticket that stayed
   report) n=${1:-50}; [ -s "$LOG" ] || { echo "no data yet ($LOG)"; exit 0; }
     tail -n "$n" "$LOG" | jq -rs '
       def r: (.*10|round)/10;
@@ -29,5 +30,5 @@ case "$cmd" in
       | (["PROFILE","RUNS","CALLS","CACHE_R","CACHE_W","OUT","USD","SECS","SUM_Δ5h%"]|@tsv),
         (.[]|[.p,.runs,.calls,.cr,.cw,.out,.usd,.secs,.d5]|@tsv)' | column -t -s $'\t'
     echo "(averages per worker; Δ5h% is summed over the rows and has ~1% resolution, shared with all account activity)" ;;
-  *) echo "usage: cloz-usage snap|start|record|report [N]" >&2; exit 1 ;;
+  *) echo "usage: cloz-usage-log snap|start|record|report [N]|score [days]" >&2; exit 1 ;;
 esac

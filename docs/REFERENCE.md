@@ -70,7 +70,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`; `cloz-panel` is a secon
 | `cloz-budget-watch` | Internal: one budget check while workers run; over it, one line and one decision |
 | `cloz-quota [status]` / `check` / `record <id> <profile>` | Spawns vs `MAX_SPAWN_HOUR` (8), `MAX_SPAWN_DAY` (60), `MAX_CONCURRENT` (4). `check` exits 5; 2 usage |
 | `cloz-usage-now [max_age_s]` | Live plan % (5h, 7d) as JSON from Anthropic's undocumented endpoint, cached 60 s; exit 1 if unknown (budget then uses clozpi's `usage.json`) |
-| `cloz-usage-log snap` / `start <id> <profile> <skill> <kind>` / `record <id>` / `report [N]` | What each worker costs (`start`/`record` are called by spawn/finish); `report` averages the last N (50) rows of `$CLOZ_HOME/usage.jsonl` |
+| `cloz-usage-log snap` / `start <id> <profile> <skill> <kind>` / `record <id>` / `report [N]` / `score [days]` | What each worker costs (`start`/`record` are called by spawn/finish); `report` averages the last N (50) rows of `$CLOZ_HOME/usage.jsonl`; `score` (30 days) gives, per project, the cost of each merged ticket that stayed: redone = git-reverted, or named by a later ticket's `**Redoes:** <feature>/<NN-name>` line |
 
 ### Decisions and views
 | Command | Does |

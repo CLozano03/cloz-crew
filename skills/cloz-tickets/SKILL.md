@@ -15,5 +15,6 @@ description: Break the spec into tracer-bullet tickets with blocking edges, writ
    **What to build:** <end-to-end behaviour, not layers>
    **Blocked by:** <numbers or "None (can start immediately)">
    **Status:** ready-for-agent
+   **Redoes:** <feature>/<NN-name>   (only if it corrects work already merged; `cloz-usage-log score` counts it)
    - [ ] <acceptance criterion>
    ```

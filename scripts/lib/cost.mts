@@ -25,7 +25,7 @@ export const featureOfPath = (path: string): string => /(?:^|\/)\.scratch\/([^/]
 
 export interface Run { id: string; started: number; project: string; feature: string; usd: number | null }
 
-/** Every run with a cost row, with the project and feature of its start. */
+/** Every run: each cost row with the project and feature of its start, then each start with no row (usd null). */
 export function runs(): Run[] {
 	const starts = new Map<string, Json[]>();
 	for (const e of rows(process.env.CLOZ_EVENTS || join(home(), "events.jsonl"))) {
@@ -43,14 +43,19 @@ export function runs(): Run[] {
 		}
 		return base ? own(base) : "";
 	};
-	return rows(process.env.CLOZ_USAGE_LOG || join(home(), "usage.jsonl")).flatMap((u) => {
+	const run = (e: Json, id: string, started: number, usd: number | null): Run => ({ id, started, project: String(e.project), feature: featureOf(e), usd });
+	const logged = new Set<Json>();
+	const costed = rows(process.env.CLOZ_USAGE_LOG || join(home(), "usage.jsonl")).flatMap((u) => {
 		// ids repeat across projects and features: the start time tells them apart (as score.py)
 		let near: Json | undefined;
 		for (const e of starts.get(u.id) ?? []) if (!near || Math.abs(e.ts - u.started) < Math.abs(near.ts - u.started)) near = e;
 		if (!near || !(Math.abs(near.ts - u.started) <= 120)) return [];
+		logged.add(near);
 		const usd = u.tokens?.cost_usd;
-		return [{ id: u.id, started: u.started, project: String(near.project), feature: featureOf(near), usd: typeof usd === "number" ? usd : null }];
+		return [run(near, u.id, u.started, typeof usd === "number" ? usd : null)];
 	});
+	// running, dead, killed or never recorded: its cost is unknown, not zero
+	return costed.concat([...starts.values()].flat().filter((e) => !logged.has(e)).map((e) => run(e, e.id, e.ts, null)));
 }
 
 /** usd null = no known cost; partial = some run has none, so usd is a lower bound. */

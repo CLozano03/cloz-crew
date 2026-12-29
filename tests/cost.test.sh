@@ -30,6 +30,11 @@ printf 'null\n[1]\n{"id":"01-x","sta' >> "$CLOZ_HOME/usage.jsonl"; printf '{bad\
 ok "half-written logs are skipped" '[[ $(estado) == *" · ≥3.21 \$" ]]'
 ok "unreadable log: status still works" '[[ $(CLOZ_USAGE_LOG=$T estado) == "Estado: 0/2 listos"* ]]'
 
+# a run that started and has no row (dead or killed worker, usage not recorded): unknown cost, not zero
+rm "$CLOZ_HOME"/{usage,events}.jsonl
+ev 01-x 1000 f; use 01-x 1001 1; ev 02-x 2000 f
+ok "a run with no row: ≥" '[[ $(estado) == *" · ≥1.00 \$" ]]'
+
 # --- the decision
 rm "$CLOZ_HOME"/{usage,events}.jsonl
 asked() { grep -l '^title: Feature f ' "$CLOZ_HOME"/decisions/*.md "$CLOZ_HOME"/decisions/done/*.md 2>/dev/null | wc -l; }
@@ -51,4 +56,17 @@ ok "whenever, no default, keep going / stop" 'grep -qx "urgency: whenever" "$d" 
 "$S/decide.sh" answer "$(basename "$d" .md)" "keep going" >/dev/null 2>&1
 spent a6 600 5; done_ a6
 ok "once per feature, also after the answer" '[ "$(asked)" = 1 ]'
+# its report is the handled one: the notice is filed although it has no row of its own
+ev b1 100 h; use b1 100 12; mkdir -p "$CLOZ_DIR/meta"; echo '{"id":"a7","started":700,"kind":"claude"}' > "$CLOZ_DIR/meta/a7.json"
+mkdir "$T/two"; echo "{\"windows\":[]}" > "$T/two/usage.json"
+ev a7 701 h; printf 'STATUS: FAIL\nNOTES: n\n' > "$CLOZ_DIR/inbox/a7.md"; PI_CODING_AGENT_DIR=$T/two done_ a7
+ok "finish of a run with no row still files the notice" 'grep -q "^title: Feature h has cost at least 12.00 " "$CLOZ_HOME"/decisions/*.md'
+
+# --- a review of a ticket of another project is that project's run
+git init -q "$T/other"
+printf '#!/bin/sh\n"%s/emit.sh" worker.started "id=$3" "ticket=$4" feature=\npwd > "%s/at"; echo "$CLOZ_ORCH_DIR" >> "%s/at"\n' "$S" "$T" "$T" > "$T/spawner"; chmod +x "$T/spawner"
+mkdir -p "$CLOZ_DIR/roots"; echo "$T/other" > "$CLOZ_DIR/roots/a8"
+printf 'STATUS: DONE\nCHECKS: x\n' > "$CLOZ_DIR/inbox/a8.md"; CLOZ_SPAWN_CMD=$T/spawner done_ a8
+ok "review spawned in the ticket's repo, state stays here" '[ "$(cat "$T/at")" = "$(printf "%s\n" "$T/other" "$CLOZ_DIR")" ]'
+ok "its start names that project" '[ "$(jq -r "select(.id==\"a8-review\").project" "$CLOZ_HOME/events.jsonl")" = "$T/other" ]'
 exit $fail

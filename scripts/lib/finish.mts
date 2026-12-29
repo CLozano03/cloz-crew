@@ -281,7 +281,8 @@ function launchReview(id: string, oroot: string, notes?: string): void {
 		remove(at("done", `${id}-review`));
 	}
 	// The brief lives outside the repo so it cannot be a .scratch ticket: documented escape CLOZ_ANY_TICKET=1 (ticket-check.sh), this call only.
-	const rc = quiet(spawner(), [...reviewer(id), `${id}-review`, brief], { CLOZ_ANY_TICKET: "1", ...noOnce });
+	// in the work's repo, as autoFix does: the start event names the project from the spawner's cwd; state stays here
+	const rc = quiet(spawner(), [...reviewer(id), `${id}-review`, brief], { CLOZ_ANY_TICKET: "1", CLOZ_ORCH_DIR: D, ...noOnce }, oroot);
 	if (rc === 0) remove(...queued(id)); // launched now: a queued copy would run it twice
 	if (rc !== 0 && rc !== 4 && inReview(id)) // 4 = queued: it just waits
 		say(`NOT MERGED: the review of ${id} could not be launched${nolaunch(id, String(rc)) ? "; decision filed (cloz-decide list)." : "."}`);
@@ -670,7 +671,9 @@ function costNotice(id: string): void {
 	const limit = Number(process.env.CLOZ_FEATURE_USD || 10);
 	if (!(limit > 0)) return;
 	const all = runs(), started = JSON.parse(cat(at("meta", `${id}.json`)) || "{}").started;
-	const { project = "", feature = "" } = all.findLast((r) => r.id === id && r.started === started) ?? {};
+	// its row has the same start; with no row, the run is dated by its start event, seconds apart
+	const off = (r: { started: number }) => Math.abs(r.started - started);
+	const { project = "", feature = "" } = all.filter((r) => r.id === id && off(r) <= 120).sort((a, b) => off(a) - off(b))[0] ?? {};
 	if (!feature) return;
 	const { usd, partial, workers } = featureCost(project, feature, all);
 	if (usd === null || usd < limit) return;

@@ -322,7 +322,7 @@ Siguiente: esperar 03
 
 | Line | Meaning | Shown when |
 |---|---|---|
-| `Estado:` | Done/total, a count and the ticket numbers per non-done state, then what the feature's workers have cost (`≥` when some run has no known cost; nothing when none is known) | always |
+| `Estado:` | Done/total, a count and the ticket numbers per non-done state, then what the feature's workers have cost (`≥` when some run has no known cost, also one still running; nothing when none is known) | always |
 | `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED, or HELD with no fix in progress | only if something needs the human |
 | `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <tickets>`, else "need your answer" | always |
 

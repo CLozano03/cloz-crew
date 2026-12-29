@@ -12,7 +12,7 @@
 # --json also gives per ticket agent_state: trabajando esperando-humano esperando-agente bloqueado listo-para-revisar muerto (null = never spawned).
 # Ticket states: DONE REVIEW (DONE, not merged until its review approves) HELD (DONE but its review failed) FAIL BLOCKED RUNNING DEAD QUEUED READY WAITING (see docs/GUIDE.md "cloz-status").
 # Output (default, <=3 lines, empty parts omitted):
-#   Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04) · 3.21 $     (cost of the workers: ≥ if some run has none; --json cost_usd)
+#   Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04) · 3.21 $     (cost of the workers: ≥ if some run has none, running ones too; --json cost_usd)
 #   Necesito de ti: 1 decisión abierta (1 urgente)
 #   Siguiente: esperar 03
 # Flags: --detail one line per ticket | --json machine form | --changed print nothing when the summary equals the last printed one.

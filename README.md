@@ -72,6 +72,7 @@ A saved [LangGraph](https://langchain-ai.github.io/langgraphjs/) graph takes eac
 - **Profiles:** each role gets its own model, tools and skills, so workers start small.
 - **One decision inbox:** `cloz-decide` sorts by urgency and never decides `now`/`today` alone.
 - **Review before merge:** a failed review gets one automatic fix.
+- **Research, not only code:** a `research` worker searches the web and a second one opens its sources ([guide](docs/GUIDE.md#research-profile-web-research-work-that-is-not-code)).
 - **It asks before what matters:** nothing reaches your main line without you.
 - **[clozpi](pi/README.md):** a guarded harness.
 
@@ -81,6 +82,7 @@ A saved [LangGraph](https://langchain-ai.github.io/langgraphjs/) graph takes eac
 |---|---|
 | Browse everything | [docs/README.md](docs/README.md) |
 | Run a feature end to end | [docs/GUIDE.md](docs/GUIDE.md) |
+| Research something, with sources | [docs/GUIDE.md](docs/GUIDE.md#research-profile-web-research-work-that-is-not-code) |
 | Look up a command or error | [docs/REFERENCE.md](docs/REFERENCE.md) |
 | Know the orchestrator's rules | [skills/cloz-orchestrate/SKILL.md](skills/cloz-orchestrate/SKILL.md) |
 | Be taught | [docs/TUTORIAL.md](docs/TUTORIAL.md) (Spanish) |
@@ -100,6 +102,7 @@ A saved [LangGraph](https://langchain-ai.github.io/langgraphjs/) graph takes eac
 | `cloz-plan` | Turns an idea into approved tickets. |
 | `cloz-worker-report` | Formats worker reports. |
 | `cloz-tidy` | Cleans git after your approval. |
+| `cloz-source-review` | Fact-checks research by opening its sources. |
 | `cloz-dream` | Proposes a memory patch. |
 | `cloz-grill-to-learn` | Teaches while it interviews you. |
 | `cloz-tutorial` | Tours Cloz Crew. |

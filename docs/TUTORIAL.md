@@ -171,6 +171,8 @@ cd ~ ; unset CLOZ_HOME                 # y borra los directorios temporales si q
 
 Perfiles (qué modelo usa cada worker): `cloz-profiles list`. Regla: el más barato que sirva.
 
+**¿Y si no es código?** Para investigar algo en la web no hacen falta spec ni tickets: pídeselo al orquestador, que lanza un worker `research` con un encargo corto. Otro worker abre después las fuentes y comprueba que digan lo que afirma el informe. Sirve cualquier carpeta con `git init`. Detalles y límites: [guía](GUIDE.md#research-profile-web-research-work-that-is-not-code) (inglés).
+
 ## 5. Presupuesto y cola
 
 Si el uso del plan de Claude está alto, o se supera el cupo de lanzamientos (por hora, por día o a la vez), `cloz-spawn` pone el worker en cola (código 4) y el orquestador te pregunta si esperar, subir el límite o hacerlo directamente. Con un orquestador abierto la cola se lanza sola cuando hay hueco. Verla: `cloz-spawn --queue`; lanzarla a mano: `cloz-spawn --drain`. Límites en `~/.config/cloz/budget.conf`.
@@ -204,6 +206,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | Comprobar tickets | `cloz-ticket-check <archivo\|dir>` |
 | Ver decisiones abiertas | `cloz-decide list` / `show <id>` / `answer <id> "<texto>"` |
 | Ver perfiles | `cloz-profiles list` |
+| Investigar en la web | `cloz-spawn research research <id> <encargo.md>` |
 | Ver presupuesto | `cloz-budget` |
 | Ver / lanzar la cola | `cloz-spawn --queue` / `--drain` |
 | Vigilar workers callados con el orquestador cerrado | `cloz-heartbeat on` / `off` / `status` |

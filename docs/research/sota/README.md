@@ -11,7 +11,7 @@ Solo para mejorar el flujo de cloz-crew: no se copia a otros proyectos, a su `AG
 | [Harness, bucles y verificación](harness-bucles-verificacion.md) | Contratos, verificación, recuperación, mejora medida | Dos fuentes, ambas opinión; comprobación en sombra (2026-12-25) y etiquetas de fallo (2026-12-25) medidas y descartadas |
 | [Evaluación de agentes](evaluacion-agentes.md) | Cómo saber si un cambio de prompt, modelo o flujo mejora algo | Papers leídos; bucle en marcha (2026-12-24) |
 | Memoria | Qué guardar, caducidad, consolidación. Base: [DREAMING](../../DREAMING.md) | Sin investigar |
-| Orquestación multiagente | Cuándo paralelizar, traspasos, colas | Sin investigar |
+| [Orquestación multiagente](orquestacion-multiagente.md) | Cuándo gana un equipo a un agente solo; trabajo que no es código | Seis fuentes medidas, leídas en parte; prueba en marcha, encargo 1 de 3 (2026-12-29). Traspasos y colas, sin investigar |
 | Interfaz humana | Atención, interrupciones, aprobaciones | Sin investigar |
 | Modelos y coste | Elección de modelo por fase, caché, contexto | Sin investigar. Base: [primera llamada](../first-call-tokens.md) |
 | Seguridad y aislamiento | Permisos, sandbox, inyección de instrucciones | Sin investigar |

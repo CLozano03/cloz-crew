@@ -55,6 +55,22 @@ Hard limits: current repo only; never the default branch history or other people
 
 `tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate, and so does `research` when given a brief instead of a ticket (`scripts/lib/spawn.mts`, "Gate 0").
 
+### `research` profile (web research, work that is not code)
+
+For a question whose answer is a document: a market, a library, a competitor. Any git repo works; for work with no code, `git init` an empty folder and start `clozpi` there.
+
+1. Write a brief of 10 lines or fewer: the questions, the rules (a URL next to each claim, say what was not found) and the **absolute path of the `.md` to write**.
+2. `cloz-spawn research research <id> <brief>`. It searches and reads pages and PDFs through the `pi-web-access` package (pinned; no API key needed).
+3. Its DONE launches `<id>-review` with `cloz-source-review`, which opens the sources and gives a verdict per key claim.
+4. A review `FAIL` on a brief files a decision: there is no automatic fix, because that needs a ticket. Spawn it again with the review report in the brief, and expect a new review: a rewrite can add new errors.
+
+`explore` is for code and local files. Start with **one** `research` worker: in the first trial, splitting the work did not beat a single agent ([data, Spanish](research/sota/orquestacion-multiagente.md)).
+
+Limits:
+- No shell, so a hostile page has nothing to run commands with. It can still read your files and open URLs, so a page could try to leak something: this is not a sandbox. Keep secrets out of the brief.
+- It writes only `.md` files inside the repo, and cannot run `cloz-progress`, `cloz-decide` or `wc`: a question for you arrives as `BLOCKED` in its report.
+- The keyless search is rate limited (HTTP 429): run few of these at once.
+
 ## 3. A feature end to end
 
 | Step | Who | Command or skill | Result |

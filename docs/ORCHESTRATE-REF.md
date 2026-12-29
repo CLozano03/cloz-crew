@@ -20,7 +20,7 @@ Session start: `cloz-tidy-check`; on `NOTIFY HUMAN` ask; on yes `cloz-spawn tidy
 Question 1 sentence, options label + short description, short summary in `preview` (max 15 lines, no scroll); anything longer is the final message of a turn, with the form after the reply (text before a tool call arrives only summarized), never only a `.md` path. `unreadable_form` → fix and re-send. If the human can't see the form or the answer is empty/cancelled: ask as plain text (numbered, recommendation first), then back to forms.
 
 ## Triage / delegation
-- Inbox: spawn the `triage` profile; `cloz-decide list|pending` is per project (`--project P`); `mark <id> act|ignore` only when clear, else leave unmarked; never answer.
+- Inbox: `cloz-decide list|pending`, per project (`--project P`), already sorted by urgency. Checking a worker's work is the automatic review; security review is the `review` profile.
 - Investigation: ≤10-line brief in `$CLOZ_DIR/briefs/<id>.md` + `cloz-spawn explore research <id> <brief>` (code, local files) or `cloz-spawn research research <id> <brief>` (web; the brief names the `.md` to write).
 
 ## Details moved out of the skill

@@ -11,8 +11,8 @@ const root = process.argv[2], bad = [];
 const read = (f) => readFileSync(join(root, f), "utf8");
 const docs = execFileSync("git", ["-C", root, "ls-files", "-co", "--exclude-standard", "*.md", "docs/*.html"], { encoding: "utf8" })
 	.split("\n").filter((f) => f && !/^(docs\/(decisions|research)|\.scratch)\//.test(f) && existsSync(join(root, f)));
-// what cloz-bootstrap links: one command per script but lib.sh, plus cloz-panel
-const commands = readdirSync(join(root, "scripts")).filter((f) => f.endsWith(".sh") && f !== "lib.sh").map((f) => `cloz-${f.slice(0, -3)}`).concat("cloz-panel");
+// what cloz-bootstrap links: one command per script but lib.sh
+const commands = readdirSync(join(root, "scripts")).filter((f) => f.endsWith(".sh") && f !== "lib.sh").map((f) => `cloz-${f.slice(0, -3)}`);
 const skills = existsSync(join(root, "skills")) ? readdirSync(join(root, "skills")) : [];
 // cloz-* words that are not commands: the repo, the pi package, the old repo name, the Docker volume of docs/DOCKER.md
 const known = new Set([...commands, ...skills, "cloz-crew", "cloz-pi", "cloz-skills", "cloz-home"]);
@@ -53,7 +53,7 @@ node "$T/check.mjs" "$repo" || fail=1
 
 # the checker itself fails, once per case (and passes the fixture it starts from)
 fixture() { rm -rf "$T/r"; mkdir -p "$T/r/scripts" "$T/r/docs/research"; git init -q "$T/r"; touch "$T/r/scripts/a.sh"
-  printf '# Ref\n## Two words\n| `cloz-a` / `cloz-panel` | x |\n[ok](#two-words)\n' > "$T/r/docs/REFERENCE.md"
+  printf '# Ref\n## Two words\n| `cloz-a` | x |\n[ok](#two-words)\n' > "$T/r/docs/REFERENCE.md"
   echo 'cloz-gone [x](nope.md)' > "$T/r/docs/research/old.md"; }
 expect() { # name, expected message ("" = passes)
   local o rc; o=$(node "$T/check.mjs" "$T/r" 2>&1); rc=$?

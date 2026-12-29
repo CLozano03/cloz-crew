@@ -345,7 +345,7 @@ async function main(argv: string[]): Promise<void> {
 	const branch = wt ? sync("git", ["-C", wt, "rev-parse", "--abbrev-ref", "HEAD"], ["inherit", "pipe", "ignore"]).out : "";
 	sync(script("emit.sh"), ["worker.started", `id=${id}`, `agent=${agent}`, `profile=${role}`, `skill=${skill}`, `kind=${p.kind}`, `model=${model}`,
 		`ticket=${ticket}`, `feature=${feature}`, `worktree=${wt}`, `branch=${branch}`, `pane=${pane}`,
-		...(featureOf(tk).startsWith("small-") ? ["path=small"] : [])], ["inherit", "inherit", "inherit"]); // dashboard event log (best effort)
+		...(featureOf(tk).startsWith("small-") ? ["path=small"] : [])], ["inherit", "inherit", "inherit"]); // event log (best effort)
 	console.log(`${id} ${pane}`);
 }
 

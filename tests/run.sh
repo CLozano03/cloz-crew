@@ -5,7 +5,6 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 skip=()
-[ -x dashboard/.venv/bin/python ] || skip+=("dashboard (no dashboard/.venv)")
 # cloz-finish does not run without LangGraph
 [ -d scripts/lib/graph/node_modules ] || { echo "LangGraph is not installed; run: npm ci --ignore-scripts --omit=dev --prefix scripts/lib/graph"; exit 1; }
 if [ "${1:-}" != --all ]; then

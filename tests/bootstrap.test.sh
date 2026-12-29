@@ -27,6 +27,10 @@ out=$(HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" 2>&1); ck "install completes with
 ck "warns about systemd" "$(grep -c 'no user systemd' <<<"$out")" 1
 ck "links commands" "$([ -L "$T/h1/.local/bin/cloz-decide" ] && echo y)" y
 a=$(snap "$T/h1"); HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "second run changes nothing" "$(snap "$T/h1")" "$a"
+# upgrade: a link to a script that no longer exists is dropped, whatever the clone's directory is called
+ln -s "$R/scripts/gone.sh" "$T/h1/.local/bin/cloz-gone"
+HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "upgrade with a removed command succeeds" "$?" 0
+ck "removed command's link is dropped" "$([ -L "$T/h1/.local/bin/cloz-gone" ] && echo y)" ""
 # budget.conf: created when missing, and the gates then pass on a HOME with no session logs
 B=$T/h1/.config/cloz/budget.conf
 ck "install creates budget.conf with the defaults" "$(. "$B" 2>/dev/null; echo "$LIMIT $BLOCK_PCT $BLOCK_PCT_7D $MAX_SPAWN_HOUR $MAX_SPAWN_DAY $MAX_CONCURRENT")" "0 90 95 8 60 4"

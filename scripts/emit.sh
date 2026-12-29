@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # emit.sh <type> [key=value ...] -> appends ONE json line to $CLOZ_EVENTS (default $CLOZ_HOME/events.jsonl, shared by all projects).
-# Event log for the dashboard (dashboard/): {ts,type,project,...kv}. Best-effort: never fails, never blocks the caller.
+# Event log (cloz-usage-log score and others read it): {ts,type,project,...kv}. Best-effort: never fails, never blocks the caller.
 # project = main checkout of the repo (also from inside a worker worktree); a project=<path> pair overrides it. Values cut to 500 chars
 # so a line stays under PIPE_BUF and `>>` appends are atomic between concurrent scripts.
 f="${CLOZ_EVENTS:-${CLOZ_HOME:-$HOME/.local/state/cloz}/events.jsonl}"

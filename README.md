@@ -122,7 +122,6 @@ Trimmed copies of Matt Pocock's skills and outside skills: [reference](docs/REFE
 | `cloz-start` | Briefs you after a reboot. |
 | `cloz-status` | Summarizes a feature. |
 | `cloz-decide` | Lists and answers your decisions. |
-| `cloz-panel` | Opens the web dashboard. |
 | `cloz-budget` | Shows usage against your limits. |
 | `cloz-heartbeat` | Watches silent workers. |
 | `cloz-doctor` | Checks the install. |
@@ -140,7 +139,6 @@ All commands, flags and exit codes: [reference](docs/REFERENCE.md#commands).
 |---|---|
 | `scripts/` | The `cloz-*` commands |
 | `tests/` | Shell tests |
-| `dashboard/` | Web dashboard |
 | `skills/` | Cloz skills |
 | `profiles/` | Worker profiles |
 | `config/` | Default settings |

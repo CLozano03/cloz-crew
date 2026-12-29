@@ -67,7 +67,7 @@ Every `scripts/<name>.sh` is installed as `cloz-<name>`. "Exit" lists the codes 
 | `cloz-phase approve spec\|tickets [feature]` / `show [feature]` | Records a `/skill:cloz-plan` approval in `.approved` (`approve` needs an answered form in clozpi; a typed question is not an answer). Exit 2 usage, 6 step out of order or no spec |
 | `cloz-policy-check <id>` | Exit 7 if the worker's diff adds a credential (`rules/secrets.rule`) or cannot be checked; files outside the ticket `Scope:` only print a `note:` |
 | `cloz-budget [--check]` | Weighted usage in the window (`~/.config/cloz/budget.conf`) plus plan %. `--check` exits 3 at `BLOCK_AT × LIMIT` (`LIMIT=0`: off), `BLOCK_PCT` (90, 5h) or `BLOCK_PCT_7D` (95) |
-| `cloz-budget-watch` | Internal: one budget check while workers run; over it, one line and one decision |
+| `cloz-budget-watch` | Internal: one budget check while workers run; over it, one line and one decision; back under it, that decision is closed in every project |
 | `cloz-quota [status]` / `check` / `record <id> <profile>` | Spawns vs `MAX_SPAWN_HOUR` (8), `MAX_SPAWN_DAY` (60), `MAX_CONCURRENT` (4). `check` exits 5; 2 usage |
 | `cloz-usage-now [max_age_s]` | Live plan % (5h, 7d) as JSON from Anthropic's undocumented endpoint, cached 60 s; exit 1 if unknown (budget then uses clozpi's `usage.json`) |
 | `cloz-usage-log snap` / `start <id> <profile> <skill> <kind>` / `record <id>` / `report [N]` / `score [days]` | What each worker costs (`start`/`record` are called by spawn/finish); `report` averages the last N (50) rows of `$CLOZ_HOME/usage.jsonl`; `score` (30 days) gives, per project, the cost of each merged ticket that stayed: redone = git-reverted, or named by a later ticket's `**Redoes:** <feature>/<NN-name>` line |

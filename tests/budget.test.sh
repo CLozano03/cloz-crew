@@ -70,4 +70,19 @@ logs; for v in 'BLOCK_PCT=90%' 'BLOCK_PCT=high' 'W_opus=' 'LIMIT=1e' 'BLOCK_AT=x
   conf LIMIT=1000 "$v"; live 99 10; run --check; ok "bad config value $v: not a pass" '[ $rc != 0 ]'; done
 conf; live null 10; run --check; ok "live usage without a number: not a pass" '[ $rc != 0 ]'
 live 10 null; run --check; ok "live 7d without a number: not a pass" '[ $rc != 0 ]'
+
+# budget-watch: its decision closes when usage is known to be back under the limit, so the next limit is told again.
+D=$CLOZ_HOME/decisions; git init -q "$T/one"; git init -q "$T/two"; conf
+watch() { out=$(cd "$T/$1" && "$S/budget-watch.sh" 2>&1); rc=$?; }
+open() { grep -ls '^title: Usage limit reached' "$D"/*.md | wc -l; }
+live 10 99; watch one; watch one
+ok "over the limit: one decision" '[ "$(open)" = 1 ]'
+(cd "$T/one" && "$S/decide.sh" new --from w --title "Usage limit reached: which plan?" --opt "A: x" --opt "B: y") >/dev/null
+nousage; watch two; ok "usage unknown: it stays open" '[ "$(open)" = 2 ]'
+cached 10 1; watch two; ok "7d limit, 7d unknown: it stays open" '[ "$(open)" = 2 ]'
+live 10 10; watch two
+ok "back under, seen from another project: closed and said why, a worker question stays" '[ "$(open)" = 1 ] && grep -q "^answer: closed by cloz" "$D"/done/*budget-watch*.md && [[ $out == *"no longer needed"* ]]'
+watch two; ok "nothing to close: silent" '[ -z "$out" ]'
+live 95 10; watch one; ok "the next limit is told again" '[[ $out == "!! "* ]] && ls "$D"/*budget-watch*.md >/dev/null'
+nousage; cached 10 1; watch one; ok "5h limit: a cached reading is enough to close it" '[[ $out == *"no longer needed"* ]] && [ "$(open)" = 1 ]'
 exit $fail

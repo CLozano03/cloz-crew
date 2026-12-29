@@ -695,7 +695,7 @@ function publish(id: string, ver: string, { st, why, orig, own, stale }: { st: s
 	}
 	try { recordUsage(id, D); } catch { /* usage dataset: best effort */ }
 	const event = st === "DONE" ? "completed" : st === "FAIL" ? "failed" : "blocked";
-	emit(`worker.${event}`, `id=${id}`, `status=${st}`, `reason=${why}`, `report=${f}`); // dashboard event log: once per report version
+	emit(`worker.${event}`, `id=${id}`, `status=${st}`, `reason=${why}`, `report=${f}`); // event log: once per report version
 	closePane(id);
 	put(at("done", id), `${ver}\n`);
 }

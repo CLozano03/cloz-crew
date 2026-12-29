@@ -210,7 +210,7 @@ Tras reiniciar el equipo o perderte: `cloz-start`.
 | Ver presupuesto | `cloz-budget` |
 | Ver / lanzar la cola | `cloz-spawn --queue` / `--drain` |
 | Vigilar workers callados con el orquestador cerrado | `cloz-heartbeat on` / `off` / `status` |
-| Ver el panel web | `cloz-panel` |
+| Ver el panel web | `cloz-web` |
 | Lanzar o esperar workers | `cloz-spawn`, `cloz-await`, `cloz-send` (los usa el orquestador; tú solo si depuras) |
 
 ## 8. Lo que no está verificado

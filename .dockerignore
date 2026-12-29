@@ -5,6 +5,4 @@
 rgpb-sistema
 **/node_modules
 **/__pycache__
-dashboard/.venv
-dashboard/frontend/dist
 *.tar

@@ -9,7 +9,7 @@ Effort: S / M / L.
 | Order | # | Name | Why | Effort | Status |
 |---|---|------|-----|--------|--------|
 | 1 | 9 | Working/away mode (`cloz-mode`) | Batch decisions while the human is away. | M | proposal |
-| 2 | 12 | Triage in batches | Idea queue + survey. | M | proposal. Already there: the `triage` profile, `cloz-decide mark`, the `cloz-triage` skill for external issues |
+| 2 | 12 | Triage in batches | Idea queue + survey. | M | proposal. Already there: `cloz-decide mark`, the `cloz-triage` skill for external issues |
 | 3 | 10 | Post-worker watch (`candidates → verdicts → apply`) | CI, regressions. | L | proposal; only if the earlier steps leave a real gap (silent workers are covered by #11) |
 | 4 | 13 | Persistent "brain" session | Only one-shot workers today. | L | proposal; same condition |
 
@@ -28,7 +28,7 @@ No order set yet:
 | # | What | Where |
 |---|------|-------|
 | 2 | Spawn quotas and queue | `scripts/quota.sh`, `scripts/queue.sh` |
-| 3, 3b | Feature view and 3-line summary (no separate `cloz-board`) | `scripts/status.sh`, `cloz-panel`, `cloz-web` |
+| 3, 3b | Feature view and 3-line summary (no separate `cloz-board`) | `scripts/status.sh`, `cloz-web` |
 | 3c | Ticket gate + `cloz-plan` | `scripts/ticket-check.sh`, `skills/cloz-plan/` |
 | 3d | Guided tutorial in a sandbox | `skills/cloz-tutorial/`, `scripts/tutorial.sh` |
 | 4 | Worker progress log (`EMPIEZO/SIGO/ESPERO/TERMINADA`) | `scripts/progress.sh` |
@@ -63,6 +63,8 @@ No order set yet:
 ## Removed
 
 Local decision model (jevos, was #1): removed because it was not installed in real use and its precision on Cloz text was never measured.
+
+Postgres web dashboard and the security, triage and verify profiles: removed, unused and overlapping (`cloz-web`, the `review` profile, the automatic review and `cloz-decide list` cover them).
 
 ## Not doing
 

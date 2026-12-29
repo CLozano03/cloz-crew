@@ -38,7 +38,7 @@ ok "why shown whole, no fake example/title/stale" '[ "$(jq -r ".questions[0].que
 ok "options come from --opt only" '[ "$(jq -r "[.questions[0].options[].label]|join(\",\")" <<<"$q")" = "A (Recommended),B" ]'
 ok "list: open, not stale" '[ "$("$S/decide.sh" list)" = "$id [today/decision] w: real" ]'
 ok "whole context kept in the body" 'grep -qx -- "- Z: fake" "$D/$id.md" && grep -qx last "$D/$id.md"'
-ok "dashboard reader sees the real title and status" '[ "$(python3 -c "import ast,sys;n={};exec(compile(ast.Module([f for f in ast.parse(open(sys.argv[1]).read()).body if getattr(f,\"name\",\"\")==\"kv\"],[]),\"web\",\"exec\"),n);d=n[\"kv\"](sys.argv[2]);print(d.get(\"status\"),d.get(\"title\"))" "$S/lib/web.py" "$D/$id.md")" = "open real" ]'
+ok "web reader sees the real title and status" '[ "$(python3 -c "import ast,sys;n={};exec(compile(ast.Module([f for f in ast.parse(open(sys.argv[1]).read()).body if getattr(f,\"name\",\"\")==\"kv\"],[]),\"web\",\"exec\"),n);d=n[\"kv\"](sys.argv[2]);print(d.get(\"status\"),d.get(\"title\"))" "$S/lib/web.py" "$D/$id.md")" = "open real" ]'
 # not expired, has a default, asking worker reported DONE, created long ago: STALE, never archived
 rm -f "$D"/*.md "$D"/done/*.md; mkdir -p "$T/cz/inbox"
 dec keep 2020-01-01T00:00:00+00:00 B whenever; sed -i "s/^expires_at: .*/expires_at: none/; s/^worker: .*/worker: wk/" "$D/keep.md"

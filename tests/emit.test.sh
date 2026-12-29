@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for emit.sh (dashboard event log) and its emission points. Isolated CLOZ_HOME, temp repo. Run: tests/emit.test.sh
+# Tests for emit.sh (event log) and its emission points. Isolated CLOZ_HOME, temp repo. Run: tests/emit.test.sh
 unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT

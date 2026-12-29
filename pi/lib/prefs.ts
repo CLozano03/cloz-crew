@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { mergeJson } from "./json-file.ts";
 
-const DEFAULTS = { barCost: true, barTokens: true, barUsage: true, barCrew: true, vim: true, modelSwitch: true, toolMaxLines: 200, toolMaxBytes: 20000 };
+const DEFAULTS = { barCost: true, barTokens: true, barUsage: true, vim: true, modelSwitch: true, toolMaxLines: 200, toolMaxBytes: 20000 };
 export type Prefs = typeof DEFAULTS;
 
 // On globalThis: pi loads each extension with its own copy of this module.

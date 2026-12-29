@@ -74,7 +74,6 @@ export default function customizeExtension(pi: ExtensionAPI) {
 			pref("Aspecto", "barCost", "Barra: coste", "Coste de la sesión en la barra de arriba"),
 			pref("Aspecto", "barTokens", "Barra: tokens", "Tokens de entrada y salida en la barra"),
 			pref("Aspecto", "barUsage", "Barra: uso", "Uso de la suscripción en la barra"),
-			pref("Aspecto", "barCrew", "Barra: crew", "Resumen de los workers en la barra"),
 			pref("Aspecto", "vim", "Vim", "Modos de Vim en el prompt; con No, escribes sin modos"),
 			...command("Aspecto", "Conversación…", "cc-tools", "Enter: cómo se ven las tools, el thinking, los diffs y bash"),
 			inside("Modelo", `Modelo: ${ctx.model?.id ?? "ninguno"}`, "Enter elige; solo esta sesión (/model para el habitual)", pickModel),

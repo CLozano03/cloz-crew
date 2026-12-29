@@ -2,7 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { featureCost, featureOfPath, projectOf } from "./cost.mts";
 import { inScope, rankedRow } from "./decision-list.mts";
 import { field, footer, localeSort, markdownFiles, read, reportStatus } from "./state.mts";
 
@@ -185,9 +186,10 @@ function main(argv: string[]): void {
 	const ids = (state: string) => all.filter((t) => t.state === state).map((t) => t.nn);
 	const ndec = rows.length, nurg = rows.filter((r) => r.includes("[now/")).length;
 	const total = all.length, done = ids("DONE").length;
+	const cost = featureCost(projectOf(dir), featureOfPath(resolve(dir)));
 	if (mode === "json") {
 		return void console.log(JSON.stringify({
-			done, total, open_decisions: ndec, urgent_decisions: nurg,
+			done, total, open_decisions: ndec, urgent_decisions: nurg, cost_usd: cost.usd,
 			tickets: all.map((t) => ({
 				ticket: t.name, state: t.state, agent_state: answer(agentQuery(t)) || null, worker: t.worker === "-" ? null : t.worker,
 				last: lastLine(clozDir, t.worker) || null, blocked_by: t.blockers, held: t.held ?? null,
@@ -204,6 +206,7 @@ function main(argv: string[]): void {
 		const n = ids(state);
 		if (n.length) parts.push(`${n.length} ${label} (${n.join(", ")})`);
 	}
+	if (cost.usd !== null) parts.push(`${cost.partial ? "≥" : ""}${cost.usd.toFixed(2)} $`);
 	const needs = ndec ? [`${ndec} decisión(es) abierta(s)${nurg ? ` (${nurg} urgente)` : ""}`] : [];
 	for (const [state, label] of [["FAIL", "fallidos"], ["BLOCKED", "bloqueados"], ["DEAD", "muertos"], ["QUEUED", "en cola (presupuesto/cuota)"]]) {
 		if (ids(state).length) needs.push(`${label} ${ids(state).join(", ")}`);

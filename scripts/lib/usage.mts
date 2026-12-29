@@ -53,7 +53,7 @@ export function record(id: string, clozDir: string): void {
 	const row: Json = { ...meta, ended: now, secs: now - meta.started, end, tokens: tok };
 	row.delta_5h = row.start?.p5h != null && end.p5h != null ? end.p5h - row.start.p5h : null;
 	mkdirSync(dirname(log), { recursive: true });
-	appendFileSync(log, `${JSON.stringify(row)}\n`);
+	appendFileSync(log, `${rows && !rows.endsWith("\n") ? "\n" : ""}${JSON.stringify(row)}\n`); // never glued to a half line
 }
 
 export function main([id]: string[]): void {

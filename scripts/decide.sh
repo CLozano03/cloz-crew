@@ -9,7 +9,7 @@
 #   (list/pending show only decisions of --project P, default = current repo's name; unscoped ones always; P=all shows everything)
 #   show <id>                   whole file
 #   answer <id> TEXT            records the answer, moves it to done/, and messages the asking worker (cloz-send) if it is alive
-#   mark <id> act|ignore        tags `escalation:` (triage); never closes/approves
+#   mark <id> act|ignore        tags `escalation:` ; never closes/approves
 #   sweep                       past expiry: urgency whenever + a default -> answered with the default; anything else -> marked STALE.
 #                               Also marks STALE (+ stale_reason) when its worker's pane record is left but the agent is gone, or the worker
 #                               reported DONE after asking. A STALE one created 3+ days ago is archived (done/, status: unanswered; not one expired

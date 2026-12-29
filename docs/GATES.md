@@ -45,9 +45,9 @@ It matches patterns and is not a sandbox: commands inside a script or heredoc, a
 
 When the report gate or policy gate fails, `finish.sh` prints `STATUS: BLOCKED (policy: <reason>)`, lists the hits in the reason, calls `notify_human` (retry / direct / drop) and mirrors a comment to Jira if configured. The inbox report stays. The human decides; no gate retries or closes by itself.
 
-## Triage
+## Inbox
 
-- **Triage profile:** `profiles/triage.conf` (cheap, no write/edit). Reads only its project's decisions (`cloz-decide list|pending --project P`) and may `cloz-decide mark <id> act|ignore`; it never answers.
+`cloz-decide list` is the inbox: open decisions of this project (`--project P` for another), already sorted by urgency.
 
 ## Bypass: `CLOZ_ANY_TICKET=1`
 
@@ -55,7 +55,7 @@ Skips the ticket/spec gate and the check that every blocker is DONE (prints a wa
 
 ## What is measured and what is not
 
-- Gate behaviour (exit codes, BLOCKED output, log lines) is covered by `tests/ticket-check.test.sh`, `tests/finish.test.sh`, `tests/policy.test.sh`, `tests/decide.test.sh`, `tests/triage.test.sh`.
+- Gate behaviour (exit codes, BLOCKED output, log lines) is covered by `tests/ticket-check.test.sh`, `tests/finish.test.sh`, `tests/policy.test.sh`, `tests/decide.test.sh`, `tests/decide-project.test.sh`.
 - The secret patterns have only their own examples as evidence, not a false-positive rate on real diffs.
 
 ## Health check

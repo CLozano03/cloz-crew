@@ -23,12 +23,9 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 | `explore` | pi (clozpi), haiku | `research` | Read-only exploration and research |
 | `research` | pi (clozpi), sonnet | none (skill given at spawn) | Web research with sources; no shell; its DONE is fact-checked by `cloz-source-review` |
 | `implement` | pi (clozpi), sonnet | `cloz-implement`, `tdd`, `ponytail` | Building a ticket (edits code, runs tests) |
-| `review` | pi (clozpi), sonnet | `code-review` | Reviewing changes |
-| `verify` | pi (clozpi), sonnet | `diagnosing-bugs` | Running checks, reporting evidence |
+| `review` | pi (clozpi), sonnet | `code-review` | Reviewing changes, including security (secrets, permissions, risky patterns) |
 | `tidy` | pi (clozpi), sonnet | `cloz-tidy`, `work-unit-commits`, `resolving-merge-conflicts` | Git cleanup: inventory, then commits/push/branch deletes after your approval |
-| `triage` | pi (clozpi), haiku | none | Inbox triage; never closes or approves |
 | `docs` | pi (clozpi), sonnet | `writing-for-agents`, `domain-modeling` | Writes or updates documentation only |
-| `security` | pi (clozpi), sonnet | `code-review` | Read-only review of secrets, permissions, risky patterns |
 | `migrate` | pi (clozpi), haiku | `cloz-implement` | Mechanical repetitive changes (renames, bumps, codemods) |
 
 Workers are named `<profile>-<task-id>` in herdr (e.g. `implement-03-login`, cut to 32 chars); `cloz-spawn` records the name in `$CLOZ_DIR/agents/<id>`, and `cloz-send`, `cloz-decide`, `cloz-status` look it up from the task-id.
@@ -289,10 +286,6 @@ MAX_SPAWN_HOUR=8 MAX_SPAWN_DAY=60 MAX_CONCURRENT=4
 - While workers run, `crew-inbox` re-checks every 150 s (`cloz-await`: every `CLOZ_USAGE_EVERY` s, default 150). If a limit is hit mid-run it warns and files one `now` decision (wait / stop-low / force). It never kills a worker.
 - Override one spawn with `cloz-spawn --force ...`.
 - The plan % is account-wide; the weighted units are exact but only see this machine.
-
-### `cloz-panel` / `cloz-dashboard`: web dashboard
-
-`cloz-panel` starts (or just prints the URL of) the dashboard at http://127.0.0.1:8780: Overview, Workers (with detail and final report), Tasks and Activity, live via SSE. It runs in the background; `cloz-panel stop|status`, `--port N`, `--fg` for the foreground. It starts the Postgres container (`postgres-dev`) if it is down. Scripts write events to `$CLOZ_HOME/events.jsonl` (`scripts/emit.sh`); the backend (`dashboard/backend`) ingests them into Postgres. The browser tab shows `(n) Cloz` and a red favicon when something needs you. Read-only: answer decisions with `cloz-decide`. Tests: `tests/dashboard.test.sh`, `tests/emit.test.sh`.
 
 ### `cloz-web`: inbox and wait graph
 

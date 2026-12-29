@@ -237,6 +237,15 @@ function queued(id: string): string[] {
 /** The worker's own warnings about its work ("RISK: none" is not one). */
 const risks = (report: string) => report.split("\n").filter((l) => /^RISK:\s*(?!none\W*$)\S/i.test(l));
 
+/** The profile and skill that review this worker's work: its profile's REVIEW. */
+function reviewer(id: string): string[] {
+	const { profile } = meta(id);
+	const r = profile ? spawnSync("bash", ["-c", 'p=$("$1" resolve "$2") && eval "$p" && printf %s "$p_review"', "cloz-finish", script("profiles.sh"), profile],
+		{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }) : undefined;
+	const words = r?.status === 0 ? r.stdout.split(/\s+/).filter(Boolean) : [];
+	return words.length === 2 ? words : ["review", "code-review"];
+}
+
 /** One review worker per report version of a DONE that passed both gates (or per new commit of work in review). */
 function launchReview(id: string, oroot: string, notes?: string): void {
 	// One review at a time: its brief records what it reviews, so it is not rewritten under it. Its verdict starts the next one.
@@ -271,7 +280,7 @@ function launchReview(id: string, oroot: string, notes?: string): void {
 		remove(at("done", `${id}-review`));
 	}
 	// The brief lives outside the repo so it cannot be a .scratch ticket: documented escape CLOZ_ANY_TICKET=1 (ticket-check.sh), this call only.
-	const rc = quiet(spawner(), ["review", "code-review", `${id}-review`, brief], { CLOZ_ANY_TICKET: "1", ...noOnce });
+	const rc = quiet(spawner(), [...reviewer(id), `${id}-review`, brief], { CLOZ_ANY_TICKET: "1", ...noOnce });
 	if (rc === 0) remove(...queued(id)); // launched now: a queued copy would run it twice
 	if (rc !== 0 && rc !== 4 && inReview(id)) // 4 = queued: it just waits
 		say(`NOT MERGED: the review of ${id} could not be launched${nolaunch(id, String(rc)) ? "; decision filed (cloz-decide list)." : "."}`);

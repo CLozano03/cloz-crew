@@ -35,6 +35,11 @@ a=$(start pk t3); ok "PACKAGES -> -e <source> each"      'grep -q -- "-e npm:pkg
 rm -f "$CLOZ_PROFILES_DIR"/*; a=$(start implement t4)
 ok "implement: context7 only, no extra extensions" '[[ $a == *"-ne -e "*"/pi/extensions/worker-mailbox.ts -e "*"/pi/extensions/truncate-bash.ts -e "*"/pi/extensions/guard.ts -e builtin:mcp -e builtin:tool-search"* && $a == *mcp__context7__* && $a != *--no-mcp* ]]'
 
+echo "find x" > brief.md; printf '# 02: b\n\n- [ ] ok\n' > .scratch/f/issues/02-bad.md
+go() { : > "$STUB_LOG"; "$S/spawn.sh" --force research research "$1" "$2" >/dev/null 2>&1; grep '^agent start' "$STUB_LOG"; }
+a=$(go t5 brief.md); ok "research: a free brief launches, with web tools and no shell" '[[ $a == *web_search* && $a == *"-e npm:pi-web-access@"* && $a != *bash,* && $a != *,bash* ]]'
+a=$(go t6 .scratch/f/issues/02-bad.md); ok "research: a malformed ticket is still refused" '[ -z "$a" ]'
+
 # the guard: loaded once whatever EXTENSIONS says, and refusing in the worker the launch really builds.
 # The launch arguments go through pi's own loader, with the repo's pi/ installed as a package (as install.sh does).
 if [ ! -d "$RT/@earendil-works/pi-coding-agent" ]; then echo "skip guard checks: no cloz-pi runtime at $RT"; exit $fail; fi

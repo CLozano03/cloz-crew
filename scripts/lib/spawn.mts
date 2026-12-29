@@ -2,7 +2,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { agentName, stateDir } from "./shared.mts";
 
 const scripts = dirname(import.meta.dirname);
@@ -201,9 +201,10 @@ async function main(argv: string[]): Promise<void> {
 	// The tidy profile works on the repo itself, not on a ticket: the ticket argument is optional and defaults to the skill file.
 	if (role === "tidy" && count === 3) { ticket = `${env.CLOZ_SKILLS_DIR || `${HOME}/.agents/skills`}/${skill}/SKILL.md`; count = 4; }
 	if (count < 4) throw new Exit("usage: cloz-spawn <profile> <skill> <task-id> <ticket-file>", 2);
-	// explore takes a free-form brief (orchestrator research), not a ticket.
-	if (role !== "tidy" && role !== "explore" && sync(script("ticket-check.sh"), [ticket], ["inherit", 2, "inherit"]).code !== 0) throw new Exit("", 6);
-	if (role !== "tidy" && role !== "explore" && env.CLOZ_ANY_TICKET !== "1") blockersDone(ticket);
+	// explore takes a free-form brief (orchestrator research), not a ticket; research takes either.
+	const brief = role === "tidy" || role === "explore" || (role === "research" && !featureOf(resolve(ticket)));
+	if (!brief && sync(script("ticket-check.sh"), [ticket], ["inherit", 2, "inherit"]).code !== 0) throw new Exit("", 6);
+	if (!brief && env.CLOZ_ANY_TICKET !== "1") blockersDone(ticket);
 	// <task-id> may be the full ticket basename ("01-adapter-x"); herdr only accepts [a-z][a-z0-9_-]{0,31}, so derive the agent name.
 	// Everything else (inbox, panes, Jira, status) keeps the task-id. cloz-send and cloz-decide map ids to names the same way.
 	const agent = agentName(`${role}-${id}`, dir); // <profile>-<id>: the title says what kind of worker it is

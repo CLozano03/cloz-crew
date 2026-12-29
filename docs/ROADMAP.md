@@ -18,7 +18,6 @@ No order set yet:
 | Name | What is missing |
 |------|-----------------|
 | Memory design | Entry frontmatter, lint in `approve`, base hash, pruning by `expires`, global scope, measurement. Agreed in [DREAMING](DREAMING.md) (Spanish) |
-| Web research tooling (#14) | Proposal. Provider-agnostic candidate: the `pi-web-access` extension (**unreviewed**). A research profile would need `EXTENSIONS=1`; every profile sets `EXTENSIONS=0` |
 | Per-ticket state file (rest of #3) | A status file owned by the orchestrator (today `cloz-status` derives it) and a committable Markdown export for hand-over (`cloz-export` is a tar of the state) |
 
 ## Shipped
@@ -34,6 +33,7 @@ No order set yet:
 | 6 | Decision survey format | `cloz-decide new --why --example`, batches of 4 |
 | 7 | Per-role permissions | `DENY=` in profiles, enforced by the guard |
 | 8 | Automatic review before merge, one automatic fix | `scripts/lib/finish.mts` (`CLOZ_AUTO_REVIEW=0`, `CLOZ_AUTO_FIX=0` opt out) |
+| 14 | Web research with fact-checking | `profiles/research.conf` (`pi-web-access`, pinned), `skills/cloz-source-review/` |
 | 11 | Heartbeat for silent workers, also with the orchestrator closed | `scripts/heartbeat.sh`, `cloz-heartbeat on` |
 
 ## Decided

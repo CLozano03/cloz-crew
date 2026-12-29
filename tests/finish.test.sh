@@ -72,6 +72,8 @@ ok "implement still launches a review" 'grep -q " a-implement-review " "$SPAWNS"
 ok "user profile AUTO_REVIEW=1 re-enables (docs)" 'grep -q " a-docs-review " "$SPAWNS"'
 echo '{"id":"a-docs2","profile":"docs"}' > "$CLOZ_DIR/meta/a-docs2.json"; rm "$CLOZ_PROFILES_DIR/docs.conf"; : > "$SPAWNS"
 printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-docs2.md"; "$S/finish.sh" a-docs2 >/dev/null 2>&1
+echo '{"id":"a-res","profile":"research"}' > "$CLOZ_DIR/meta/a-res.json"; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/a-res.md"
+"$S/finish.sh" a-res >/dev/null 2>&1; ok "REVIEW= picks the reviewer (research)" 'grep -q "^research cloz-source-review a-res-review " "$SPAWNS"'; : > "$SPAWNS"
 ok "repo docs profile launches none" '[ ! -s "$SPAWNS" ]'
 # --- policy: the scope note is printed and the DONE goes on to the merge; a credential blocks and only it is the reason
 git config user.email t@t; git config user.name t

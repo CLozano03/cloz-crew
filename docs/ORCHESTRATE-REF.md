@@ -21,7 +21,7 @@ Question 1 sentence, options label + short description, short summary in `previe
 
 ## Triage / delegation
 - Inbox: spawn the `triage` profile; `cloz-decide list|pending` is per project (`--project P`); `mark <id> act|ignore` only when clear, else leave unmarked; never answer.
-- Investigation: ≤10-line brief in `$CLOZ_DIR/briefs/<id>.md` + `cloz-spawn explore research <id> <brief>`.
+- Investigation: ≤10-line brief in `$CLOZ_DIR/briefs/<id>.md` + `cloz-spawn explore research <id> <brief>` (code, local files) or `cloz-spawn research research <id> <brief>` (web; the brief names the `.md` to write).
 
 ## Details moved out of the skill
 - `BLOCKED`: `STALE` decisions first. `approval` decisions: end the turn with the file's content as the final message; after the reply, a form with a short summary in `preview`. Other `BLOCKED` or `NOTIFY HUMAN` → ask in the same turn.

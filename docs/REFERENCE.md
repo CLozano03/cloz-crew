@@ -18,7 +18,7 @@ Check the result with `cloz-doctor`. User systemd is optional: it gives the hear
 - Global decisions: `${CLOZ_HOME:-~/.local/state/cloz}/decisions/<id>.md` (open) and `decisions/done/<id>.md` (answered).
 - Budget config: `~/.config/cloz/budget.conf`. Profiles: `~/cloz-crew/profiles/*.conf`, overridden by `~/.config/cloz/profiles/` (`cloz-profiles list`, `/profiles` in clozpi).
 - `/corte` notice: when a ticket is reported DONE and merged with the orchestrator's context at or above the threshold, the report message gains one line with the token count, telling it to suggest `/corte`. Default 80000 tokens; `ROTATE_AT=<n>` in `budget.conf`, overridden by env `CLOZ_ROTATE_AT`; 0 = off. Never on review, FAIL or BLOCKED reports, nor when usage is unknown.
-Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0).
+Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, triage, review, verify, security set 0). `REVIEW="<profile> <skill>"` (default `review code-review`) picks who reviews it.
 A ticket line `**Review:** no (reason)` does the same for that ticket (read at launch, so an edit made later does not count; never for a fix, work a review was already briefed on, or a report with a `RISK:` line, which the review is told to check first); without a reason `ticket-check` rejects it.
 
 Alerts when cloz needs you (off by default; `scripts/lib/alert.sh`): a new decision and every `NOTIFY HUMAN` notice about a worker or `cloz-tidy-check` send one alert. QUEUED sends none, nor does the reprint of pending decisions.
@@ -157,7 +157,7 @@ The flow and the shipped profiles also call skills from outside this repo, in `~
 | `tests/` | Shell tests: `tests/run.sh` (parallel; `--all` adds the slow worker-launch test, which otherwise runs only when launching changed). clozpi tests: `pi/scripts/test.sh` |
 | `dashboard/` | The web dashboard behind `cloz-panel` |
 | `skills/` | The skills above |
-| `profiles/` | Worker profiles: `explore`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate`; yours in `~/.config/cloz/profiles/` win on same name |
+| `profiles/` | Worker profiles: `explore`, `research`, `implement`, `review`, `verify`, `tidy`, `triage`, `docs`, `security`, `migrate`; yours in `~/.config/cloz/profiles/` win on same name |
 | `config/` | Allow rules, extra directories, default `budget.conf`, third-party skill versions |
 | `deploy/` | systemd units of the heartbeat and dream timers |
 | `rules/` | Patterns of the policy gate |

@@ -21,6 +21,7 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 | Profile | CLI / model | Skills loaded (`SKILLS`) | Use for |
 |---|---|---|---|
 | `explore` | pi (clozpi), haiku | `research` | Read-only exploration and research |
+| `research` | pi (clozpi), sonnet | none (skill given at spawn) | Web research with sources; no shell; its DONE is fact-checked by `cloz-source-review` |
 | `implement` | pi (clozpi), sonnet | `cloz-implement`, `tdd`, `ponytail` | Building a ticket (edits code, runs tests) |
 | `review` | pi (clozpi), sonnet | `code-review` | Reviewing changes |
 | `verify` | pi (clozpi), sonnet | `diagnosing-bugs` | Running checks, reporting evidence |
@@ -32,7 +33,7 @@ Files in `profiles/*.conf`. Yours go in `~/.config/cloz/profiles/` and win on th
 
 Workers are named `<profile>-<task-id>` in herdr (e.g. `implement-03-login`, cut to 32 chars); `cloz-spawn` records the name in `$CLOZ_DIR/agents/<id>`, and `cloz-send`, `cloz-decide`, `cloz-status` look it up from the task-id.
 
-- Keys: `DESCRIPTION KIND MODEL TOOLS MCP EXTENSIONS PACKAGES CONTEXT SKILLS DENY AUTO_REVIEW` (`KIND` is `pi` or `claude`; meaning in `scripts/profiles.sh`).
+- Keys: `DESCRIPTION KIND MODEL TOOLS MCP EXTENSIONS PACKAGES CONTEXT SKILLS DENY AUTO_REVIEW REVIEW` (`KIND` is `pi` or `claude`; meaning in `scripts/profiles.sh`).
 - Manage: `cloz-profiles list|show <name>|new <name> [from]`, or `/profiles` inside clozpi.
 - Pick the cheapest profile that fits.
 - `kind pi` workers start as **clozpi**: `cloz-spawn` runs `eval "$(clozpi --print-env)"` in the pane first, so herdr's `pi` resolves to the cloz-pi runtime. Skills are called `/skill:<name>`.
@@ -52,7 +53,7 @@ Hard limits: current repo only; never the default branch history or other people
 
 **Do I need it?** `cloz-tidy-check [repo]` prints one line: git counts (uncommitted files, merged branches, branches with deleted upstream, days since last commit). Rule: it prints `SUGGESTED` when merged plus gone branches are 3 or more, or uncommitted files are 10 or more. It only suggests: it never spawns. `cloz-start` shows it in its `Git hygiene` section.
 
-`tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate (`scripts/lib/spawn.mts`, "Gate 0").
+`tidy` (ticket optional) and `explore` (free-form brief) skip the ticket gate, and so does `research` when given a brief instead of a ticket (`scripts/lib/spawn.mts`, "Gate 0").
 
 ## 3. A feature end to end
 

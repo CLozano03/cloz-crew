@@ -18,7 +18,7 @@ No order set yet:
 | Name | What is missing |
 |------|-----------------|
 | Work that is not code | Trials 2 and 3 of Cloz against one agent, adding "one agent plus one reviewer". If Cloz does not clearly win, non-code work drops spec and tickets. Rule and trial 1 (not won): [orquestacion-multiagente](research/sota/orquestacion-multiagente.md) (Spanish) |
-| Cost cap per feature | Proposal. Cost is recorded (`scripts/lib/usage.mts`), but the gate only looks at the plan window |
+| Cost cap per feature | Partly done: `cloz-status` shows the cost and `cloz-finish` files one notice over `CLOZ_FEATURE_USD` (`scripts/lib/cost.mts`). No cap: nothing is stopped, the gate only looks at the plan window |
 | Worker isolation | Proposal. The guard is not a sandbox; needed before any worker acts on mail, calendars or other outside services |
 | Memory design | Entry frontmatter, lint in `approve`, base hash, pruning by `expires`, global scope, measurement. Agreed in [DREAMING](DREAMING.md) (Spanish) |
 | Per-ticket state file (rest of #3) | A status file owned by the orchestrator (today `cloz-status` derives it) and a committable Markdown export for hand-over (`cloz-export` is a tar of the state) |

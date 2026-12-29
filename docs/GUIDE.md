@@ -288,6 +288,7 @@ MAX_SPAWN_HOUR=8 MAX_SPAWN_DAY=60 MAX_CONCURRENT=4
 - `LIMIT=0` turns the units gate off (the line says `LIMIT off`): the real plan % is the gate.
 - While workers run, `crew-inbox` re-checks every 150 s (`cloz-await`: every `CLOZ_USAGE_EVERY` s, default 150). If a limit is hit mid-run it warns and files one `now` decision (wait / stop-low / force). It never kills a worker.
 - Override one spawn with `cloz-spawn --force ...`.
+- Cost per feature: when a handled report takes a feature to `CLOZ_FEATURE_USD` (default 10, 0 = off) or more, `cloz-finish` files one `whenever` decision, once per feature: keep going, or stop launching tickets. It only informs; nothing is stopped or blocked.
 - The plan % is account-wide; the weighted units are exact but only see this machine.
 
 ### `cloz-panel` / `cloz-dashboard`: web dashboard
@@ -314,14 +315,14 @@ The timer does not inherit `CLOZ_HOME` or other `CLOZ_*` from your shell, so wit
 `cloz-status [ISSUES_DIR]` prints the state of a feature in at most 3 lines. The orchestrator pastes it; it does not write its own summary. It is a **view**: it only reads existing state (and remembers the last summary for `--changed`).
 
 ```
-Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04)
+Estado: 2/4 listos · 1 en curso (03) · 1 esperando (04) · 3.21 $
 Necesito de ti: 1 decisión(es) abierta(s) (1 urgente); fallidos 02
 Siguiente: esperar 03
 ```
 
 | Line | Meaning | Shown when |
 |---|---|---|
-| `Estado:` | Done/total, then a count and the ticket numbers per non-done state | always |
+| `Estado:` | Done/total, a count and the ticket numbers per non-done state, then what the feature's workers have cost (`≥` when some run has no known cost; nothing when none is known) | always |
 | `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED, or HELD with no fix in progress | only if something needs the human |
 | `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <tickets>`, else "need your answer" | always |
 
@@ -339,6 +340,8 @@ Ticket states:
 | `WAITING` | No worker yet and at least one blocker is not `DONE` |
 
 How it knows the tickets: it reads `.scratch/<feature>/issues/NN-*.md` and the `**Blocked by:**` line that `cloz-tickets` writes (`None` = no blockers; two-digit numbers are the blockers). A worker belongs to a ticket when its task-id is the ticket file name without `.md` (preferred, any length), its number `NN`, or `tNN`. The short forms count only when `cloz-spawn` (or the queue) recorded that very ticket file for the id (`$CLOZ_DIR/tickets/<id>`) and the report is not older than that spawn; otherwise they are ignored, never deleted. Use one of those in `cloz-spawn`, otherwise the ticket shows as READY even while its worker runs.
+
+Cost: the rows of `usage.jsonl` of this project and feature (fixes, reviews and relaunches included; the orchestrator is not), as `cost_usd` in `--json` (number or null). Test: `tests/cost.test.sh`.
 
 Flags: `--detail` (one line per ticket with worker and blockers), `--json` (machine form), `--changed` (prints nothing if the summary equals the last one printed; remembers it in `$CLOZ_DIR/status.last`, so use it for polling and not for a manual look). The argument is a path or a feature name (`cloz-status app-roles-push`). With no argument: `$CLOZ_FEATURE`, else the only feature, else the **most recently touched** one (newest ticket file), and stderr says which was chosen and how to override it. `cloz-ticket-check` follows the same rule.
 

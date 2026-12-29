@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { featureCost, runs } from "./cost.mts";
 import { accepted, file as fileDecision } from "./decide.mts";
 import { agentName, cat, checksum, isFile, reviewed, stateDir, workerGone } from "./shared.mts";
 import { flock, localeSort, reportStatus } from "./state.mts";
@@ -664,6 +665,28 @@ function judge(id: string, { st, why, orig, oroot }: { st: string; why: string; 
 	return { stale, review, sha };
 }
 
+/** One decision per feature once its workers cost CLOZ_FEATURE_USD (10; 0 = off). It informs: nothing is stopped. */
+function costNotice(id: string): void {
+	const limit = Number(process.env.CLOZ_FEATURE_USD || 10);
+	if (!(limit > 0)) return;
+	const all = runs(), started = JSON.parse(cat(at("meta", `${id}.json`)) || "{}").started;
+	const { project = "", feature = "" } = all.findLast((r) => r.id === id && r.started === started) ?? {};
+	if (!feature) return;
+	const { usd, partial, workers } = featureCost(project, feature, all);
+	if (usd === null || usd < limit) return;
+	mkdirSync(`${clozHome()}/costcap`, { recursive: true });
+	const asked = `${clozHome()}/costcap/${checksum(project).split(" ")[0]}-${feature}`;
+	const fd = flock(`${asked}.lock`); // concurrent finishes of two tickets
+	try {
+		if (existsSync(asked)) return;
+		fileDecision(["--from", "feature-cost", "--worker", "none", "--urgency", "whenever",
+			"--title", `Feature ${feature} has cost ${partial ? "at least " : ""}${usd.toFixed(2)} $ (limit ${limit} $)`,
+			"--ctx", `${workers} workers so far in ${project}. Nothing was stopped or blocked.`,
+			"--opt", "keep going: no change", "--opt", "stop launching tickets: finish what runs"], D);
+		put(asked, "");
+	} finally { closeSync(fd); }
+}
+
 /** Ask what has to be asked, mirror, record, close the pane and mark the report handled. */
 function publish(id: string, ver: string, { st, why, orig, own, stale }: { st: string; why: string; orig: string; own: boolean; stale: boolean }): void {
 	const f = at("inbox", `${id}.md`), lines = readFileSync(f, "utf8").split("\n");
@@ -694,6 +717,7 @@ function publish(id: string, ver: string, { st, why, orig, own, stale }: { st: s
 		jira("comment", id, `cloz: worker ${reason}, see inbox report`);
 	}
 	try { recordUsage(id, D); } catch { /* usage dataset: best effort */ }
+	try { costNotice(id); } catch (e) { say(`ERROR: the cost of the feature could not be checked: ${lastLine((e as Error).message)}`); }
 	const event = st === "DONE" ? "completed" : st === "FAIL" ? "failed" : "blocked";
 	emit(`worker.${event}`, `id=${id}`, `status=${st}`, `reason=${why}`, `report=${f}`); // dashboard event log: once per report version
 	closePane(id);

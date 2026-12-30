@@ -16,8 +16,7 @@ review() { # label commit run result ticket
     "Worker report: /tmp/rep/worker.md" "Branch: work" "Worktree: $repo" "Commit: $sha" \
     "Review that exact commit (git -C $repo diff develop $sha) against the ticket. STATUS: DONE if OK, FAIL with findings otherwise." > "$t/rep/brief.md"
   # shellcheck disable=SC2086
-  box "$t/w" $args --bind "$A" "$A" --tmpfs "$A/sessions" --tmpfs "$A/history" --ro-bind "$conf/pi" /tmp/conf-pi --bind "$t/rep" /tmp/rep \
-    --setenv PI_CODING_AGENT_DIR "$A" --setenv CLOZ_WORKER 1 --setenv CLOZ_DIR /tmp/state -- \
+  NETLOG=$o/review-proxy.log online "$t/w" $args --bind "$t/rep" /tmp/rep -- \
     timeout -k 10 900 "$HOME/.cloz-pi/runtime/node_modules/.bin/pi" -p --mode json --no-session --model "anthropic/$m" \
     --tools read,grep,find,ls,write,bash -ne -e /tmp/conf-pi/extensions/truncate-bash.ts -ns "${sk[@]}" \
     "/skill:code-review Read /tmp/rep/brief.md. When done, write /tmp/rep/report.md per /skill:cloz-worker-report. Be terse." \

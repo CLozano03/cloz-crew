@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The accept rule of bench/compare.py on made-up results.
+# The accept rule of bench/compare.py on made-up results, and the doors of the box.
 unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
@@ -11,4 +11,14 @@ want bad good BETTER
 want good good "not proven"
 want good cheap CHEAPER
 want good bad "not proven"
+# the box: shut as shipped; each door reopened is named. Needs what a trial needs (bwrap, pi, a login) and the internet.
+if command -v bwrap >/dev/null && [ -x "$HOME/.cloz-pi/runtime/node_modules/.bin/pi" ] && curl -s -m 10 -o /dev/null https://api.anthropic.com/; then
+  door() { BENCH_CONF=$PWD bash -c ". bench/run.sh; $1; doors" 2>&1; }
+  shut=$(door :) || { echo "FAIL the box as shipped: $shut"; rc=1; }
+  open() { out=$(door "$1") && { echo "FAIL not noticed: $1"; rc=1; }; grep -q "DOOR OPEN $2" <<<"$out" || { echo "FAIL $1: $out"; rc=1; }; }
+  # the old mount of all of pi/ put back
+  open 'eval "$(declare -f online | sed "s|--ro-bind .\$s/net.sock|--ro-bind \$conf/pi /tmp/conf-pi &|")"' files
+  open 'ALLOW="$ALLOW github.com"' 'network: github.com'
+  open 'eval "$(declare -f box | sed "s|--clearenv||")"' environment
+else echo "skipped: the box (no bwrap, pi or internet)"; fi
 exit $rc

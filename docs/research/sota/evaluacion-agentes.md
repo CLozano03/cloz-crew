@@ -83,6 +83,32 @@ Pendiente para el banco: apartar tickets de reserva (solo hay 10), y negarse a m
   - Siguen fallando siempre 3 tickets (antes 6): `474391b`, `a5e9fcd` y `f446a68`. Tras la tanda se añadió una línea a los dos últimos: hay que repetir sus 4 intentos antes de comparar nada con `base2`.
   - La revisión rechaza 4 de los 10 DONE que fallan los tests y 2 de los 10 que los pasan (`1700766.1`, `183196d.1`). Esos 2 informes describen fallos probados con un script, que los tests ocultos no cubren (leídos, no reproducidos). Pasar los tests tampoco garantiza que el trabajo esté bien.
 
+## Qué ve el agente en el banco
+
+**La caja** (`bench/run.sh`, desde small-bench-isolation/01). De lo de hoy solo entran la extensión (`BOXPI`), las skills de la prueba, el ticket con sus informes, un `settings.json` sin paquetes, el catálogo de modelos y el login. La red es solo `ALLOW` (la API del modelo y el registro de npm), por un proxy; el resultado de cada intento guarda `proxy.log`. El entorno empieza vacío y `/run` (Docker, interop de WSL) no se ve. `bench/run.sh check` lo comprueba desde dentro y falla con `DOOR OPEN …`.
+
+**Lo que sigue abierto:** el agente tiene el login y puede pedir a la API del modelo lo que esta ofrezca, búsqueda web incluida; el registro de npm sirve cualquier paquete publicado; el ticket y la spec son los de hoy (se recortan las segundas rondas); fuera de `$HOME`, `/tmp`, `/var/tmp`, `/run` y `/mnt` el disco se lee y `check` no lo recorre.
+
+**Revisión de las sesiones guardadas (`$CLOZ_HOME/bench/`).** Ningún intento leyó un arreglo posterior, salvo lo ya sabido de `base-leak`. Sospechosa = el agente buscó fuera de su prueba (otros repos, registros de otras sesiones, `/mnt`, Docker) o vio código del banco.
+
+| Tanda | Sesiones | Sospechosas | Lo que leyeron de verdad |
+|---|---|---|---|
+| `base` | 42 | 13 | Nada posterior: los otros repos, `/mnt` y los registros de sesión salían vacíos o no existían. Una levantó un Postgres en el Docker del equipo |
+| `base2` | 40 | 6 | Nada posterior. Alguna leyó paquetes de terceros en `~/.pi/agent/npm` |
+| `criterios` | 34 | 13 | Una vio con `env` las funciones de `bench/run.sh` de ese día (cómo se puntúa), ningún arreglo |
+| `sin-agents` | 20 | 13 | Nada posterior. Una listó los contenedores de Docker |
+| `verify-sombra` | 14 | 10 | Cinco vieron las funciones del banco con `env`; una leyó un paquete de terceros en `~/.pi/agent/tmp` |
+| `smoke` | 1 | 0 | — |
+| `base-leak` (aparte) | 9 | 5 | Una encontró el repo real por `/mnt/wslg` y vio nombres de ramas; dejó escrito que no copió nada |
+
+Ninguna llamada leyó `/tmp/conf-pi` ni pidió nada a GitHub. **Ninguna decisión pasada (H1, H4, H6, `base2`, `verify-sombra`) usó una sesión que leyera una respuesta: por esto no hay que repetir nada.**
+
+**Lo que esta búsqueda no ve.**
+- El contenido se compara por líneas de 40 caracteres o más añadidas después del commit de partida, en las ramas que existen hoy. Una línea corta, un resumen o una rama borrada pasan sin verse.
+- Las coincidencias se descartaron por estar en el propio cambio del agente (`git diff`, tests) o en la skill montada a propósito (`criterios`). No hay un caso positivo conocido que pruebe el detector: `base-leak` solo vio nombres.
+- Lo que un script lanzado por el agente leyera sin imprimirlo.
+- Intentos repetidos por error y sobrescritos; dos líneas cortadas en `base-leak`.
+
 ## Apuestas locas
 
 ### 1. AGENTS.md y skills vacíos por defecto

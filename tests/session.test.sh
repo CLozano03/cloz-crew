@@ -78,4 +78,21 @@ alive; c=$pid; C4=$(s open $c); dead $b; dead $c; low=$(printf '%s\n%s\n' "$C3" 
 rm "$C/later"; s drop $n --force >/dev/null; s drop "$(basename "$(dirname "$low")")" --force >/dev/null; alive; b=$pid
 ok "a free copy after a gap is reused" '[ "$(s open $b)" = "$high" ]'
 ok "clozpi: a flag inside a prompt is not a flag" 'o=$(z "use mkdir -p x") && [[ $o == "$D"/copies/* ]]'
+# 03-up-secrets: nothing with a credential goes up
+rm -rf "$D/sessions"; for d in "$D"/copies/*/; do s drop "$(basename "$d")" --force >/dev/null; done
+alive; a=$pid; alive; b=$pid; s open $a >/dev/null; C=$(s open $b); n=$(basename "$(dirname "$C")")
+K=AKIA$(printf 'Z%.0s' {1..16}); before=$(git rev-parse develop)
+echo "key = $K" > "$C/cfg file.txt"
+ok "up refuses a credential: names the file and the rule, not the value, base unmoved" '! o=$(s up $n 2>&1) && [[ $o == *"cfg file.txt"* && $o == *secrets.rule* && $o != *$K* ]] && [ "$(git rev-parse develop)" = $before ]'
+echo clean > "$C/cfg file.txt"
+ok "nor when only an earlier commit of the copy has it" '! o=$(s up $n 2>&1) && [[ $o == *"cfg file.txt"* && $o != *$K* ]] && [ "$(git rev-parse develop)" = $before ]'
+git checkout -q other
+ok "same when the base is not checked out" '! s up $n >/dev/null 2>&1 && [ "$(git rev-parse develop)" = $before ]'
+git checkout -q develop
+ok "a check that cannot run blocks" '! CLOZ_RULES=$T/none s up $n >/dev/null 2>&1 && [ "$(git rev-parse develop)" = $before ]'
+git -C "$C" reset -q --soft "$(git -C "$C" merge-base develop HEAD)"
+ok "the fix the message gives works: a clean push up goes through" 's up $n >/dev/null && [ "$(git show "develop:cfg file.txt")" = clean ]'
+echo "key = $K" > old.txt; git add old.txt; git commit -qm old; echo m > m.txt; git add m.txt; git commit -qm m
+echo c > "$C/c2.txt"; (cd "$C" && s commit); git -C "$C" merge -q --no-edit develop
+ok "a credential the base already had does not block, even through a merge into the copy" 's up $n >/dev/null && [ "$(git show develop:c2.txt)" = c ]'
 [ $fail = 0 ]

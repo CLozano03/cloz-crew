@@ -42,6 +42,29 @@ clobbers() {
 }
 names() { git -C "$1" -c core.quotePath=false "${@:2}"; }
 
+# old head -> "file (commit)" for each credential a commit would take into the base: history goes up, not only the end state
+secrets() (
+  . "$S/lib/secrets.sh"
+  t=$(mktemp -d) || exit; trap 'rm -rf "$t"' EXIT
+  secret_load "$S/../rules" >&2 || exit
+  empty=$(git hash-object -t tree /dev/null) && git rev-list --parents "$1..$2" > "$t/commits" || exit
+  while read -r c ps; do
+    ps=${ps:-$empty}
+    git diff --name-only --no-renames -z "${ps%% *}" "$c" > "$t/files" || exit
+    while IFS= read -r -d '' f; do
+      ! secret_skip "$f" || continue
+      # a merge adds only what none of its parents had
+      first=1
+      for q in $ps; do
+        secret_hits "$t" "$f" "$q" "$c" > "$t/one" || exit
+        if [ $first = 1 ]; then cp "$t/one" "$t/all" || exit; first=0
+        else LC_ALL=C comm -12 "$t/all" "$t/one" > "$t/both" && mv "$t/both" "$t/all" || exit; fi
+      done
+      [ ! -s "$t/all" ] || echo "$f (commit ${c:0:8})"
+    done < "$t/files"
+  done < "$t/commits"
+)
+
 link_in() { # copy: .scratch and installed dependencies are the main checkout's
   local p ex; ex=$(git rev-parse --path-format=absolute --git-path info/exclude); mkdir -p .scratch "$(dirname "$ex")"
   # shortcut: dependencies are shared, so installing in a copy changes main's too; install per copy if that ever bites.
@@ -92,6 +115,8 @@ case ${1:-} in
     on_own "$p" || die "not pushed up: $(off "$p")"
     commit "$p"; base=$(base_of "$p"); old=$(git rev-parse --verify "refs/heads/$base"); head=$(git -C "$p" rev-parse HEAD)
     ! git merge-base --is-ancestor "$head" "$old" || { echo "copy $n: nothing to push up to $base"; exit 0; }
+    found=$(secrets "$old" "$head") || die "not pushed up: could not check for credentials"
+    [ -z "$found" ] || die "not pushed up: credential (rules/secrets.rule) in: $(paste -sd, <<<"$found"). Take it out of the file, run: git -C $p reset --soft $(git merge-base "$old" "$head") ; then up again."
     out=$(git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$old" "$head") ||
       die "not pushed up: conflict with $base in: $(sed 1d <<<"$out" | paste -sd' '). Merge $base into the copy, resolve, run again."
     tree=$(sed -n 1p <<<"$out")

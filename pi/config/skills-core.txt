@@ -2,6 +2,7 @@
 cloz-orchestrate
 cloz-plan
 cloz-tutorial
+cloz-mejora
 grilling
 grill-with-docs
 to-spec

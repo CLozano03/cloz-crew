@@ -9,11 +9,6 @@ set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 W="$CLOZ_DIR/wt"; mkdir -p "$W"; cd "$root"
 id_cfg=(); git config user.email >/dev/null 2>&1 || id_cfg=(-c user.name=cloz -c user.email=cloz@localhost)
-base_branch() {
-  [ -n "${CLOZ_BASE_BRANCH:-}" ] && { echo "$CLOZ_BASE_BRANCH"; return; }
-  local b; for b in develop "$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')" main master; do
-    [ -n "$b" ] && git show-ref --verify -q "refs/heads/$b" && { echo "$b"; return; }; done
-  git rev-parse --abbrev-ref HEAD; }
 load() { [ -f "$W/$1.env" ] || { echo "wt: no worktree for '$1'" >&2; exit 1; }; . "$W/$1.env"; } # sets feature branch path base
 merged() { git merge-base --is-ancestor "$1" "$2"; }
 in_review() { [ -f "$CLOZ_DIR/review/$1" ]; } # written by finish.sh: DONE but not approved yet

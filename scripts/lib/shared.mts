@@ -21,7 +21,10 @@ export function stateDir(needRepo = false): { root: string; dir: string } {
 	const { CLOZ_HOME: home, CLOZ_ORCH_DIR: orch } = process.env;
 	// an explicit CLOZ_HOME beats an orchestrator dir outside it
 	const own = orch && (!home || orch.startsWith(`${home}/`)) ? orch : "";
-	const dir = own || `${home || `${process.env.HOME ?? homedir()}/.local/state/cloz`}/${basename(root)}-${cksum(root)}`;
+	// a session copy (session.sh) shares the state of its main checkout
+	const mark = spawnSync("git", ["rev-parse", "--git-path", "cloz-copy"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).stdout?.trim();
+	const key = (mark && existsSync(mark) && readFileSync(mark, "utf8").trim()) || root;
+	const dir = own || `${home || `${process.env.HOME ?? homedir()}/.local/state/cloz`}/${basename(key)}-${cksum(key)}`;
 	mkdirSync(join(dir, "inbox"), { recursive: true });
 	return { root, dir };
 }

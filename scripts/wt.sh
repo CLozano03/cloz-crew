@@ -65,6 +65,10 @@ case $cmd in
     load "$id"
     if in_review "$id" && [ "$force" != --force ]; then echo "wt: $branch is in review, not merged (use --force to discard)" >&2; exit 1; fi
     if ! merged "$branch" "feat/$feature" && [ "$force" != --force ]; then echo "wt: $branch has unmerged commits (use --force to discard)" >&2; exit 1; fi
+    if [ "$force" != --force ] && [ -d "$path" ]; then # removing the worktree would lose what was never committed
+      dirty=$(git -C "$path" status --porcelain --untracked-files=normal)
+      [ -z "$dirty" ] || { echo "wt: $id has uncommitted changes, kept: $path (use --force to discard)" >&2; exit 1; }
+    fi
     git worktree remove --force "$path" >/dev/null 2>&1 || rm -rf "$path"; git worktree prune
     git branch -D "$branch" >/dev/null 2>&1 || true
     if [ ! -f "$CLOZ_DIR/tickets/$id" ] && t=$(ticket_of "$id") && [ -n "$t" ]; then # keep the proof of a pre-tickets/ short id
@@ -76,7 +80,7 @@ case $cmd in
     fi;;
   gc) # finished workers whose work is merged, then feature branches fully merged into the base branch with no live worker
     for f in "$W"/*.env; do [ -f "$f" ] || continue; i=$(basename "$f" .env); load "$i"
-      [ -f "$CLOZ_DIR/done/$i" ] && ! in_review "$i" && merged "$branch" "feat/$feature" && "$0" drop "$i"; done
+      [ -f "$CLOZ_DIR/done/$i" ] && ! in_review "$i" && merged "$branch" "feat/$feature" && "$0" drop "$i" || true; done # a kept one must not stop gc
     bb=$(base_branch)
     for fb in $(git for-each-ref --format='%(refname:short)' 'refs/heads/feat/*'); do f=${fb#feat/}
       grep -ql "^feature=$f\$" "$W"/*.env 2>/dev/null && continue

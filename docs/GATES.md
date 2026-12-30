@@ -76,6 +76,6 @@ A worker with the edit tool (or claude-kind), spawned on a `.scratch/<feature>/i
 - A worker report that is FAIL, BLOCKED or rejected by the gates holds work in review: no older review merges, commits or re-reviews it, until the worker reports a passing DONE or the human merges or drops it.
 - A review launched directly removes its own queued copy. `finish.sh` runs one at a time per task (`$CLOZ_DIR/locks/<id>`).
 - `CLOZ_AUTO_REVIEW=0`, a profile with `AUTO_REVIEW=0` or a ticket's `**Review:** no (reason)` (not with a `RISK:` line): a DONE is merged at once, unless a review of the ticket did not approve earlier work (then it is reviewed). Worker FAIL/BLOCKED keeps the worktree.
-- `cloz-wt gc`: drops finished+merged workers (never one in review), and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open. `cloz-wt drop` of one in review needs `--force`.
+- `cloz-wt gc`: drops finished+merged workers (never one in review), and `feat/*` branches already merged into the base with no live worker. `cloz-wt list` shows what is open. `cloz-wt drop` of one in review, or with uncommitted changes, needs `--force`.
 - `feat/<feature>` → `develop` is NOT automatic: the human merges it (PR or tidy).
 - Limits: a new worktree has no `node_modules` or other untracked files; tickets are read from the main checkout by absolute path.

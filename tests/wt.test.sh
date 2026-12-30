@@ -21,7 +21,10 @@ p3=$("$S/wt.sh" new f1 w3); echo three > "$p3/b.txt"; git -C "$p3" commit -qam w
 ok "conflicting merge exits 8 and leaves feat/f1 clean" '[ $rc = 8 ] && [ -z "$(git -C "$T/home"/*/wt/_feat-f1 status --porcelain)" ] && git show feat/f1:b.txt | grep -q two'
 ok "drop of an unmerged worker refuses without --force" '! "$S/wt.sh" drop w3 2>/dev/null && [ -d "$p3" ]'
 ok "drop --force discards it" '"$S/wt.sh" drop w3 --force >/dev/null && [ ! -d "$p3" ]'
-mkdir -p "$CLOZ_DIR/done"; touch "$CLOZ_DIR/done/w2"; "$S/wt.sh" gc >/dev/null
+mkdir -p "$CLOZ_DIR/done"; touch "$CLOZ_DIR/done/w2"; echo unsaved > "$p2/u.txt"
+ok "drop refuses a merged worker with uncommitted work" '! "$S/wt.sh" drop w2 2>/dev/null && [ -f "$p2/u.txt" ]'
+ok "gc keeps it and does not fail" '"$S/wt.sh" gc >/dev/null 2>&1 && [ -f "$p2/u.txt" ]'
+rm "$p2/u.txt"; "$S/wt.sh" gc >/dev/null
 ok "gc removes finished+merged worker" '[ ! -d "$p2" ] && ! git rev-parse -q --verify cloz/f1/w2 >/dev/null'
 ok "gc keeps feat/f1 while it is not merged into develop" 'git rev-parse -q --verify feat/f1 >/dev/null'
 git merge -q --no-ff feat/f1 -m ship; "$S/wt.sh" gc >/dev/null

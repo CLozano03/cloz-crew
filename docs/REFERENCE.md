@@ -153,7 +153,7 @@ The flow and the shipped profiles also call skills from outside this repo, in `~
 | Path | What |
 |---|---|
 | `scripts/` | The `cloz-*` commands (`lib.sh` is internal). TypeScript logic (`spawn`, `finish`, `queue`, `decide`, `status`, `budget`) in `scripts/lib/*.mts`, run by Node without a build, the `.sh` files only launch them; the graph in `scripts/lib/graph/` |
-| `tests/` | Shell tests: `tests/run.sh` (parallel; `--all` adds the slow worker-launch test, which otherwise runs only when launching changed). clozpi tests: `pi/scripts/test.sh` |
+| `tests/` | Shell tests: `tests/run.sh` (parallel). Since `$CLOZ_TEST_BASE` (default develop), the slow worker-launch test runs only when launching changed and `finish-graph-*` only when something cloz-finish depends on changed; `--list` shows the choice. **`tests/run.sh --all` is required before merging a feature into develop.** clozpi tests: `pi/scripts/test.sh` |
 | `skills/` | The skills above |
 | `profiles/` | Worker profiles: `explore`, `research`, `implement`, `review`, `tidy`, `docs`, `migrate`; yours in `~/.config/cloz/profiles/` win on same name |
 | `config/` | Allow rules, extra directories, default `budget.conf`, third-party skill versions |

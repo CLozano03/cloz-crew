@@ -36,14 +36,21 @@ unset CLOZ_PUSH_URL
 reset; new "--sound" >/dev/null
 ok "desktop: a leading - is not an option" '[ $(sent herdr) = 1 ] && [ $(sent curl) = 0 ] && grep -qx " --sound" "$T/herdr" && ! grep -qx -- --sound "$T/herdr" && ! grep -q SECRET "$T/herdr"'
 
-run() { notify_human t c "a: b" 2>&1; echo "rc $?"; report "$1" 2>&1; echo "rc $?"; new t >"$T/id" 2>"$T/err"; echo "rc $?"; cat "$T/err"; }
+# the three alerts run at once: a hanging tool costs one alert timeout (lib/alert.sh), not one per alert
+run() { # id -> their outputs and exit codes, in a fixed order
+  { notify_human t c "a: b" 2>&1; echo "rc $?"; } >"$T/$1.1" &
+  { report "$1" 2>&1; echo "rc $?"; } >"$T/$1.2" &
+  { new t >"$T/$1.id" 2>"$T/$1.err"; echo "rc $?"; cat "$T/$1.err"; } >"$T/$1.3" &
+  wait; cat "$T/$1".[123]; }
+ms() { local u _; read -r u _ </proc/uptime; echo $((10#${u/./}0)); } # not the wall clock: WSL2 jumps it
 plain=$(CLOZ_PUSH_DESKTOP= run x1)
 for tool in herdr curl; do
   [ $tool = curl ] && export CLOZ_PUSH_URL=http://x/topic
-  got=$(STUB_RC=22 run x1$tool | sed "s/x1$tool/x1/g")
+  t0=$(ms); got=$(STUB_RC=22 run x1$tool | sed "s/x1$tool/x1/g"); base=$(($(ms)-t0))
   ok "failing $tool: same output and exit codes" '[ "$got" = "$plain" ]'
-  t0=$SECONDS; got=$(STUB_SLEEP=30 run x2$tool | sed "s/x2$tool/x1/g"); t=$((SECONDS-t0))
-  ok "hanging $tool: same output, a few seconds per alert (${t}s for 3)" '[ "$got" = "$plain" ] && [ $t -le 15 ]'
+  # compared with the failing run just above, so machine load does not count
+  t0=$(ms); got=$(STUB_SLEEP=30 run x2$tool | sed "s/x2$tool/x1/g"); t=$(($(ms)-t0-base))
+  ok "hanging $tool: same output, a few seconds per alert (${t}ms over a failing one)" '[ "$got" = "$plain" ] && [ $t -le 5000 ]'
 done
 
 loud=$(cd "$R/tests" && grep -LE 'env\.sh"|\.setup\.sh"|unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP' *.test.sh *.setup.sh)

@@ -10,4 +10,12 @@ ok() { if [[ $out == $2 ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "    
 out=$(line); ok "missing: FAIL with the command that fixes it" "FAIL  LangGraph*npm ci --ignore-scripts --omit=dev --prefix $T/repo/scripts/lib/graph"
 ln -s "$R/scripts/lib/graph/node_modules" "$T/repo/scripts/lib/graph/node_modules"
 out=$(line); ok "installed: ok" "ok    LangGraph"
+# the bundle: a warning when there is none or it was made from another lock file
+rm "$T/repo/scripts/lib/graph/node_modules"; mkdir "$T/repo/scripts/lib/graph/node_modules"
+ln -s "$R"/scripts/lib/graph/node_modules/* "$T/repo/scripts/lib/graph/node_modules/"
+out=$(line); ok "no bundle: WARN with the command that makes it" "*ok    LangGraph*WARN  LangGraph bundle missing or old*node $T/repo/scripts/lib/graph/bundle.mjs"
+node "$T/repo/scripts/lib/graph/bundle.mjs"
+out=$(line); ok "bundle made: no warning" "ok    LangGraph"
+echo >> "$T/repo/scripts/lib/graph/package-lock.json"
+out=$(line); ok "lock file changed: WARN" "*WARN  LangGraph bundle missing or old*"
 exit $fail

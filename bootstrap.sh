@@ -51,6 +51,8 @@ for p in $(jq -r '.packages[]|select(startswith("/")|not)' ~/.pi/agent/settings.
 done
 # Graph engine of cloz-finish (LangGraph): exact versions from the lock file, no third-party install scripts.
 need npm ci --silent --omit=dev --ignore-scripts --prefix "$here/scripts/lib/graph"
+# The same packages as one file, which cloz-finish loads faster.
+need node "$here/scripts/lib/graph/bundle.mjs"
 # Voice dictation (pi/voice, loaded by package "pi"): its native engine is not committed.
 need npm ci --silent --omit=dev --prefix "$here/pi/voice"
 # Herdr sidebar status (working/blocked/idle): herdr's own pi bridge.

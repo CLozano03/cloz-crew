@@ -3,7 +3,7 @@
 unset CLOZ_PUSH_URL CLOZ_PUSH_DESKTOP # never a real alert from a test
 S=$(cd "$(dirname "$0")/../scripts" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; fail=0
 ck() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 ($2 != $3)"; fail=1; fi; }
-export CLOZ_HOME=$T/home PI_CODING_AGENT_DIR=$T/pi; unset CLOZ_ORCH_DIR
+export CLOZ_HOME=$T/home PI_CODING_AGENT_DIR=$T/pi; unset CLOZ_ORCH_DIR CLOZ_DIR
 cd "$T" && git init -q r && cd r && R=$(pwd -P)
 sd="$T/pi/sessions/--$(printf %s "${R#/}" | tr / -)--"; mkdir -p "$sd"
 for n in 1 2; do echo '{"message":{"role":"toolResult","toolName":"bash","isError":true,"content":[{"text":"boom: no such file"}]}}' > "$sd/s$n.jsonl"; done
@@ -32,6 +32,8 @@ AGENTS_MAX=3 "$S/dream.sh" approve "$T/cap.patch" >/dev/null 2>&1; ck "AGENTS.md
 # incremental: sessions are marked seen; due again but nothing new -> unchanged, no worker
 ck "run marks sessions seen" "$(wc -l < "$D/seen.txt")" 3
 rm -f "$D/last"; "$S/dream.sh" run >/dev/null 2>&1; ck "run skips unchanged digest" "$(cut -f2 "$D/log.tsv" | tail -1)" unchanged
+printf '#!/bin/sh\necho boom; exit 1\n' > "$T/badpi"; chmod +x "$T/badpi"
+DREAM_FORCE=1 PI_CMD="$T/badpi" "$S/dream.sh" run >/dev/null 2>&1; ck "failed run keeps its output" "$?,$(cat "$(tail -1 "$D/log.tsv" | cut -f3)")" 1,boom
 # cloz-start: a due dream points to the timer install steps, never to a spawn command
 rm -f "$D/last"; out=$(HERDR_ENV= "$S/start.sh" 2>&1 | sed -n '/^== Dream/,/^== Timers/p')
 ck "start says dream due" "$(grep -c 'DREAM DUE' <<<"$out")" 1
@@ -56,6 +58,12 @@ P
 sed 's/^-hi$/-nope/' "$T/m.patch" > "$T/half.patch"
 "$S/dream.sh" apply "$T/half.patch" >/dev/null 2>&1; ck "failing repo hunk: memory untouched" "$?,$(ls "$M")" 1,INDEX.md
 "$S/dream.sh" apply "$T/m.patch" >/dev/null 2>&1; ck "apply writes both" "$(cat f),$(cat "$M/fact.md")" "hello,a fact"
+git checkout -q f; rm "$M/fact.md"
+# answering apply in the inbox applies it, from any directory; if it cannot, the decision stays open
+id=$("$S/dream.sh" approve "$T/m.patch"); echo nope > f
+(cd "$T" && "$S/decide.sh" answer "$id" apply >/dev/null 2>&1); ck "failed apply keeps the decision open" "$?,$(ls "$CLOZ_HOME/decisions/$id.md" | wc -l),$(ls "$M")" 1,1,INDEX.md
+git checkout -q f; (cd "$T" && "$S/decide.sh" answer "$id" apply >/dev/null 2>&1)
+ck "answering apply writes both and closes" "$?,$(cat f),$(cat "$M/fact.md"),$(ls "$CLOZ_HOME/decisions/done/$id.md" | wc -l)" "0,hello,a fact,1"
 git checkout -q f
 printf -- '--- a/f\n+++ b/f\n@@ -1 +1 @@\n-hi\n+yo\n--- /dev/null\n+++ b/memory/old.md\n@@ -0,0 +1 @@\n+x\n' > "$T/old.patch"
 for c in approve apply; do o=$("$S/dream.sh" $c "$T/old.patch" 2>&1); ck "old format: $c fails clearly, nothing applied" "$?,$(grep -c 'old proposal format' <<<"$o"),$(cat f),$(ls memory 2>/dev/null)" 1,1,hi,; done

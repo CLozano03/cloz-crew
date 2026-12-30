@@ -294,6 +294,14 @@ function usage(): void {
 	process.exitCode = 2;
 }
 
+/** Answering "apply" to a dream proposal applies it (nobody ran the command by hand); if it fails, the decision stays open. */
+function applyDream(t: string): void {
+	const root = field(t, "from") === "dream" && t.match(/Apply with: cd (.+) && cloz-dream apply /)?.[1];
+	if (!root) return;
+	const r = spawnSync("bash", [join(scripts, "dream.sh"), "apply", field(t, "preview")], { cwd: root, encoding: "utf8" });
+	if (r.status !== 0) throw new Exit(`not applied, decision stays open: ${r.stderr?.trim() || r.error?.message}`);
+}
+
 function command([cmd, ...argv]: string[]): void {
 	mkdirSync(DONE, { recursive: true });
 	switch (cmd) {
@@ -310,6 +318,7 @@ function command([cmd, ...argv]: string[]): void {
 			const id = need(argv[0], "id");
 			const text = need(argv[1], "text");
 			if (!claim(openFile(id))) throw new Exit(`no open decision ${id}`);
+			if (/^apply\b/.test(text)) applyDream(read(openFile(id)));
 			close(id, text, "human");
 			release();
 			return console.log("ok");

@@ -6,7 +6,7 @@
 #            -> $CLOZ_DIR/dream/digest.md (counts + evidence session files; never edits anything)
 #   spawn    collect, then launch ONE explore worker (skill cloz-dream) that writes a unified diff to $CLOZ_DIR/dream/proposal.patch
 #   run      unattended (systemd timer): lock, due, collect, headless pi worker, approve, log. DREAM_FORCE=1 skips the due check
-#   approve  puts that patch in the decision inbox as an approval (--preview = the exact diff); `apply` (repo files + memory, both or neither) is the human-approved step
+#   approve  puts that patch in the decision inbox as an approval (--preview = the exact diff); answering it `apply` runs `apply` (repo files + memory, both or neither)
 #            patch paths: repo files as usual, memory files as agent-memory/<file>
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
@@ -78,14 +78,16 @@ case $cmd in
     b=$(brief "$d" "Write NO report file, nothing in $CLOZ_DIR/inbox/: your final message is the report."); rm -f "$D/proposal.patch"
     prof=$("$here/profiles.sh" resolve explore) && eval "$prof"
     # shellcheck disable=SC2086
-    ${PI_CMD:-pi} -p --no-session ${p_args:-} --skill "$here/../skills/cloz-dream" "/skill:cloz-dream Read $b and follow it." >"$D/run.out" 2>&1 || { log failed "$D/run.out"; exit 1; }
+    # the timer's PATH has no pi: use clozpi's runtime, as cloz-spawn does. A failed run's output is kept, run.out is reused
+    ( eval "$("$here/../pi/bin/clozpi" --print-env)"
+      ${PI_CMD:-pi} -p --no-session ${p_args:-} --skill "$here/../skills/cloz-dream" "/skill:cloz-dream Read $b and follow it." ) >"$D/run.out" 2>&1 || { f="$D/failed-$(date +%F-%H%M%S).out"; cp "$D/run.out" "$f"; log failed "$f"; exit 1; }
     touch "$D/last"; echo "$h" > "$D/last.hash"; cat "$D/batch.txt" >> "$D/seen.txt"
     if [ -s "$D/proposal.patch" ]; then n="$D/patches/$(date +%F-%H%M).patch"; mkdir -p "$D/patches"; cp "$D/proposal.patch" "$n"
       if "$0" approve "$n" >/dev/null 2>&1; then log pending "$n"; else log rejected "$n"; fi
     else log nothing-repeats "$D/digest.md"; fi ;;
   approve) p=${1:?usage: dream.sh approve <patch>}; check
     "$here/decide.sh" new --from dream --type approval --urgency whenever --title "Dream proposal: apply $(basename "$p")?" \
-      --ctx "Out-of-band memory proposal. Apply with: cd $root && cloz-dream apply $p" --opt "apply: cloz-dream apply it" --opt "reject: discard" --preview "$p" ;;
+      --ctx "Out-of-band memory proposal. Answering apply writes it; no command to run. Apply with: cd $root && cloz-dream apply $p" --opt "apply: write it now" --opt "reject: discard" --preview "$p" ;;
   apply) p=${1:?usage: dream.sh apply <patch>}; check; on_memory "$p"; on_repo "$p"; echo "applied: $p" ;;
   *) sed -n 2,11p "$0" | cut -c3-; exit 2 ;;
 esac

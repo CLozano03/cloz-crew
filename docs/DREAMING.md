@@ -37,7 +37,7 @@ flowchart TD
     R --> DEC[(buzón de decisiones)]
     S[cloz-start] -->|due: ¿12 h sin dream/last?| AV[aviso DREAM DUE: instalar el timer]
     O[orquestador] -->|presenta pendientes| DEC
-    DEC -->|humano aplica| G[cloz-dream apply]
+    DEC -->|humano responde apply| G[cloz-dream apply]
     DEC -->|humano rechaza| X[descartado]
 ```
 
@@ -68,7 +68,7 @@ flowchart TD
     P --> V{git apply --check}
     V -->|falla| LOG[log.tsv: rejected]
     V -->|ok| A[approve: buzón de decisiones]
-    A -->|aplicar| G[cloz-dream apply]
+    A -->|responder apply| G[cloz-dream apply]
     A -->|rechazar| X[descartado]
     G --> M
     R --> ST[touch last, solo si el worker terminó]
@@ -161,7 +161,7 @@ cloz-dream collect [días]      # solo el digest
 cloz-dream spawn [días]        # worker en un pane de herdr (interactivo)
 cloz-dream run [días]          # headless: lo que ejecuta el timer
 cloz-dream approve <patch>     # manda el parche al buzón de decisiones
-cloz-dream apply <patch>       # tras aprobar: escribe repo y memoria
+cloz-dream apply <patch>       # lo lanza solo cloz-decide al responder apply; a mano, solo para repetirlo
 cloz-dream memory              # ruta de la memoria
 ```
 

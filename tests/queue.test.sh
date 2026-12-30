@@ -20,7 +20,10 @@ ids() { cut -d' ' -f1 "$SPAWNS" | tr '\n' ' '; }
 ndec() { find "$D" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l; }
 answer() { "$S/decide.sh" answer "$(basename "$(ls "$D"/*.md | head -1)" .md)" "$1" >/dev/null 2>&1; }
 
-reset; add q1; older q1; add q2; add other b; drain --auto
+# older() renames entries, so check the name `add` gives: its add time (`t`, read from the clock just before)
+reset; add q1; f=$(ls "$Q"/*-q1.json); n=${f##*/}; late=$((${n%%-*} - $(jq .t "$f")))
+ok "an entry is named by its add time" '[ $late = 0 ] || [ $late = 1 ]'
+older q1; add q2; add other b; drain --auto
 ok "auto drain: own project only, oldest first" '[ "$(ids)" = "q1 q2 " ] && queued other'
 ok "auto drain: one short line" '[ "$out" = "Queue: launched q1, q2" ]'
 drain

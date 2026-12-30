@@ -1,9 +1,9 @@
 // LangGraph's SQLite checkpointer on Node's built-in SQLite: no native module to build. It only needs pragma() and transaction().
 import { DatabaseSync } from "node:sqlite";
-import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
+import { SqliteSaver } from "./deps.mts";
 
 const tick = () => (globalThis as { crashTick?: () => void }).crashTick?.(); // tests/graph-crash.mjs: a kill can land before any save
-export function openSaver(path: string): SqliteSaver {
+export function openSaver(path: string): InstanceType<typeof SqliteSaver> {
 	const db = new DatabaseSync(path, { timeout: 5000 });
 	// Switching a new database to WAL says "locked" at once, without the timeout, when another ticket is doing the same.
 	for (let left = 250; ; left--) {

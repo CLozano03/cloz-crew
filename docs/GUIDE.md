@@ -104,7 +104,7 @@ The life of a ticket:
 
 Exact merge and hold rules: [GATES.md](GATES.md#worktree-per-worker-cloz-wt-scriptswtsh).
 
-`cloz-finish` runs each report through one LangGraph graph per repo + feature + ticket, saved in `$CLOZ_DIR/langgraph.db` (`scripts/lib/graph/flow.mts`; installed by `bootstrap.sh`). The graph waits for a report, gates it, then merges it, keeps it for review or judges a review, and publishes the result. It ends when the ticket's work is merged or discarded. Drawn by `cloz-finish --draw` (`tests/finish-graph-only.test.sh` fails if this copy goes stale):
+`cloz-finish` runs each report through one LangGraph graph per repo + feature + ticket, saved in `$CLOZ_DIR/langgraph.db` (`scripts/lib/graph/flow.mts`; installed by `bootstrap.sh`, which also bundles LangGraph into one file, `scripts/lib/graph/bundle.mjs`: without a bundle made from the current lock file it loads `node_modules`, only slower, and `cloz-doctor` warns). The graph waits for a report, gates it, then merges it, keeps it for review or judges a review, and publishes the result. It ends when the ticket's work is merged or discarded. Drawn by `cloz-finish --draw` (`tests/finish-graph-only.test.sh` fails if this copy goes stale):
 
 ```mermaid
 %%{init: {'flowchart': {'curve': 'linear'}}}%%

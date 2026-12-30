@@ -101,6 +101,23 @@ F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
 - **Lo que falla es el arreglo:** tapa el caso y deja otro parecido. Pedir la causa en el ticket no está demostrado: 14 y 19 ya decían «do not chase cases» y su primera ronda también falló.
 - **Cautelas:** pocos casos, clasificados por un solo agente al leer, sin reproducir los fallos. Si los 6 casos nuevos del mismo problema contaran como repetidos, la regla no descartaría la lista única.
 
+## Propiedades en sombra
+
+**Medida y descartada (2026-12-29): no cazó ninguno de los segundos fallos.** La propuesta era exigir, tras un FAIL, un test por propiedades de toda la clase del fallo. Por cada arreglo rechazado, un `claude-sonnet-5-6` vio el código anterior y solo el primer informe, escribió la propiedad en la caja de `bench/run.sh` y se ejecutó contra ese arreglo. Regla previa: sigue si caza 3 de 6.
+
+| Arreglo | Segundo fallo | Variantes que generó la propiedad | Resultado en el arreglo |
+|---|---|---|---|
+| 11 | una asignación numérica cambia el objetivo | otros prefijos (`cd`, `D=`, `export`) | pasa |
+| 14 | `cat` dentro de grupos, funciones o `eval` | otros casos | falla, por otros motivos |
+| 19 (3 fallos) | git en otro idioma, parte destructiva recortada, `assume-unchanged` | otros casos | falla, por otros motivos |
+| 24 | el proceso muere entre dos escrituras | órdenes de eventos, sin muertes | pasa |
+
+- **Las 4 propiedades fallaban sobre el código anterior** (45 a 421 variantes en las tres con recuento): cubren lo que dice el informe, no lo que no dice.
+- **Coste:** 1,25 $ las 4.
+- **Cautelas:** una pasada, un modelo, 4 arreglos, todos de cloz. No se comprobó si los otros fallos de 14 y 19 son defectos reales.
+- **No medido:** que la propiedad la escriba quien revisa, con el arreglo delante.
+- Datos y script, fuera del repo: `~/.local/state/cloz/bench/prop-sombra/`.
+
 ## Apuestas locas
 
 ### 1. Banco de pruebas propio
@@ -125,6 +142,7 @@ F2 | minor | finish.mts:338 | el id corto se ignora                | REPRO: none
 
 - **Comprobación del ticket ejecutada por cloz** (2026-12-25, decisión del humano): 0 cazados de 20 que se le escaparon al revisor, y casi dobla el coste del ticket. Datos en «Comprobación en sombra». Se reabre si aparecen workers que dicen DONE sin haber hecho el trabajo.
 
+- **Test por propiedades tras un FAIL** (2026-12-29, decisión del humano): 0 de 6 segundos fallos cazados. Datos en «Propiedades en sombra».
 - **Etiquetas de fallo y lista única de fallos** (2026-12-25): solo 2 de 10 fallos eran el mismo de antes. Datos en «Fallos de revisión con formato».
 - **Cortar llamadas repetidas** (2026-12-25): en 415 sesiones de workers, ninguna repitió una llamada con el mismo resultado; 5 repitieron una llamada con resultado distinto. No descarta atascos de otro tipo, como un comando parado.
 - **Sacar las pruebas de la sesión en vez del informe** (2026-12-25): de 349 menciones de tests en `CHECKS` de informes DONE, 12 sin ejecución localizada y 6 con error en la última. Varias decían «not rerun» o contaban el fallo; ninguna mentira demostrada, pero no se revisaron todas a fondo.

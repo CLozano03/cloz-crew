@@ -203,7 +203,7 @@ While an orchestrator session is open, its project's queue drains by itself: aft
 The first `clozpi` works in your checkout. While it is open, another `clozpi` on the same repo starts in its own copy (it prints the path) and commits there after each answer, so nothing is left loose. It sees the same inbox, decisions and spend. Workers, `clozpi -p` and the package subcommands do not change.
 
 - On opening, `clozpi` lists uncommitted work in any worktree and copies not pushed up. Nothing pending, nothing shown.
-- Nothing reaches the base branch until you ask: `!cloz-session up` inside the copy (`cloz-session up <n>` from elsewhere). On a conflict or a file you have uncommitted it does nothing and says why.
+- Nothing reaches the base branch until you ask: `!cloz-session up` inside the copy (`cloz-session up <n>` from elsewhere). On a conflict, a file you have uncommitted, an untracked or ignored file it would overwrite, or a copy switched off its `session/<n>` branch (no auto commit there either) it does nothing and says why.
 - A copy with nothing pending is reused; `cloz-session drop <n>` removes one.
 - Limits: dependencies are shared with your checkout (installing in the copy changes yours); installed `cloz-*` commands still run your checkout's code; pi history is per folder.
 

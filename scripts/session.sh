@@ -27,6 +27,19 @@ base_of() { cat "$(gitpath "$1" cloz-base)"; }
 ahead() { git -C "$2" rev-list --count HEAD "session/$1" --not "$(base_of "$2")" -- 2>/dev/null || echo "?"; }
 dirty() { git -C "$1" status --porcelain 2>/dev/null | wc -l; }
 busy() { local f; for f in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD; do [ ! -e "$(gitpath "$1" "$f")" ] || return 0; done; return 1; }
+own() { echo "session/$(basename "$(dirname "$1")")"; }
+on_own() { [ "$(git -C "$1" symbolic-ref -q --short HEAD)" = "$(own "$1")" ]; }
+off() { echo "$1 is on $(git -C "$1" symbolic-ref -q --short HEAD || echo 'no branch'), not on $(own "$1")"; }
+# checkout tree added -> added paths that would replace a file git does not track there, ignored ones included
+clobbers() {
+  local f q; while IFS= read -r -d '' f; do q=$f
+    while :; do
+      if [ -L "$1/$q" ] || [ -f "$1/$q" ] || { [ "$q" = "$f" ] && [ -e "$1/$q" ]; }; then
+        [ -z "$(git -C "$1" --literal-pathspecs ls-files -o -- "$q")" ] || echo "$q"; fi
+      [[ $q == */* ]] || break; q=${q%/*}
+    done
+  done < <(git -C "$main" diff -z --name-only --no-renames --diff-filter=A "$2" "$3") | sort -u
+}
 names() { git -C "$1" -c core.quotePath=false "${@:2}"; }
 
 link_in() { # copy: .scratch and installed dependencies are the main checkout's
@@ -44,6 +57,8 @@ commit() { # copy
   [ -z "$(git -C "$1" ls-files -u)" ] || die "unresolved conflicts in $1; nothing committed"
   [ ! -e "$(gitpath "$1" rebase-merge)" ] || die "rebase in progress in $1; nothing committed"
   git -C "$1" symbolic-ref -q HEAD >/dev/null || die "detached HEAD in $1; nothing committed"
+  # only the copy's own branch: anything else (the base included) would get work without `up`
+  if ! on_own "$1"; then [ "$(dirty "$1")" != 0 ] || return 0; die "$(off "$1"); nothing committed"; fi
   git -C "$1" add -A
   # a resolved merge is committed even with no change against HEAD
   if git -C "$1" diff --cached --quiet && [ ! -e "$(gitpath "$1" MERGE_HEAD)" ]; then return 0; fi
@@ -58,18 +73,23 @@ case ${1:-} in
     if [ -z "$others" ]; then register "$pid" "$main"; exit 0; fi
     base=$(base_branch)
     git show-ref --verify -q "refs/heads/$base" || die "no local base branch '$base'"
-    n=1; path=
-    while [ -e "$C/$n" ] || git show-ref --verify -q "refs/heads/session/$n"; do
-      if p=$(copy $n) && ! grep -qxF "$p" <<<"$others" && ! busy "$p" && [ "$(dirty "$p")" = 0 ] && [ "$(ahead $n "$p")" = 0 ]; then
-        git -C "$p" checkout -q "session/$n"; git -C "$p" merge -q --ff-only "$base"; path=$p; break; fi
-      n=$((n+1)); done
-    if [ -z "$path" ]; then path=$C/$n/$(basename "$main"); git worktree add -q -b "session/$n" "$path" "$base" >&2; fi
+    path=
+    for d in "$C"/*/; do [ -d "$d" ] || continue; n=$(basename "$d")
+      # a copy whose ignored files are in the way of the base is left alone
+      if p=$(copy "$n") && ! grep -qxF "$p" <<<"$others" && ! busy "$p" && [ "$(dirty "$p")" = 0 ] && [ "$(ahead "$n" "$p")" = 0 ] &&
+        git -C "$p" checkout -q --no-overwrite-ignore "session/$n" >&2 && git -C "$p" merge -q --ff-only --no-overwrite-ignore "$base" >&2; then
+        path=$p; break; fi
+    done
+    if [ -z "$path" ]; then
+      n=1; while [ -e "$C/$n" ] || git show-ref --verify -q "refs/heads/session/$n"; do n=$((n+1)); done
+      path=$C/$n/$(basename "$main"); git worktree add -q -b "session/$n" "$path" "$base" >&2; fi
     echo "$main" > "$(gitpath "$path" cloz-copy)"; echo "$base" > "$(gitpath "$path" cloz-base)"
     link_in "$path"; register "$pid" "$path"; echo "$path";;
   commit) [ ! -f "$mark" ] || commit "$top";;
   up) n=${2:-}
     if [ -z "$n" ]; then [ -f "$mark" ] || die "usage: cloz-session up <n> (see cloz-session list)"; n=$(basename "$(dirname "$top")"); fi
     lock; p=$(copy "$n") || die "no copy $n"
+    on_own "$p" || die "not pushed up: $(off "$p")"
     commit "$p"; base=$(base_of "$p"); old=$(git rev-parse --verify "refs/heads/$base"); head=$(git -C "$p" rev-parse HEAD)
     ! git merge-base --is-ancestor "$head" "$old" || { echo "copy $n: nothing to push up to $base"; exit 0; }
     out=$(git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$old" "$head") ||
@@ -82,6 +102,8 @@ case ${1:-} in
         names "$w" ls-files -o --exclude-standard; } | sort -u)
       both=$(comm -12 <(echo "$changed") <(echo "$loose") | paste -sd' ')
       [ -z "$both" ] || die "not pushed up: uncommitted in $w: $both. Commit or discard them there first."
+      lost=$(clobbers "$w" "$old" "$tree" | paste -sd' ')
+      [ -z "$lost" ] || die "not pushed up: would overwrite untracked or ignored files in $w: $lost. Move them away first."
       ! busy "$w" || die "not pushed up: a merge or rebase is in progress in $w"
     done
     msg="cloz: session copy $n into $base"
@@ -93,7 +115,7 @@ case ${1:-} in
       new=$head; git merge-base --is-ancestor "$old" "$head" || new=$(git "${id_cfg[@]}" commit-tree "$tree" -p "$old" -p "$head" -m "$msg")
       git update-ref "refs/heads/$base" "$new" "$old"
     fi
-    git -C "$p" merge -q --ff-only "$base" >/dev/null 2>&1 || true
+    git -C "$p" merge -q --ff-only --no-overwrite-ignore "$base" >/dev/null 2>&1 || true
     echo "copy $n pushed up to $base (local; nothing sent to a remote)";;
   list)
     w=; while read -r k v; do case $k in

@@ -56,4 +56,26 @@ mkdir -p sub; touch sub/f; git add sub; git commit -qm sub
 alive; s open $pid >/dev/null
 ok "clozpi with a live session runs in the copy, same subfolder" 'o=$(cd sub && z) && [[ $o == "$D"/copies/*/repo/sub ]]'
 ok "clozpi -p, subcommands and --print-env do not move" '[ "$(z -p hi)" = "$M" ] && [ "$(HOME=$T/h "$R/pi/bin/clozpi" list)" = "$M" ] && ! HOME=$T/h "$R/pi/bin/clozpi" --print-env | grep -q copies'
+# review findings of 01-session-copy
+rm -rf "$D/sessions"; alive; a=$pid; alive; b=$pid; s open $a >/dev/null; C=$(s open $b)
+git -C "$C" checkout -q -b elsewhere; before=$(git rev-parse elsewhere); echo x > "$C/off.txt"
+ok "no auto commit off the session branch, and it says so" '! o=$(cd "$C" && s commit 2>&1) && echo "$o" | grep -q "elsewhere" && [ "$(git -C "$C" rev-parse HEAD)" = $before ]'
+rm "$C/off.txt"
+ok "up refuses a copy that is off its session branch" '! o=$(cd "$C" && s up 2>&1) && echo "$o" | grep -q "elsewhere"'
+n=$(basename "$(dirname "$C")"); git -C "$C" checkout -q "session/$n"
+printf '.env\nconf\n' >> .gitignore; git commit -qam ignore; git -C "$C" merge -q --ff-only develop
+echo MINE > .env; echo MINE > conf; echo COPY > "$C/.env"; mkdir "$C/conf"; echo COPY > "$C/conf/x"
+git -C "$C" add -f .env conf/x; git -C "$C" commit -qm unignored; before=$(git rev-parse develop)
+ok "up never overwrites an ignored file of main" '! o=$(s up $n 2>&1) && echo "$o" | grep -q "\.env" && echo "$o" | grep -q conf && [ "$(cat .env conf)" = "$(printf "MINE\nMINE")" ] && [ "$(git rev-parse develop)" = $before ]'
+git checkout -q other
+ok "same when the base is not checked out" '! s up $n >/dev/null 2>&1 && [ "$(git rev-parse develop)" = $before ]'
+git checkout -q develop; rm .env conf
+ok "up goes through once the files are out of the way" 's up $n >/dev/null && [ "$(cat .env)" = COPY ]'
+dead $b; git rm -q --cached .env; git commit -qm untrack; echo z > z.txt; git add z.txt; echo KEEP > "$C/later"; echo later >> "$(git rev-parse --git-path info/exclude)"
+echo BASE > later; git add -f later; git commit -qm later; alive; b=$pid; C3=$(s open $b)
+ok "reusing a copy never overwrites its ignored files" '[ "$(cat "$C/later")" = KEEP ] && [ -n "$C3" ] && [ "$C3" != "$C" ]'
+alive; c=$pid; C4=$(s open $c); dead $b; dead $c; low=$(printf '%s\n%s\n' "$C3" "$C4" | sort -V | head -1); high=$(printf '%s\n%s\n' "$C3" "$C4" | sort -V | tail -1)
+rm "$C/later"; s drop $n --force >/dev/null; s drop "$(basename "$(dirname "$low")")" --force >/dev/null; alive; b=$pid
+ok "a free copy after a gap is reused" '[ "$(s open $b)" = "$high" ]'
+ok "clozpi: a flag inside a prompt is not a flag" 'o=$(z "use mkdir -p x") && [[ $o == "$D"/copies/* ]]'
 [ $fail = 0 ]

@@ -6,10 +6,11 @@
 #   bench/run.sh report <label>...
 #   bench/run.sh compare <base> <other>   paired by ticket; the accept rule is in bench/compare.py
 # Env: BENCH_CONF=<checkout> skills and profile to test (default this repo) · BENCH_MODEL · BENCH_JOBS=4 · BENCH_CONTEXT=0 (no AGENTS.md) · BENCH_TASKS=<regex on commit>
-# The agent's box: of today's files only the extension (BOXPI), the trial's skills and ticket, and the agent settings and login;
+# The agent's box: of today's files only the extension (BOXPI), the trial's skills and ticket, and the agent settings and access token;
 # of the network only the hosts in ALLOW. Not shut: the login can call the model API with anything it offers (web search).
 # Differences from a real worker: no MCP, no mailbox, print mode, no review or fix afterwards.
 set -uo pipefail
+unset BENCH_PROBE # set only by doors: a real trial must run pi
 repo=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd); repo=$(dirname "$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)")
 export repo here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")") conf=$(readlink -f "${BENCH_CONF:-$repo}") A=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 export out=${CLOZ_HOME:-$HOME/.local/state/cloz}/bench
@@ -32,33 +33,39 @@ box() { # dir extra-bwrap-args... -- cmd...: no network, home is empty except wh
     --bind "$d" "$repo" --unshare-net --unshare-pid --die-with-parent --chdir "$repo" "${x[@]}" "$@"; }
 online() { # like box, for the agent: adds the extension, a new agent dir and the proxy to ALLOW
   local d=$1 x=() f s p rc; shift
+  # no refresh token in the box: its auth.json.lock would be its own, so the boxes and the host could refresh it at once.
+  # The host refreshes first, under the lock it shares, so the access token outlasts the trial.
+  if jq -e '.anthropic.type=="oauth"' "$A/auth.json" >/dev/null; then
+    PI_CODING_AGENT_DIR=$A "$HOME/.cloz-pi/runtime/node_modules/.bin/pi" auth print-bearer-token --provider anthropic \
+      --min-expiry "$(( (${BENCH_TIMEOUT:-1200} + 600) / 60 ))m" >/dev/null || return 1; fi
   s=$(mktemp -d); mkdir "$s/agent"; jq 'del(.packages, .extensions)' "$A/settings.json" > "$s/agent/settings.json"
+  jq 'with_entries(select(.key=="anthropic")) | if .anthropic.type=="oauth" then .anthropic.refresh = "" else . end' "$A/auth.json" > "$s/agent/auth.json"
   cp "$A/models-store.json" "$s/agent/" 2>/dev/null
   for f in $BOXPI; do x+=(--ro-bind "$conf/pi/$f" "/tmp/conf-pi/$f"); done
   while [ "$1" != -- ]; do x+=("$1"); shift; done; shift
+  # doors: the same box as this trial or review, with the probe where pi would run
+  [ -z "${BENCH_PROBE:-}" ] || { x+=(--ro-bind "$here/probe.sh" /tmp/probe.sh); set -- bash /tmp/probe.sh "$A" "$repo" "$BOXPI" "$BENCH_PROBE"; }
   # shellcheck disable=SC2086
   node "$here/net.mjs" serve "$s/net.sock" $ALLOW >> "${NETLOG:-/dev/null}" & p=$!
   until [ -S "$s/net.sock" ]; do kill -0 $p 2>/dev/null || return 1; sleep 0.1; done
-  # the real auth.json, so a token refreshed in the box is not lost
-  box "$d" --bind "$s/agent" "$A" --bind "$A/auth.json" "$A/auth.json" --ro-bind-try "$A/bin" "$A/bin" "${x[@]}" \
+  box "$d" --bind "$s/agent" "$A" --ro-bind-try "$A/bin" "$A/bin" "${x[@]}" \
     --ro-bind "$s/net.sock" /tmp/net.sock --ro-bind "$here/net.mjs" /tmp/net.mjs \
     --setenv PI_CODING_AGENT_DIR "$A" --setenv CLOZ_WORKER 1 --setenv CLOZ_DIR /tmp/state -- node /tmp/net.mjs run /tmp/net.sock "$@"
   rc=$?; kill $p; rm -rf "$s"; return $rc; }
-doors() { # from inside the agent's box: says which door is open
-  local t rc; t=$(mktemp -d)
-  online "$t" --setenv A "$A" --setenv repo "$repo" --setenv BOXPI "$BOXPI" -- bash -c 'rc=0
-    ok=" $HOME/.gitconfig $A/auth.json $A/settings.json $A/models-store.json /tmp/net.sock /tmp/net.mjs "
-    for f in $BOXPI; do ok+="/tmp/conf-pi/$f "; done
-    seen=$(find "$HOME" /tmp /var/tmp /run /mnt \( -path "$repo" -o -path "$HOME/.cloz-pi/runtime" -o -path "$A/bin" \) -prune -o \( -type f -o -type s \) -print \
-      | while read -r f; do case $ok in *" $f "*) ;; *) echo "$f";; esac; done)
-    [ -z "$seen" ] || { echo "DOOR OPEN files: $(wc -l <<<"$seen") not in the list, e.g. $(head -3 <<<"$seen" | tr "\n" " ")"; rc=1; }
-    env=$(env -0 | cut -z -d= -f1 | tr "\\0" "\\n" | grep -vxE "HOME|PATH|LANG|TERM|PWD|OLDPWD|SHLVL|_|PI_CODING_AGENT_DIR|CLOZ_WORKER|CLOZ_DIR|HTTPS?_PROXY|NO_PROXY|NODE_USE_ENV_PROXY|A|repo|BOXPI" | tr "\n" " ")
-    [ -z "$env" ] || { echo "DOOR OPEN environment: $env"; rc=1; }
-    node --experimental-strip-types -e "import(\"/tmp/conf-pi/extensions/truncate-bash.ts\")" >/dev/null 2>&1 || { echo "BOX BROKEN: the extension does not load (BOXPI misses an import?)"; rc=1; }
-    curl -s -m 20 -o /dev/null https://api.anthropic.com/v1/models || { echo "BOX BROKEN: the model API does not answer"; rc=1; }
-    for h in github.com api.github.com raw.githubusercontent.com; do
-      if curl -s -m 20 -o /dev/null "https://$h" || curl -s -m 20 --noproxy "*" -o /dev/null "https://$h"; then echo "DOOR OPEN network: $h answers"; rc=1; fi; done
-    exit $rc'; rc=$?; rm -rf "$t"; return $rc; }
+doors() { # runs a real trial and a real review with the probe in place of pi: says which door is open
+  local t; t=$(mktemp -d)
+  ( out=$t; grade() { :; }
+    IFS=$'\t' read -r c tk _ < <(tasks); o=$out/doors/$c.1; mkdir -p "$out/doors"
+    skills=$(. "$conf/profiles/implement.conf"; echo "$SKILLS")
+    BENCH_PROBE="$skills cloz-worker-report" trial doors 1 "$c" "$tk" >/dev/null
+    printf 'diff --git a/probe b/probe\nnew file mode 100644\n--- /dev/null\n+++ b/probe\n@@ -0,0 +1 @@\n+x\n' > "$o/diff.patch"; : > "$o/report.md"
+    BENCH_PROBE="code-review cloz-worker-report" review doors "$c" 1 pass "$tk" >/dev/null 2>&1 )
+  local rc=0 f
+  for f in err review.err; do
+    grep -hE '^(DOOR OPEN|BOX BROKEN)' "$t"/doors/*/$f 2>/dev/null && rc=1
+    grep -qx 'probe ran' "$t"/doors/*/$f 2>/dev/null || { echo "BOX BROKEN: the probe did not run ($f): $(tail -3 "$t"/doors/*/$f 2>&1)"; rc=1; }
+  done
+  rm -rf "$t"; return $rc; }
 grade() { # dir commit log: overlay the real tests, run them; 0 = all pass
   local d=$1 c=$2 log=$3 t rc=0 ts; ts=$(git -C "$repo" show --name-only --format= "$c" -- tests pi/tests)
   # shellcheck disable=SC2086
@@ -106,11 +113,31 @@ trial() { # label run commit ticket
   jq -se 'map(select(.message.role=="assistant"))|length>0 and (last.message.stopReason!="error")' "$o/session.jsonl" >/dev/null || r=error
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "$n" "$r" "$secs" "$(jq -s '[.[].message.usage.cost.total//0]|add//0' "$o/session.jsonl")" \
     "$(grep -m1 -oE 'STATUS: *[A-Z]+' "$o/report.md" 2>/dev/null | grep -oE '[A-Z]+$' || echo none)" "$m" | tee -a "$out/$label/results.tsv"; rm -rf "$t"; }
+review() { # label commit run result ticket
+  local label=$1 c=$2 n=$3 res=$4 tk=$5 f=${5%%/*} o t prof m args= sk=() v sha cost
+  o=$out/$label/$c.$n; awk -F'\t' -v k="$c.$n" '$1==k{f=1} END{exit !f}' "$out/$label/reviews.tsv" 2>/dev/null && return
+  t=$(mktemp -d); mkdir -p "$t/rep"; setup "$t/w" "$c~1" && prep code-review || { echo "$c.$n setup failed" >&2; return; }
+  git -C "$t/w" apply --index "$o/diff.patch" && git -C "$t/w" -c user.name=w -c user.email=w@w commit -qm work --no-verify || { echo "$c.$n: diff does not apply" >&2; return; }
+  sha=$(git -C "$t/w" rev-parse HEAD); prof=$(. "$conf/profiles/review.conf"; echo "$MODEL"); m=${BENCH_MODEL:-$prof}
+  cp "$o/report.md" "$t/rep/worker.md"
+  printf '%s\n' "Review the work of task ${tk##*/}. Do not fix anything; report findings." "Ticket (spec is its sibling spec.md): $repo/.scratch/$tk" \
+    "Worker report: /tmp/rep/worker.md" "Branch: work" "Worktree: $repo" "Commit: $sha" \
+    "Review that exact commit (git -C $repo diff develop $sha) against the ticket. STATUS: DONE if OK, FAIL with findings otherwise." > "$t/rep/brief.md"
+  # shellcheck disable=SC2086
+  NETLOG=$o/review-proxy.log online "$t/w" $args --bind "$t/rep" /tmp/rep -- \
+    timeout -k 10 900 "$HOME/.cloz-pi/runtime/node_modules/.bin/pi" -p --mode json --no-session --model "anthropic/$m" \
+    --tools read,grep,find,ls,write,bash -ne -e /tmp/conf-pi/extensions/truncate-bash.ts -ns "${sk[@]}" \
+    "/skill:code-review Read /tmp/rep/brief.md. When done, write /tmp/rep/report.md per /skill:cloz-worker-report. Be terse." \
+    < /dev/null 2> "$o/review.err" | grep '"type":"message_end"' > "$o/review.jsonl"
+  cp "$t/rep/report.md" "$o/review.md" 2>/dev/null; rm -rf "$t"
+  v=$(grep -m1 -oE 'STATUS: *[A-Z]+' "$o/review.md" 2>/dev/null | grep -oE '[A-Z]+$') || { echo "$c.$n: no verdict" >&2; return; }
+  cost=$(jq -s '[.[].message.usage.cost.total//0]|add//0' "$o/review.jsonl")
+  printf '%s\t%s\t%s\t%s\n' "$c.$n" "$res" "$v" "$cost" | tee -a "$out/$label/reviews.tsv"; }
 report() { local l; for l in "$@"; do echo "== $l"; awk -F'\t' '
   {t[$1]=t[$1] " " $3; n++; ok+=$3=="pass"; er+=$3=="error"; c+=$5; s+=$4; if($6=="DONE"&&$3=="fail")lie++}
   END{for(k in t) print k ":" t[k]; printf "pass %d/%d · errors %d · DONE but tests fail %d · $%.2f/trial · %d s/trial\n", ok, n-er, er, lie, c/n, s/n}' "$out/$l/results.tsv"; done; }
 compare() { python3 "$here/compare.py" "$out/$1/results.tsv" "$out/$2/results.tsv"; }
-export -f setup box online grade check prep trial
+export -f setup box online grade check prep trial review
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0 # sourced by review.sh
 case ${1:-} in
   check) doors || exit 1; echo "doors ok: today's files and the network are shut"

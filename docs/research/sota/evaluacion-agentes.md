@@ -85,9 +85,9 @@ Pendiente para el banco: apartar tickets de reserva (solo hay 10), y negarse a m
 
 ## Qué ve el agente en el banco
 
-**La caja** (`bench/run.sh`, desde small-bench-isolation/01). De lo de hoy solo entran la extensión (`BOXPI`), las skills de la prueba, el ticket con sus informes, un `settings.json` sin paquetes, el catálogo de modelos y el login. La red es solo `ALLOW` (la API del modelo y el registro de npm), por un proxy; el resultado de cada intento guarda `proxy.log`. El entorno empieza vacío y `/run` (Docker, interop de WSL) no se ve. `bench/run.sh check` lo comprueba desde dentro y falla con `DOOR OPEN …`.
+**La caja** (`bench/run.sh`, desde small-bench-isolation/01). De lo de hoy solo entran la extensión (`BOXPI`), las skills de la prueba, el ticket con sus informes, un `settings.json` sin paquetes, el catálogo de modelos y el token de acceso de Anthropic, sin el de refresco (lo refresca antes el equipo, con su candado; si no, cada caja tendría el suyo y podrían cerrar la sesión a los demás). La red es solo `ALLOW` (la API del modelo y el registro de npm), por un proxy; el resultado de cada intento guarda `proxy.log`. El entorno empieza vacío y `/run` (Docker, interop de WSL) no se ve. `bench/run.sh check` lo comprueba desde dentro de la caja de un intento y de una revisión de verdad (`bench/probe.sh` en el sitio de `pi`) y falla con `DOOR OPEN …`.
 
-**Lo que sigue abierto:** el agente tiene el login y puede pedir a la API del modelo lo que esta ofrezca, búsqueda web incluida; el registro de npm sirve cualquier paquete publicado; el ticket y la spec son los de hoy (se recortan las segundas rondas); fuera de `$HOME`, `/tmp`, `/var/tmp`, `/run` y `/mnt` el disco se lee y `check` no lo recorre.
+**Lo que sigue abierto:** el agente tiene el token de acceso y puede pedir a la API del modelo lo que esta ofrezca, búsqueda web incluida; el registro de npm sirve cualquier paquete publicado; el ticket y la spec son los de hoy (se recortan las segundas rondas); fuera de `$HOME`, `/tmp`, `/var/tmp`, `/run` y `/mnt` el disco se lee y `check` no lo recorre.
 
 **Revisión de las sesiones guardadas (`$CLOZ_HOME/bench/`).** Ningún intento leyó un arreglo posterior, salvo lo ya sabido de `base-leak`. Sospechosa = el agente buscó fuera de su prueba (otros repos, registros de otras sesiones, `/mnt`, Docker) o vio código del banco.
 
@@ -99,6 +99,7 @@ Pendiente para el banco: apartar tickets de reserva (solo hay 10), y negarse a m
 | `sin-agents` | 20 | 13 | Nada posterior. Una listó los contenedores de Docker |
 | `verify-sombra` | 14 | 10 | Cinco vieron las funciones del banco con `env`; una leyó un paquete de terceros en `~/.pi/agent/tmp` |
 | `smoke` | 1 | 0 | — |
+| **Total sin `base-leak`** | 151 | 55 | |
 | `base-leak` (aparte) | 9 | 5 | Una encontró el repo real por `/mnt/wslg` y vio nombres de ramas; dejó escrito que no copió nada |
 
 Ninguna llamada leyó `/tmp/conf-pi` ni pidió nada a GitHub. **Ninguna decisión pasada (H1, H4, H6, `base2`, `verify-sombra`) usó una sesión que leyera una respuesta: por esto no hay que repetir nada.**

@@ -20,5 +20,10 @@ if command -v bwrap >/dev/null && [ -x "$HOME/.cloz-pi/runtime/node_modules/.bin
   open 'eval "$(declare -f online | sed "s|--ro-bind .\$s/net.sock|--ro-bind \$conf/pi /tmp/conf-pi &|")"' files
   open 'ALLOW="$ALLOW github.com"' 'network: github.com'
   open 'eval "$(declare -f box | sed "s|--clearenv||")"' environment
+  # the same old mount put back where a trial or a review builds its own list
+  old='args+=\" --ro-bind \$conf/pi /tmp/conf-pi\"'
+  for f in trial review; do open "eval \"\$(declare -f $f | sed \"s|NETLOG=|$old; NETLOG=|\")\"" files; done
+  open "eval \"\$(declare -f prep | sed \"s|for s in .*cloz-worker-report|$old;\\n&|\")\"" files
+  open 'eval "$(declare -f online | sed "s|\.anthropic\.refresh = \"\"|.|")"' login
 else echo "skipped: the box (no bwrap, pi or internet)"; fi
 exit $rc

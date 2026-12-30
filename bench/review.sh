@@ -5,27 +5,6 @@
 #   bench/review.sh <label>...    results in $CLOZ_HOME/bench/<label>/reviews.tsv (resumable). Env: as run.sh
 # shellcheck source=run.sh
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/run.sh"
-review() { # label commit run result ticket
-  local label=$1 c=$2 n=$3 res=$4 tk=$5 f=${5%%/*} o t prof m args= sk=() v sha cost
-  o=$out/$label/$c.$n; awk -F'\t' -v k="$c.$n" '$1==k{f=1} END{exit !f}' "$out/$label/reviews.tsv" 2>/dev/null && return
-  t=$(mktemp -d); mkdir -p "$t/rep"; setup "$t/w" "$c~1" && prep code-review || { echo "$c.$n setup failed" >&2; return; }
-  git -C "$t/w" apply --index "$o/diff.patch" && git -C "$t/w" -c user.name=w -c user.email=w@w commit -qm work --no-verify || { echo "$c.$n: diff does not apply" >&2; return; }
-  sha=$(git -C "$t/w" rev-parse HEAD); prof=$(. "$conf/profiles/review.conf"; echo "$MODEL"); m=${BENCH_MODEL:-$prof}
-  cp "$o/report.md" "$t/rep/worker.md"
-  printf '%s\n' "Review the work of task ${tk##*/}. Do not fix anything; report findings." "Ticket (spec is its sibling spec.md): $repo/.scratch/$tk" \
-    "Worker report: /tmp/rep/worker.md" "Branch: work" "Worktree: $repo" "Commit: $sha" \
-    "Review that exact commit (git -C $repo diff develop $sha) against the ticket. STATUS: DONE if OK, FAIL with findings otherwise." > "$t/rep/brief.md"
-  # shellcheck disable=SC2086
-  NETLOG=$o/review-proxy.log online "$t/w" $args --bind "$t/rep" /tmp/rep -- \
-    timeout -k 10 900 "$HOME/.cloz-pi/runtime/node_modules/.bin/pi" -p --mode json --no-session --model "anthropic/$m" \
-    --tools read,grep,find,ls,write,bash -ne -e /tmp/conf-pi/extensions/truncate-bash.ts -ns "${sk[@]}" \
-    "/skill:code-review Read /tmp/rep/brief.md. When done, write /tmp/rep/report.md per /skill:cloz-worker-report. Be terse." \
-    < /dev/null 2> "$o/review.err" | grep '"type":"message_end"' > "$o/review.jsonl"
-  cp "$t/rep/report.md" "$o/review.md" 2>/dev/null; rm -rf "$t"
-  v=$(grep -m1 -oE 'STATUS: *[A-Z]+' "$o/review.md" 2>/dev/null | grep -oE '[A-Z]+$') || { echo "$c.$n: no verdict" >&2; return; }
-  cost=$(jq -s '[.[].message.usage.cost.total//0]|add//0' "$o/review.jsonl")
-  printf '%s\t%s\t%s\t%s\n' "$c.$n" "$res" "$v" "$cost" | tee -a "$out/$label/reviews.tsv"; }
-export -f review
 [ $# -gt 0 ] || { sed -n '2,5s/^# //p' "$0"; exit 2; }
 if [ "$1" = compare ]; then
   t=$(mktemp -d); trap 'rm -rf "$t"' EXIT

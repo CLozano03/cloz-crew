@@ -10,9 +10,8 @@ id=${1:?usage: policy-check.sh <task-id>}
 . "$here/lib.sh"
 tmp=$(mktemp -d)
 trap 'rc=$?; rm -rf "$tmp"; case $rc in 0|7) ;; *) echo "policy-check: could not check $id (exit $rc)"; exit 7;; esac' EXIT
-rule=${CLOZ_RULES:-$here/../rules}/secrets.rule
-mapfile -t pats < <(sed -n 's/\r$//; s/^pattern: *//p' "$rule")
-[ ${#pats[@]} -gt 0 ] || { echo "policy-check: no pattern in $rule"; exit 7; }
+. "$here/lib/secrets.sh"
+secret_load "$here/../rules" || exit 7
 
 main=$(cat "$CLOZ_DIR/roots/$id" 2>/dev/null || echo "$root")
 dir=$main base=${CLOZ_BASE:-}
@@ -31,17 +30,10 @@ git add -A 2>/dev/null
 git diff --cached --no-renames --name-only -z "$base" -- > "$tmp/files"
 mapfile -d '' -t files < "$tmp/files"
 
-# every credential in a file, with what is glued after it (a longer key is another key)
-uses() { local p; for p in "${pats[@]}"; do LC_ALL=C grep -aEio -e "($p)"'[A-Za-z0-9_+/=\\-]*' "$1" || [ $? = 1 ]; done | LC_ALL=C sort; }
 hit=0
 for f in "${files[@]}"; do
-  case $f in rules/*|tests/*|pi/tests/*|.scratch/*|.pi/*) continue;; esac
-  git diff --cached -U0 --text --no-renames --no-color --no-ext-diff --no-textconv "$base" -- ":(top,literal)$f" > "$tmp/diff"
-  : > "$tmp/add"; : > "$tmp/del"
-  LC_ALL=C awk -v a="$tmp/add" -v d="$tmp/del" '/^diff /{h=0} /^@@/{h=1; next} h && /^\+/{print substr($0,2) > a} h && /^-/{print substr($0,2) > d}' "$tmp/diff"
-  uses "$tmp/add" > "$tmp/new"; uses "$tmp/del" > "$tmp/old"
-  # only what was not already there: a removed use excuses one equal added use of the same file (moved or re-indented)
-  LC_ALL=C comm -23 "$tmp/new" "$tmp/old" > "$tmp/hits"
+  ! secret_skip "$f" || continue
+  secret_hits "$tmp" "$f" --cached "$base" > "$tmp/hits"
   while IFS= read -r m; do echo "secrets: $f: ${m:0:40}"; hit=1; done < "$tmp/hits"
 done
 

@@ -20,6 +20,16 @@ if [ "${1:-}" = --print-env ]; then
 fi
 # Package subcommands (pi install/remove/update/list/config): pass straight through; our skill flags would make pi open the TUI instead.
 case "${1:-}" in install|remove|uninstall|update|list|config) exec "$runtime" "$@";; esac
+# A second live session in this repo works in its own copy (scripts/session.sh). One-shot and info calls stay here.
+oneshot=0; for a in "$@"; do case $a in -p|--print|-h|--help|-v|--version|--list-models) oneshot=1;; esac; done
+if [ $oneshot = 0 ] && [ "${CLOZ_WORKER:-}" != 1 ]; then
+  if copy=$("$here/../scripts/session.sh" open $$); then
+    if [ -n "$copy" ]; then
+      sub=$(git rev-parse --show-prefix); cd "$copy/$sub" 2>/dev/null || cd "$copy"
+      echo "clozpi: another session is open; working in your own copy: $copy" >&2
+    fi
+  else echo "clozpi: no own copy (see above): this session shares $PWD with the other one" >&2; fi
+fi
 # Skills: only the core list (config/skills-core.txt) + ponytail, to keep the system prompt small.
 # `--with a,b` adds skills for this session; `--all` restores pi's default (load everything).
 extra=() ; args=() ; all=0

@@ -198,6 +198,15 @@ While an orchestrator session is open, its project's queue drains by itself: aft
 - **Planning flow**: `/skill:cloz-plan` runs `cloz-grill-to-learn` (`grilling` + `domain-modeling`) → `cloz-spec` → `cloz-tickets` → `cloz-ticket-check`. Each step ends a turn with its artifact, the form opens after your reply, then `cloz-phase approve`. In the orchestrator the pi guard (`pi/extensions/guard.ts`) refuses `cloz-phase approve` until a form was answered.
 - **`cloz-doctor [--full]`** checks the flow without a model (deps, links, skills, upstream drift, gates against fixtures, guard tests). Run it after `install.sh` or editing a skill; see [GATES.md](GATES.md).
 
+## A second session in the same repo
+
+The first `clozpi` works in your checkout. While it is open, another `clozpi` on the same repo starts in its own copy (it prints the path) and commits there after each answer, so nothing is left loose. It sees the same inbox, decisions and spend. Workers, `clozpi -p` and the package subcommands do not change.
+
+- On opening, `clozpi` lists uncommitted work in any worktree and copies not pushed up. Nothing pending, nothing shown.
+- Nothing reaches the base branch until you ask: `!cloz-session up` inside the copy (`cloz-session up <n>` from elsewhere). On a conflict or a file you have uncommitted it does nothing and says why.
+- A copy with nothing pending is reused; `cloz-session drop <n>` removes one.
+- Limits: dependencies are shared with your checkout (installing in the copy changes yours); installed `cloz-*` commands still run your checkout's code; pi history is per folder.
+
 ## 4. Decisions
 
 Workers never ask you directly. They file a decision:

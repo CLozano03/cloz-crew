@@ -3,10 +3,19 @@ root=$(git rev-parse --show-toplevel)
 # CLOZ_ORCH_DIR (exported by the orchestrator's crew-inbox) wins: a cross-project spawn keeps ALL state under the spawner's dir.
 # Guard: an explicit CLOZ_HOME (tests, tutorial sandbox) beats a CLOZ_ORCH_DIR that points outside it, so a session's orchestrator dir never receives fixtures.
 [ -n "${CLOZ_HOME:-}" ] && [ -n "${CLOZ_ORCH_DIR:-}" ] && case $CLOZ_ORCH_DIR in "$CLOZ_HOME"/*) ;; *) unset CLOZ_ORCH_DIR;; esac
-CLOZ_DIR="${CLOZ_ORCH_DIR:-${CLOZ_HOME:-$HOME/.local/state/cloz}/$(basename "$root")-$(printf %s "$root" | cksum | cut -d' ' -f1)}"
+# A session copy (session.sh) shares the state of its main checkout.
+key=$(cat "$(git rev-parse --git-path cloz-copy 2>/dev/null)" 2>/dev/null) || key=$root
+CLOZ_DIR="${CLOZ_ORCH_DIR:-${CLOZ_HOME:-$HOME/.local/state/cloz}/$(basename "$key")-$(printf %s "$key" | cksum | cut -d' ' -f1)}"
 mkdir -p "$CLOZ_DIR/inbox"
 . "$(dirname "${BASH_SOURCE[0]}")/lib/agent-state.sh" # worker_gone, agent_state (also sources names.sh)
 . "$(dirname "${BASH_SOURCE[0]}")/lib/names.sh" # agent_name: task-id -> valid herdr agent name
+
+# base_branch -> where work lands: CLOZ_BASE_BRANCH, else develop, origin/HEAD, main, master, current.
+base_branch() {
+  [ -n "${CLOZ_BASE_BRANCH:-}" ] && { echo "$CLOZ_BASE_BRANCH"; return; }
+  local b; for b in develop "$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')" main master; do
+    [ -n "$b" ] && git show-ref --verify -q "refs/heads/$b" && { echo "$b"; return; }; done
+  git rev-parse --abbrev-ref HEAD; }
 
 # snap_tree -> tree id of the current working tree (tracked, dirty and untracked-not-ignored files) without touching the real index.
 snap_tree() { local ix; ix=$(mktemp -u); GIT_INDEX_FILE=$ix git read-tree HEAD 2>/dev/null; GIT_INDEX_FILE=$ix git add -A >/dev/null 2>&1; GIT_INDEX_FILE=$ix git write-tree; rm -f "$ix"; }

@@ -31,6 +31,7 @@ a=$(snap "$T/h1"); HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck 
 ln -s "$R/scripts/gone.sh" "$T/h1/.local/bin/cloz-gone"
 HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "upgrade with a removed command succeeds" "$?" 0
 ck "removed command's link is dropped" "$([ -L "$T/h1/.local/bin/cloz-gone" ] && echo y)" ""
+ln -s "$R/pi/bin/clozpi" "$T/h1/.local/bin/pi"; HOME=$T/h1 PATH=$T/bin "$R/bootstrap.sh" >/dev/null 2>&1; ck "the user's pi link to clozpi is kept" "$([ -L "$T/h1/.local/bin/pi" ] && echo y)" y; rm -f "$T/h1/.local/bin/pi"
 # budget.conf: created when missing, and the gates then pass on a HOME with no session logs
 B=$T/h1/.config/cloz/budget.conf
 ck "install creates budget.conf with the defaults" "$(. "$B" 2>/dev/null; echo "$LIMIT $BLOCK_PCT $BLOCK_PCT_7D $MAX_SPAWN_HOUR $MAX_SPAWN_DAY $MAX_CONCURRENT")" "0 90 95 8 60 4"

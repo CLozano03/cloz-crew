@@ -13,7 +13,7 @@ systemd=0; command -v systemctl >/dev/null && systemctl --user show-environment 
 if [ "${1:-}" = --check ]; then echo "bootstrap: all dependencies present"; exit 0; fi
 need() { "$@" || { echo "bootstrap: package install failed: $*" >&2; exit 1; }; }
 # Remove pre-rename links (sdd-*, orchestrate, ...) that pointed into this repo.
-for d in ~/.claude/skills ~/.agents/skills ~/.local/bin; do find "$d/" -maxdepth 1 -type l \( -lname "*/cloz-skills/*" -o -lname "*/cloz-crew/*" \) ! -name "cloz-*" -delete 2>/dev/null || true; done
+for d in ~/.claude/skills ~/.agents/skills ~/.local/bin; do find "$d/" -maxdepth 1 -type l \( -lname "*/cloz-skills/*" -o -lname "*/cloz-crew/*" \) ! -name "cloz-*" ! -name pi -delete 2>/dev/null || true; done
 # Symlink repo skills into the agent skill dirs (repo = single source of truth).
 for dest in ~/.claude/skills ~/.agents/skills; do mkdir -p "$dest"
   for s in "$here"/skills/*/; do ln -sfn "${s%/}" "$dest/$(basename "$s")"; done; done

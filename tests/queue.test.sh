@@ -13,27 +13,28 @@ Q=$CLOZ_HOME/queue D=$CLOZ_HOME/decisions
 reset() { rm -rf "$Q" "$D" "$T"/rc-*; : > "$SPAWNS"; }
 add() { (cd "$T/${2:-a}" && "$S/queue.sh" add "$T/${2:-a}" implement tdd "$1" "$T/t.md" blocked >/dev/null); }
 age() { local f; f=$(ls "$Q"/*-"$1".json); jq -c '.t-=90000' "$f" > "$f.x" && mv "$f.x" "$f"; }
+older() { mv "$Q"/*-"$1".json "$Q/1000000000-$1.json"; } # entries drain in file-name (time) order
 drain() { out=$("$S/queue.sh" drain "$@" 2>&1); }
 queued() { ls "$Q"/*-"$1".json >/dev/null 2>&1; }
 ids() { cut -d' ' -f1 "$SPAWNS" | tr '\n' ' '; }
 ndec() { find "$D" -maxdepth 1 -name '*.md' 2>/dev/null | wc -l; }
 answer() { "$S/decide.sh" answer "$(basename "$(ls "$D"/*.md | head -1)" .md)" "$1" >/dev/null 2>&1; }
 
-reset; add q1; sleep 1; add q2; add other b; drain --auto
+reset; add q1; older q1; add q2; add other b; drain --auto
 ok "auto drain: own project only, oldest first" '[ "$(ids)" = "q1 q2 " ] && queued other'
 ok "auto drain: one short line" '[ "$out" = "Queue: launched q1, q2" ]'
 drain
 ok "manual drain covers every project" '[ "$(ids)" = "q1 q2 other " ] && ! queued other'
 drain --auto; ok "nothing to launch: silent" '[ -z "$out" ]'
 
-reset; add q1; sleep 1; add q2; echo 5 > "$T/rc-q1"; drain --auto
+reset; add q1; older q1; add q2; echo 5 > "$T/rc-q1"; drain --auto
 ok "stops at the first block, keeps both" '[ "$(ids)" = "q1 " ] && queued q1 && queued q2 && [ -z "$out" ] && [ "$(ndec)" = 0 ]'
 
 reset; for i in c1 c2 c3; do add $i; done
 STUB_SLEEP=0.3 "$S/queue.sh" drain >/dev/null 2>&1 & STUB_SLEEP=0.3 "$S/queue.sh" drain --auto >/dev/null 2>&1; wait
 ok "two drains at once launch each entry once" '[ "$(cut -d" " -f1 "$SPAWNS" | sort | tr "\n" " ")" = "c1 c2 c3 " ]'
 
-reset; add old; age old; sleep 1; add new; drain --auto; drain --auto
+reset; add old; age old; older old; add new; drain --auto; drain --auto
 ok "older than 24 h: not launched, one decision, the rest goes on" '[ "$(ids)" = "new " ] && queued old && [ "$(ndec)" = 1 ]'
 drain; ok "manual drain names what it skipped for age" 'echo "$out" | grep -q "^skipped (older than 24 h.*old"'
 answer launch; drain --auto
@@ -41,7 +42,7 @@ ok "answer launch: launched" '[ "$(ids)" = "new old " ] && ! queued old'
 reset; add old; age old; drain --auto; answer "remove"; drain --auto
 ok "answer remove: removed, never launched" '! queued old && [ -z "$(ids)" ]'
 
-reset; add bad; sleep 1; add good; echo 1 > "$T/rc-bad"; drain --auto; drain --auto
+reset; add bad; older bad; add good; echo 1 > "$T/rc-bad"; drain --auto; drain --auto
 ok "other failure: stays, one decision, no retry loop, others launch" '[ "$(ids)" = "bad good " ] && queued bad && [ "$(ndec)" = 1 ]'
 drain; ok "manual drain may retry, no second decision" '[ "$(ids)" = "bad good bad " ] && [ "$(ndec)" = 1 ]'
 rm "$T/rc-bad"; answer retry; drain --auto
@@ -55,7 +56,11 @@ ok "queued review keeps its ticket-gate escape" 'grep -qx "r1-review a 1" "$SPAW
 # finish.sh launches reviews under a per-task lock and drops the queued copy: the drain must wait for it, then see it gone
 reset; O=$T/orch; mkdir -p "$O/briefs" "$O/locks"; : > "$O/briefs/r2-review.md"
 "$S/queue.sh" add "$T/a" review code-review r2-review "$O/briefs/r2-review.md" blocked >/dev/null
-( flock 8; sleep 1; rm -f "$Q"/*-r2-review.json ) 8>"$O/locks/r2" & sleep 0.2; drain --auto; wait
+# the holder lets go once the drain's `flock` waits on the lock, or the drain ends, or after 5 s
+waiting() { local p; for p in $(pgrep -x flock); do [ "/proc/$p/fd/3" -ef "$O/locks/r2" ] && return; done; return 1; }
+( flock 8; : > "$O/held"; i=0; until waiting || ((++i > 100)) || [ -e "$O/drained" ]; do sleep 0.05; done
+  rm -f "$Q"/*-r2-review.json ) 8>"$O/locks/r2" &
+until [ -e "$O/held" ]; do sleep 0.01; done; drain --auto; : > "$O/drained"; wait
 ok "a review being launched by finish.sh is not launched again" '[ -z "$(ids)" ] && [ -z "$out" ]'
 # cross-project: A queues work into repo B (CLOZ_ORCH_DIR = the orchestrator's state dir)
 reset; A=$CLOZ_HOME/a-1 B=$CLOZ_HOME/b-2

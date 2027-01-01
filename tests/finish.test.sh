@@ -67,9 +67,8 @@ export CLOZ_PROFILES_DIR=$T/uprof; mkdir -p "$CLOZ_PROFILES_DIR"
 : > "$SPAWNS"
 for p in tidy explore implement docs; do q=a-$p; echo "{\"id\":\"$q\",\"profile\":\"$p\"}" > "$CLOZ_DIR/meta/$q.json"
   printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/$q.md"; "$S/finish.sh" $q >/dev/null 2>&1; done
-ok "AUTO_REVIEW=0 profiles (tidy, explore) launch none" '! grep -qE " a-(tidy|explore)-review " "$SPAWNS"'
+ok "AUTO_REVIEW=0 profiles (tidy, explore, docs) launch none" '! grep -qE " a-(tidy|explore|docs)-review " "$SPAWNS"'
 ok "implement still launches a review" 'grep -q " a-implement-review " "$SPAWNS"'
-ok "repo docs profile launches a review" 'grep -q " a-docs-review " "$SPAWNS"'
 echo '{"id":"a-explore2","profile":"explore"}' > "$CLOZ_DIR/meta/a-explore2.json"; printf 'AUTO_REVIEW=1\n' > "$CLOZ_PROFILES_DIR/explore.conf"; : > "$SPAWNS"
 printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-explore2.md"; "$S/finish.sh" a-explore2 >/dev/null 2>&1
 ok "user profile AUTO_REVIEW=1 re-enables (explore)" 'grep -q " a-explore2-review " "$SPAWNS"'

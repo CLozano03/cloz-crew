@@ -212,7 +212,7 @@ function main(argv: string[]): void {
 		if (ids(state).length) needs.push(`${label} ${ids(state).join(", ")}`);
 	}
 	if (stuck.length) needs.push(`review fallida ${stuck.map((t) => t.nn).join(", ")}`);
-	const next = done === total ? "todo listo: /code-review y reporte final"
+	const next = done === total ? "todo listo: /code-review, docs (cloz-update-docs) y reporte final"
 		: ids("READY").length ? `lanzar ${ids("READY").join(", ")} (cloz-spawn)`
 		: ids("RUNNING").length ? `esperar ${ids("RUNNING").join(", ")}`
 		: reviewing.length ? `esperar review de ${reviewing.map((t) => t.nn).join(", ")}`

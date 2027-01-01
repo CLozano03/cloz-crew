@@ -18,7 +18,7 @@ Check the result with `cloz-doctor`. User systemd is optional: it gives the hear
 - Global decisions: `${CLOZ_HOME:-~/.local/state/cloz}/decisions/<id>.md` (open) and `decisions/done/<id>.md` (answered).
 - Budget config: `~/.config/cloz/budget.conf`. Profiles: `~/cloz-crew/profiles/*.conf`, overridden by `~/.config/cloz/profiles/` (`cloz-profiles list`, `/profiles` in clozpi).
 - `/corte` notice: when a ticket is reported DONE and merged with the orchestrator's context at or above the threshold, the report message gains one line with the token count, telling it to suggest `/corte`. Default 80000 tokens; `ROTATE_AT=<n>` in `budget.conf`, overridden by env `CLOZ_ROTATE_AT`; 0 = off. Never on review, FAIL or BLOCKED reports, nor when usage is unknown.
-Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, docs, review set 0). `REVIEW="<profile> <skill>"` (default `review code-review`) picks who reviews it.
+Profile key `AUTO_REVIEW` (default 1): `0` means a DONE of that profile launches no auto-review worker (tidy, explore, review set 0). `REVIEW="<profile> <skill>"` (default `review code-review`) picks who reviews it.
 A ticket line `**Review:** no (reason)` does the same for that ticket (read at launch, so an edit made later does not count; never for a fix, work a review was already briefed on, or a report with a `RISK:` line, which the review is told to check first); without a reason `ticket-check` rejects it.
 
 Alerts when cloz needs you (off by default; `scripts/lib/alert.sh`): a new decision and every `NOTIFY HUMAN` notice about a worker or `cloz-tidy-check` send one alert. QUEUED sends none, nor does the reprint of pending decisions.
@@ -143,6 +143,7 @@ Each worker pane runs in its own systemd scope capped at `CLOZ_WORKER_MEM` (defa
 | `cloz-worker-report` | every worker | Report format and how to ask for a human decision |
 | `cloz-tidy` | `tidy` worker | Git cleanup in two phases, approval before changes |
 | `cloz-dream` | dream worker | Memory consolidation: proposes one patch, applies nothing |
+| `cloz-update-docs` | orchestrator, after the whole-spec review | Worker skill (`docs` profile): fixes the living docs a finished feature made false or left incomplete |
 | `cloz-spec`, `cloz-tickets`, `cloz-implement`, `cloz-handoff`, `cloz-triage`, `cloz-wayfinder` | you / flow | Trimmed copies of Matt Pocock's human-only skills (originals hashed in `skills/UPSTREAM.sha`) |
 | `cloz-grill-to-learn` | you + agent | Default design interview: it teaches, you reason through 1-2 key decisions, then it recommends |
 | `cloz-tutorial` | you + agent | Interactive tour of Cloz Crew |

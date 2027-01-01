@@ -63,18 +63,19 @@ printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/r5.md"; CLOZ_AUTO_REVIEW=
 ok "CLOZ_AUTO_REVIEW=0 launches none" '[ "$(n)" = 1 ]'
 printf 'STATUS: FAIL\nNOTES: bug in x\n' > "$CLOZ_DIR/inbox/r6-review.md"; out=$("$S/finish.sh" r6-review 2>&1)
 ok "review FAIL creates a decision with the report path" 'grep -rq "inbox/r6-review.md" "$CLOZ_HOME/decisions" && ! echo "$out" | grep -q "^NOTIFY"'
-export CLOZ_PROFILES_DIR=$T/uprof; mkdir -p "$CLOZ_PROFILES_DIR"; printf 'AUTO_REVIEW=1\n' > "$CLOZ_PROFILES_DIR/docs.conf"
+export CLOZ_PROFILES_DIR=$T/uprof; mkdir -p "$CLOZ_PROFILES_DIR"
 : > "$SPAWNS"
 for p in tidy explore implement docs; do q=a-$p; echo "{\"id\":\"$q\",\"profile\":\"$p\"}" > "$CLOZ_DIR/meta/$q.json"
   printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/$q.md"; "$S/finish.sh" $q >/dev/null 2>&1; done
 ok "AUTO_REVIEW=0 profiles (tidy, explore) launch none" '! grep -qE " a-(tidy|explore)-review " "$SPAWNS"'
 ok "implement still launches a review" 'grep -q " a-implement-review " "$SPAWNS"'
-ok "user profile AUTO_REVIEW=1 re-enables (docs)" 'grep -q " a-docs-review " "$SPAWNS"'
-echo '{"id":"a-docs2","profile":"docs"}' > "$CLOZ_DIR/meta/a-docs2.json"; rm "$CLOZ_PROFILES_DIR/docs.conf"; : > "$SPAWNS"
-printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-docs2.md"; "$S/finish.sh" a-docs2 >/dev/null 2>&1
+ok "repo docs profile launches a review" 'grep -q " a-docs-review " "$SPAWNS"'
+echo '{"id":"a-explore2","profile":"explore"}' > "$CLOZ_DIR/meta/a-explore2.json"; printf 'AUTO_REVIEW=1\n' > "$CLOZ_PROFILES_DIR/explore.conf"; : > "$SPAWNS"
+printf 'STATUS: DONE\nCOMMIT: abc\n' > "$CLOZ_DIR/inbox/a-explore2.md"; "$S/finish.sh" a-explore2 >/dev/null 2>&1
+ok "user profile AUTO_REVIEW=1 re-enables (explore)" 'grep -q " a-explore2-review " "$SPAWNS"'
+rm "$CLOZ_PROFILES_DIR/explore.conf"
 echo '{"id":"a-res","profile":"research"}' > "$CLOZ_DIR/meta/a-res.json"; printf 'STATUS: DONE\nCHECKS: ok\n' > "$CLOZ_DIR/inbox/a-res.md"
 "$S/finish.sh" a-res >/dev/null 2>&1; ok "REVIEW= picks the reviewer (research)" 'grep -q "^research cloz-source-review a-res-review " "$SPAWNS"'; : > "$SPAWNS"
-ok "repo docs profile launches none" '[ ! -s "$SPAWNS" ]'
 # --- policy: the scope note is printed and the DONE goes on to the merge; a credential blocks and only it is the reason
 git config user.email t@t; git config user.name t
 mkdir -p .scratch/f/issues src; printf 'Scope: src/\n' | tee .scratch/f/issues/w1.md > .scratch/f/issues/w2.md

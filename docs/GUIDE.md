@@ -78,7 +78,7 @@ Limits:
 | 4. Spawn | orchestrator | `cloz-spawn implement implement t01 .scratch/x/issues/01.md` | Prints `t01 <pane>` |
 | 5. Reports | orchestrator | pushed by `crew-inbox` (other harnesses: `cloz-await t01 t02`) | Each report is printed, the pane closed |
 | 6. Route | orchestrator | by STATUS (below) | Next ticket, fix hint, or form |
-| 7. Close | orchestrator | `code-review`, then report | 10 lines or fewer |
+| 7. Close | orchestrator | `code-review`, then `cloz-update-docs` if the spec changed something people use, then report | 10 lines or fewer |
 
 Independent tickets are spawned together (parallel panes). A ticket waits until all its blockers are DONE.
 
@@ -326,7 +326,7 @@ Siguiente: esperar 03
 |---|---|---|
 | `Estado:` | Done/total, a count and the ticket numbers per non-done state, then what the feature's workers have cost (`≥` when some run has no known cost, also one still running; nothing when none is known) | always |
 | `Necesito de ti:` | Open decisions (urgent ones in brackets) and tickets in FAIL, BLOCKED, DEAD or QUEUED, or HELD with no fix in progress | only if something needs the human |
-| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review`, else `esperar review de <tickets>`, else "need your answer" | always |
+| `Siguiente:` | `lanzar <ready tickets>`, else `esperar <running>`, else `todo listo: /code-review, docs`, else `esperar review de <tickets>`, else "need your answer" | always |
 
 Ticket states:
 

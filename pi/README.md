@@ -62,7 +62,7 @@ pi/
 ## Tests
 
 ```bash
-cd pi && npm test      # symlinks the runtime's node_modules, runs node --test, always removes the link
+cd pi && npm test      # runs node --test with the packages of the cloz-pi runtime; writes nothing in the repo
 ```
 
 They cover rendering, the topbar pin against a fake TUI, and extensions (guard, crew-inbox, `/corte`, `/customize`) against a fake pi.
